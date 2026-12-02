@@ -113,6 +113,7 @@ removes, or name what reads it, should be retired rather than explained.
 | WSPR | `wspr.bronze` | — | `wspr.signatures_v*`, `wspr.gold_*` |
 | RBN | `rbn.bronze` | — | `rbn.signatures` |
 | PSKR | `pskr.bronze` | — | `pskr.signatures` |
+| POTA | `pota.spots` | — | — |
 | solar | `solar.{kp,sfi,ssn,xray}_bronze`, `solar.dscovr_{f1m,m1m}_bronze`, `solar.dscovr` (live) | `solar.silver` | `solar.iri_lookup` |
 
 Only contest has a silver layer today, because contest is the only source so far with a defect
@@ -130,6 +131,7 @@ Nothing derives these. They are what the upstream gave us, normalised only in fi
 | `pskr.bronze` | 7,246,715,981 | **FROZEN 2026-09-26 15:24:47 UTC.** PSK Reporter MQTT feed through the retired `pskr-collector`: HF only, 8 of 13 fields, and its grid regex erased valid grids, so 6.75 B rows have no usable grid pair. Last spots file loaded and reconciled line for line before the freeze. `band` is a lab code, not an ADIF value. Live data: `pskr.capture_bronze` | `pskr-ingest` (retired, ionis-apps 4.9.0) | `22-pskr_schema_v1.sql` |
 | `pskr.capture_bronze` | — | PSK Reporter MQTT feed **as pskr-capture recorded it** (2026-09-26–): every line of every capture file, message or event; all 13 payload fields, unknown fields in `extra`; `band_adif` derived. Capture == bronze is audited (`verify_pskr_capture_ingest.sh`); completeness against the live feed is not provable (no upstream archive) — sq gaps, events and crashed hours are reported as measured loss | `pskr-capture` + `pskr-capture-ingest` | `50-pskr_capture_bronze.sql` |
 | `rbn.bronze` | 2.37B | Reverse Beacon Network daily ZIPs | `rbn-ingest` | `10-rbn_schema_v1.sql` |
+| `pota.spots` | — | Parks on the Air current activator spots, sampled every two minutes. Spot ID deduplicates repeated snapshots. [Band and WARC shares](../scripts/pota-band-share.sql) count observed activations by activator, park and UTC day. | `pota-spots` | `34-pota_spots.sql` |
 | `contest.bronze` | 234.28M | Cabrillo logs (CQ WW, CQ WPX, ARRL, …) | `contest-ingest` | `11-contest_schema_v1.sql` |
 | `solar.kp_bronze` | 276.81K | GFZ Potsdam definitive Kp/ap archive, 1932–. **One row per data line, all 10 columns** (incl. hh._m, days, days_m), line number and raw line; -1 → NULL (was: line skipped). Exact copy per run via staging + EXCHANGE TABLES. Audit: `verify_kp_ingest.sh` | `solar-kp-download` + `solar-kp-ingest` | `42-solar_kp_bronze.sql` |
 | `solar.sfi_bronze` | 23.97K | DRAO Penticton 10.7cm flux archive, 2004–. **One row per line of the file** (every column incl. fluxjulian, line number, raw line); rebuilt as an exact copy each run via staging + EXCHANGE TABLES. Until #46 a ReplacingMergeTree collapsed 49 real observations sharing a rounded fluxtime | `solar-sfi-download` + `solar-sfi-ingest` | `43-solar_sfi_bronze.sql` |

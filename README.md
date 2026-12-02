@@ -53,6 +53,7 @@ DDL                               Creates
 31-contest_ingest_log.sql         contest: ingest_log
 32-training_runs.sql              training: runs, epochs
 33-solar_dscovr.sql               solar: dscovr
+34-pota_spots.sql                 pota: spots
 34-solar_iri_lookup.sql           solar: iri_lookup
 35-dxpedition_contest_paths.sql   validation: dxpedition_contest_paths
 36-pskr_signatures.sql            pskr: signatures
