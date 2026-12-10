@@ -29,6 +29,16 @@ they hold no observations.
 | [`rbn.dxpedition_signatures`](#rbndxpedition_signatures) | gold | active |
 | [`rbn.signatures`](#rbnsignatures) | gold | active |
 | [`rbn.ingest_log`](#rbningest_log) | meta | active |
+| [`solar.dscovr`](#solardscovr) | bronze | active |
+| [`solar.dscovr_f1m_bronze`](#solardscovr_f1m_bronze) | bronze | active |
+| [`solar.dscovr_m1m_bronze`](#solardscovr_m1m_bronze) | bronze | active |
+| [`solar.goes_xrs_1m_bronze`](#solargoes_xrs_1m_bronze) | bronze | active |
+| [`solar.kp_bronze`](#solarkp_bronze) | bronze | active |
+| [`solar.sfi_bronze`](#solarsfi_bronze) | bronze | active |
+| [`solar.ssn_bronze`](#solarssn_bronze) | bronze | active |
+| [`solar.silver`](#solarsilver) | silver | active |
+| [`solar.iri_lookup`](#solariri_lookup) | gold | active |
+| [`solar.ingest_log`](#solaringest_log) | meta | active |
 | [`wspr.bronze`](#wsprbronze) | bronze | active |
 | [`wspr.bronze_uniform`](#wsprbronze_uniform) | bronze | active |
 | [`wspr.wsprdaemon_raw`](#wsprwsprdaemon_raw) | bronze | active |
@@ -1443,6 +1453,756 @@ ReplacingMergeTree, partitioned by `none`, ordered by `(file_path)`.
 
 ### Reconciliation
 
+
+### Published
+
+Not published.
+
+## `solar.dscovr`
+
+**Layer:** bronze · **Status:** active
+
+NOAA SWPC's real-time solar wind, one row per minute: the interplanetary magnetic field and the plasma speed, density and temperature, from whichever spacecraft at L1 is active (DSCOVR, ACE or SOLAR-1). About 340,000 rows. Published as the DSCOVR dataset (v1.0).
+
+### Derived from
+
+- **NOAA SWPC real-time solar wind feeds:** the 1-minute JSON feeds, polled. Kept: not kept; only the rows.
+
+**Reproducible:** no; the feed's responses aren't kept and it covers only recent days
+
+### Writer
+
+ionis-apps dscovr-ingest
+
+| Today | Repo | Input | Scheduled |
+|---|---|---|---|
+| `dscovr-ingest` | IONIS-AI/ionis-apps | SWPC real-time feeds | yes |
+
+### Consumers
+
+| Consumer | Use |
+|---|---|
+| ham-stats.com | the solar-wind panel |
+| DSCOVR dataset | published as dscovr (v1.0) |
+| service-intelligence and the daily health check | monitoring |
+
+### Storage
+
+ReplacingMergeTree(updated_at), partitioned by `none`, ordered by `(date, time)`. one row per minute survives a merge, the latest updated_at. Read with FINAL.
+
+### Columns
+
+| Column | Type | Unit | Meaning | Values | Empty / zero means | Checked against source |
+|---|---|---|---|---|---|---|
+| `date` | Date32 |  | date part of time | equals toDate(time) |  |  |
+| `time` | DateTime | UTC | minute, UTC | on a whole minute |  |  |
+| `bz_gsm` | Nullable(Float32) | nT | IMF component, nT | within ±200 nT | NULL: missing since 2026-09-24; 0 before (OURS-1) |  |
+| `bt` | Nullable(Float32) | nT | IMF magnitude, nT | 0-200 nT | NULL: missing since 2026-09-24; 0 before (OURS-1) |  |
+| `bx_gsm` | Nullable(Float32) | nT | IMF component, nT | within ±200 nT | NULL: missing since 2026-09-24; 0 before (OURS-1) |  |
+| `by_gsm` | Nullable(Float32) | nT | IMF component, nT | within ±200 nT | NULL: missing since 2026-09-24; 0 before (OURS-1) |  |
+| `speed` | Nullable(Float32) | km/s | solar wind bulk speed, km/s | 200 to 2000 | NULL: missing since 2026-09-24; 0 before (OURS-1) |  |
+| `density` | Nullable(Float32) | per cm³ | proton density, cm^-3 | 0 to 200 |  |  |
+| `temperature` | Nullable(Float32) | K | proton temperature, K | 1e3 to 1e8 |  |  |
+| `source_file` | LowCardinality(String) |  | feed and spacecraft | a known feed |  |  |
+| `updated_at` | DateTime |  | ReplacingMergeTree version key | not before the minute it describes |  |  |
+
+### Defects: ours (to fix)
+
+| Id | Defect | Rows | Detail | Fix |
+|---|---|--:|---|---|
+| OURS-1 | 0 stored for missing before 2026-09-24 | 7,392 | bz 5,732, bt 5,426, bx 5,617, by 5,616, speed 7,392; a 0 can't be told from a real zero component | NULL where the feed sent no value; rewrite the old rows from the NCEI archive where it covers them |
+| OURS-2 | 66 days with no solar wind |  | 2026-07-01 to 2026-09-04: the old feed's last row is 2026-06-30, the new feed's first 2026-09-05, and the NCEI archive ends 2026-06-29; no table holds them | fill from NCEI when it publishes them; until then a stated gap |
+| OURS-3 | the feed's responses aren't kept |  | nothing to rebuild a row from | keep each poll as a raw file |
+
+### Defects: source (garbage in, handled by curation)
+
+| Id | What arrives | Columns | Rows | Curation |
+|---|---|---|--:|---|
+| SOURCE-1 | two spacecraft for one minute before a merge both rows exist; one is kept, by updated_at |  | 12,832 | read with FINAL; record which spacecraft |
+
+### Freshness
+
+- **Expected lag:** a few minutes
+- **Check:** the newest minute is under 15 minutes old
+
+### Reconciliation
+
+- Against **solar.dscovr_m1m_bronze and dscovr_f1m_bronze:** where they overlap, minute values agree within the real-time feed's precision (not yet checked)
+
+### Published
+
+| Figure | Where | Meaning | Query |
+|---|---|---|---|
+| dscovr (v1.0) | SourceForge | this table as exported, 0 for missing before 2026-09-24 | `SELECT * FROM solar.dscovr FINAL` |
+| solar-wind panel | ham-stats.com | the latest minutes | `SELECT * FROM solar.dscovr FINAL ORDER BY time DESC LIMIT 60` |
+
+## `solar.dscovr_f1m_bronze`
+
+**Layer:** bronze · **Status:** active
+
+NOAA NCEI's DSCOVR Faraday cup (solar wind plasma: proton speed, density, temperature), 1-minute averages: every record of every daily file from 2016-07-26 to 2026-06-29, when the archive ends. About 5.25 million rows.
+
+### Derived from
+
+- **NOAA NCEI DSCOVR archive:** one netCDF file per day. Kept: every file unaltered.
+
+**Reproducible:** yes, from the files
+
+### Writer
+
+ionis-apps dscovr-archive-download then dscovr-archive-ingest
+
+| Today | Repo | Input | Scheduled |
+|---|---|---|---|
+| `dscovr-archive-download` | IONIS-AI/ionis-apps | NCEI DSCOVR archive | no |
+| `dscovr-archive-ingest` | IONIS-AI/ionis-apps | the downloaded files | no |
+
+### Consumers
+
+| Consumer | Use |
+|---|---|
+| the daily health check | presence |
+| none else yet | the long solar-wind record for training and analysis |
+
+### Storage
+
+MergeTree, partitioned by `toYear(observed_at)`, ordered by `(file_path, record_no)`. 
+
+### Columns
+
+| Column | Type | Unit | Meaning | Values | Empty / zero means | Checked against source |
+|---|---|---|---|---|---|---|
+| `observed_at` | DateTime64(3, 'UTC') | UTC | start of the 1-minute average, UTC | on a whole minute |  |  |
+| `sample_count` | Int16 |  | samples averaged into the minute; 0 means no measurement | 0-72 |  |  |
+| `proton_vx_gse` | Nullable(Float32) |  | proton bulk velocity component, km/s (NULL = source missing_value -99999) | within ±2000 km/s |  |  |
+| `proton_vy_gse` | Nullable(Float32) |  | proton bulk velocity component, km/s (NULL = source missing_value -99999) | within ±2000 km/s |  |  |
+| `proton_vz_gse` | Nullable(Float32) |  | proton bulk velocity component, km/s (NULL = source missing_value -99999) | within ±2000 km/s |  |  |
+| `proton_vx_gsm` | Nullable(Float32) |  | proton bulk velocity component, km/s (NULL = source missing_value -99999) | within ±2000 km/s |  |  |
+| `proton_vy_gsm` | Nullable(Float32) |  | proton bulk velocity component, km/s (NULL = source missing_value -99999) | within ±2000 km/s |  |  |
+| `proton_vz_gsm` | Nullable(Float32) |  | proton bulk velocity component, km/s (NULL = source missing_value -99999) | within ±2000 km/s |  |  |
+| `proton_speed` | Nullable(Float32) |  | proton bulk speed, km/s | 200-2000 km/s |  |  |
+| `proton_density` | Nullable(Float32) |  | proton density, cm^-3 | 0-200 |  |  |
+| `proton_temperature` | Nullable(Float32) |  | proton temperature, K | 1e3-1e8 K |  |  |
+| `alpha_vx_gse` | Nullable(Float32) |  | alpha-particle moment; NOAA publishes the f1m alpha block as missing (-99999) in every file | NULL, as the source sends it (files 2017, 2021, 2025 checked: every value -99999) |  |  |
+| `alpha_vy_gse` | Nullable(Float32) |  | alpha-particle moment; NOAA publishes the f1m alpha block as missing (-99999) in every file | NULL, as the source sends it (files 2017, 2021, 2025 checked: every value -99999) |  |  |
+| `alpha_vz_gse` | Nullable(Float32) |  | alpha-particle moment; NOAA publishes the f1m alpha block as missing (-99999) in every file | NULL, as the source sends it (files 2017, 2021, 2025 checked: every value -99999) |  |  |
+| `alpha_vx_gsm` | Nullable(Float32) |  | alpha-particle moment; NOAA publishes the f1m alpha block as missing (-99999) in every file | NULL, as the source sends it (files 2017, 2021, 2025 checked: every value -99999) |  |  |
+| `alpha_vy_gsm` | Nullable(Float32) |  | alpha-particle moment; NOAA publishes the f1m alpha block as missing (-99999) in every file | NULL, as the source sends it (files 2017, 2021, 2025 checked: every value -99999) |  |  |
+| `alpha_vz_gsm` | Nullable(Float32) |  | alpha-particle moment; NOAA publishes the f1m alpha block as missing (-99999) in every file | NULL, as the source sends it (files 2017, 2021, 2025 checked: every value -99999) |  |  |
+| `alpha_speed` | Nullable(Float32) |  | alpha-particle moment; NOAA publishes the f1m alpha block as missing (-99999) in every file | NULL, as the source sends it (files 2017, 2021, 2025 checked: every value -99999) |  |  |
+| `alpha_density` | Nullable(Float32) |  | alpha-particle moment; NOAA publishes the f1m alpha block as missing (-99999) in every file | NULL, as the source sends it (files 2017, 2021, 2025 checked: every value -99999) |  |  |
+| `alpha_temperature` | Nullable(Float32) |  | alpha-particle moment; NOAA publishes the f1m alpha block as missing (-99999) in every file | NULL, as the source sends it (files 2017, 2021, 2025 checked: every value -99999) |  |  |
+| `overall_quality` | Int8 |  | NOAA sample quality 0 normal, 1 suspect, 2 bad (as sent) | 0, 1 or 2 |  |  |
+| `flags` | Map(LowCardinality(String), Int8) |  | every *_flag variable in the file, by name | not empty |  |  |
+| `file_path` | String |  | source file, relative to the archive mirror | an f1m daily file |  |  |
+| `record_no` | UInt32 |  | record index in the file | 0-1439 |  |  |
+| `ingested_at` | DateTime |  | load time | not in the future |  |  |
+
+### Defects: ours (to fix)
+
+| Id | Defect | Rows | Detail | Fix |
+|---|---|--:|---|---|
+| OURS-1 | not scheduled |  | loaded once (2026-09-24); a day NCEI adds or reprocesses doesn't reach the table | run the download and ingest on a schedule |
+
+### Defects: source (garbage in, handled by curation)
+
+| Id | What arrives | Columns | Rows | Curation |
+|---|---|---|--:|---|
+| SOURCE-1 | one day in two processing versions 69 days published twice; bronze keeps both |  | 99,360 | take the latest version |
+| SOURCE-2 | days with no file 46 in 2025-08/09, when DSCOVR was out of service |  | 51 | none; a stated gap |
+| SOURCE-3 | the alpha-particle block is always missing NOAA publishes it as -99999 in every file (2017, 2021, 2025 checked); stored as NULL | alpha_vx_gse, alpha_vy_gse, alpha_vz_gse, alpha_vx_gsm, alpha_vy_gsm, alpha_vz_gsm, alpha_speed, alpha_density, alpha_temperature |  | none; the columns stay NULL |
+
+### Freshness
+
+- **Expected lag:** none: the archive ends 2026-06-29
+- **Check:** every file NCEI lists is loaded
+
+### Reconciliation
+
+- Against **the NCEI file list:** every listed file loaded, 1,440 rows each
+- Against **solar.ingest_log:** rows per file equal the logged count
+
+### Published
+
+Not published itself.
+
+## `solar.dscovr_m1m_bronze`
+
+**Layer:** bronze · **Status:** active
+
+NOAA NCEI's DSCOVR magnetometer (interplanetary magnetic field), 1-minute averages: every record of every daily file from 2016-07-26 to 2026-06-29, when the archive ends. About 5.25 million rows.
+
+### Derived from
+
+- **NOAA NCEI DSCOVR archive:** one netCDF file per day. Kept: every file unaltered.
+
+**Reproducible:** yes, from the files
+
+### Writer
+
+ionis-apps dscovr-archive-download then dscovr-archive-ingest
+
+| Today | Repo | Input | Scheduled |
+|---|---|---|---|
+| `dscovr-archive-download` | IONIS-AI/ionis-apps | NCEI DSCOVR archive | no |
+| `dscovr-archive-ingest` | IONIS-AI/ionis-apps | the downloaded files | no |
+
+### Consumers
+
+| Consumer | Use |
+|---|---|
+| the daily health check | presence |
+| none else yet | the long solar-wind record for training and analysis |
+
+### Storage
+
+MergeTree, partitioned by `toYear(observed_at)`, ordered by `(file_path, record_no)`. 
+
+### Columns
+
+| Column | Type | Unit | Meaning | Values | Empty / zero means | Checked against source |
+|---|---|---|---|---|---|---|
+| `observed_at` | DateTime64(3, 'UTC') | UTC | start of the 1-minute average, UTC | on a whole minute |  |  |
+| `sample_count` | Int16 |  | samples averaged into the minute (50 Hz instrument); 0 means no measurement | 0-3750 |  |  |
+| `measurement_mode` | Int8 |  | range selection mode, 0 auto, 1 manual | 0 or 1 |  |  |
+| `measurement_range` | Int8 |  | measurement range step | 0-7 |  |  |
+| `bt` | Nullable(Float32) |  | IMF magnitude, nT | 0-200 nT |  |  |
+| `bx_gse` | Nullable(Float32) |  | IMF component, nT (NULL = source missing_value -99999) | within ±200 nT |  |  |
+| `by_gse` | Nullable(Float32) |  | IMF component, nT (NULL = source missing_value -99999) | within ±200 nT |  |  |
+| `bz_gse` | Nullable(Float32) |  | IMF component, nT (NULL = source missing_value -99999) | within ±200 nT |  |  |
+| `theta_gse` | Nullable(Float32) |  | IMF latitude angle, degrees | -90..90 |  |  |
+| `phi_gse` | Nullable(Float32) |  | IMF longitude angle, degrees | 0..360 |  |  |
+| `bx_gsm` | Nullable(Float32) |  | IMF component, nT (NULL = source missing_value -99999) | within ±200 nT |  |  |
+| `by_gsm` | Nullable(Float32) |  | IMF component, nT (NULL = source missing_value -99999) | within ±200 nT |  |  |
+| `bz_gsm` | Nullable(Float32) |  | IMF component, nT (NULL = source missing_value -99999) | within ±200 nT |  |  |
+| `theta_gsm` | Nullable(Float32) |  | IMF latitude angle, degrees | -90..90 |  |  |
+| `phi_gsm` | Nullable(Float32) |  | IMF longitude angle, degrees | 0..360 |  |  |
+| `overall_quality` | Int8 |  | NOAA sample quality 0 normal, 1 suspect, 2 bad (as sent) | 0, 1 or 2 |  |  |
+| `flags` | Map(LowCardinality(String), Int8) |  | every *_flag variable in the file, by name | not empty |  |  |
+| `file_path` | String |  | source file, relative to the archive mirror | an m1m daily file |  |  |
+| `record_no` | UInt32 |  | record index in the file | 0-1439 |  |  |
+| `ingested_at` | DateTime |  | load time | not in the future |  |  |
+
+### Defects: ours (to fix)
+
+| Id | Defect | Rows | Detail | Fix |
+|---|---|--:|---|---|
+| OURS-1 | not scheduled |  | loaded once (2026-09-24); a day NCEI adds or reprocesses doesn't reach the table | run the download and ingest on a schedule |
+
+### Defects: source (garbage in, handled by curation)
+
+| Id | What arrives | Columns | Rows | Curation |
+|---|---|---|--:|---|
+| SOURCE-1 | one day in two processing versions 69 days published twice; bronze keeps both |  | 100,800 | take the latest version |
+| SOURCE-2 | days with no file 46 in 2025-08/09, when DSCOVR was out of service |  | 51 | none; a stated gap |
+
+### Freshness
+
+- **Expected lag:** none: the archive ends 2026-06-29
+- **Check:** every file NCEI lists is loaded
+
+### Reconciliation
+
+- Against **the NCEI file list:** every listed file loaded, 1,440 rows each
+- Against **solar.ingest_log:** rows per file equal the logged count
+
+### Published
+
+Not published itself.
+
+## `solar.goes_xrs_1m_bronze`
+
+**Layer:** bronze · **Status:** active
+
+NOAA NCEI's GOES-16 to 19 X-ray Sensor 1-minute science averages: every record of every daily file, all satellites and both published processing versions. About 20 million rows. The flare record (X-ray flux) for solar.silver.
+
+### Derived from
+
+- **NOAA NCEI GOES-R XRS 1-minute science files:** one netCDF file per satellite per day. Kept: every file unaltered.
+
+**Reproducible:** yes, from the files
+
+### Writer
+
+ionis-apps goes-xrs-download then goes-xrs-ingest, daily
+
+| Today | Repo | Input | Scheduled |
+|---|---|---|---|
+| `goes-xrs-download` | IONIS-AI/ionis-apps | NCEI GOES XRS archive | yes |
+| `goes-xrs-ingest` | IONIS-AI/ionis-apps | the downloaded files | yes |
+
+### Consumers
+
+| Consumer | Use |
+|---|---|
+| solar.silver build (planned) | the X-ray peak per interval, replacing the retired xray_bronze |
+| the daily health check | freshness |
+
+### Storage
+
+MergeTree, partitioned by `toYear(observed_at)`, ordered by `(file_path, record_no)`. 
+
+### Columns
+
+| Column | Type | Unit | Meaning | Values | Empty / zero means | Checked against source |
+|---|---|---|---|---|---|---|
+| `satellite` | LowCardinality(String) |  | GOES spacecraft, from the file name | g16-g19 |  |  |
+| `observed_at` | Nullable(DateTime64(3, 'UTC')) |  | record start, UTC | present |  |  |
+| `xrsa_flux` | Nullable(Float32) |  | X-ray flux, W/m2 (NULL = source _FillValue) | 1e-9 to 1e-2 W/m2 |  |  |
+| `xrsa_flux_observed` | Nullable(Float32) |  | X-ray flux, W/m2 (NULL = source _FillValue) | 1e-9 to 1e-2 W/m2 |  |  |
+| `xrsa_flux_electrons` | Nullable(Float32) |  | estimated electron contamination, W/m2 | 0 to 1e-4 W/m2 |  |  |
+| `xrsb_flux` | Nullable(Float32) |  | X-ray flux, W/m2 (NULL = source _FillValue) | 1e-9 to 1e-2 W/m2 |  |  |
+| `xrsb_flux_observed` | Nullable(Float32) |  | X-ray flux, W/m2 (NULL = source _FillValue) | 1e-9 to 1e-2 W/m2 |  |  |
+| `xrsb_flux_electrons` | Nullable(Float32) |  | estimated electron contamination, W/m2 | 0 to 1e-4 W/m2 |  |  |
+| `xrsa_flag` | Nullable(UInt8) |  | quality flag bits for the channel | a published bit pattern (< 256) |  |  |
+| `xrsb_flag` | Nullable(UInt8) |  | quality flag bits for the channel | a published bit pattern (< 256) |  |  |
+| `xrsa_num` | Nullable(UInt8) |  | measurements averaged into the minute | 0-60 |  |  |
+| `xrsb_num` | Nullable(UInt8) |  | measurements averaged into the minute | 0-60 |  |  |
+| `time` | Nullable(Float64) |  | record start, seconds since 2000-01-01 12:00 UTC (leap seconds neglected) | present |  |  |
+| `xrsa_flag_excluded` | Nullable(UInt16) |  | quality flag bits | a published bit pattern (< 1024) |  |  |
+| `xrsb_flag_excluded` | Nullable(UInt16) |  | quality flag bits | a published bit pattern (< 1024) |  |  |
+| `au_factor` | Nullable(Float32) |  | 1-AU normalisation factor | 0.96-1.04 |  |  |
+| `corrected_current_xrsb2` | Array(Nullable(Float32)) |  | corrected currents of the four XRS-B2 quadrant diodes, A | four values |  |  |
+| `roll_angle` | Nullable(Float32) |  | spacecraft roll, degrees | at most 360 |  |  |
+| `xrsa1_flux` | Nullable(Float32) |  | X-ray flux, W/m2 (NULL = source _FillValue) | 1e-9 to 1e-2 W/m2 |  |  |
+| `xrsa1_flux_observed` | Nullable(Float32) |  | X-ray flux, W/m2 (NULL = source _FillValue) | 1e-9 to 1e-2 W/m2 |  |  |
+| `xrsa1_flux_electrons` | Nullable(Float32) |  | estimated electron contamination, W/m2 | 0 to 1e-4 W/m2 |  |  |
+| `xrsa2_flux` | Nullable(Float32) |  | X-ray flux, W/m2 (NULL = source _FillValue) | 1e-9 to 1e-2 W/m2 |  |  |
+| `xrsa2_flux_observed` | Nullable(Float32) |  | X-ray flux, W/m2 (NULL = source _FillValue) | 1e-9 to 1e-2 W/m2 |  |  |
+| `xrsa2_flux_electrons` | Nullable(Float32) |  | estimated electron contamination for the secondary diode; the source sends 0 in every record | 0, as the source sends it (g17 2020-07-20 checked) |  |  |
+| `xrsb1_flux` | Nullable(Float32) |  | X-ray flux, W/m2 (NULL = source _FillValue) | 1e-9 to 1e-2 W/m2 |  |  |
+| `xrsb1_flux_observed` | Nullable(Float32) |  | X-ray flux, W/m2 (NULL = source _FillValue) | 1e-9 to 1e-2 W/m2 |  |  |
+| `xrsb1_flux_electrons` | Nullable(Float32) |  | estimated electron contamination, W/m2 | 0 to 1e-4 W/m2 |  |  |
+| `xrsb2_flux` | Nullable(Float32) |  | X-ray flux, W/m2 (NULL = source _FillValue) | 1e-9 to 1e-2 W/m2 |  |  |
+| `xrsb2_flux_observed` | Nullable(Float32) |  | X-ray flux, W/m2 (NULL = source _FillValue) | 1e-9 to 1e-2 W/m2 |  |  |
+| `xrsb2_flux_electrons` | Nullable(Float32) |  | estimated electron contamination for the secondary diode; the source sends 0 in every record | 0, as the source sends it (g17 2020-07-20 checked) |  |  |
+| `xrs_primary_chan` | Nullable(UInt8) |  | primary XRS channel (NULL = source _FillValue 0) | 5-10 |  |  |
+| `xrsa1_flag` | Nullable(UInt16) |  | quality flag bits | a published bit pattern (< 1024) |  |  |
+| `xrsa2_flag` | Nullable(UInt16) |  | quality flag bits | a published bit pattern (< 1024) |  |  |
+| `xrsb1_flag` | Nullable(UInt16) |  | quality flag bits | a published bit pattern (< 1024) |  |  |
+| `xrsb2_flag` | Nullable(UInt16) |  | quality flag bits | a published bit pattern (< 1024) |  |  |
+| `xrsa1_num` | Nullable(UInt8) |  | measurements averaged into the minute | 0-60 |  |  |
+| `xrsa2_num` | Nullable(UInt8) |  | measurements averaged into the minute | 0-60 |  |  |
+| `xrsb1_num` | Nullable(UInt8) |  | measurements averaged into the minute | 0-60 |  |  |
+| `xrsb2_num` | Nullable(UInt8) |  | measurements averaged into the minute | 0-60 |  |  |
+| `xrsa1_flag_excluded` | Nullable(UInt16) |  | quality flag bits | a published bit pattern (< 1024) |  |  |
+| `xrsa2_flag_excluded` | Nullable(UInt16) |  | quality flag bits | a published bit pattern (< 1024) |  |  |
+| `xrsb1_flag_excluded` | Nullable(UInt16) |  | quality flag bits | a published bit pattern (< 1024) |  |  |
+| `xrsb2_flag_excluded` | Nullable(UInt16) |  | quality flag bits | a published bit pattern (< 1024) |  |  |
+| `yaw_flip_flag` | Nullable(UInt8) |  | spacecraft inverted (yaw flip) 0, 1 or 2 in transition | 0-2 |  |  |
+| `electron_correction_flag` | Nullable(UInt16) |  | electron contamination correction flag bits | a published bit pattern (< 1024) |  |  |
+| `file_path` | String |  | source file, relative to the solar data dir | an XRS 1-minute daily file |  |  |
+| `record_no` | UInt32 |  | record index in the file | 0-1439 |  |  |
+| `ingested_at` | DateTime |  | load time | not in the future |  |  |
+
+### Defects: source (garbage in, handled by curation)
+
+| Id | What arrives | Columns | Rows | Curation |
+|---|---|---|--:|---|
+| SOURCE-1 | the same satellite-minute in two processing versions NCEI publishes most days as v2-2-1 and v2-2-2; bronze keeps both |  | 9,848,160 | a consumer takes the latest version and one satellite per minute (the primary) |
+| SOURCE-2 | roll_angle placeholders GOES-17's 2020-07-20 file writes -999 and -940.06 instead of its declared fill value -9999 | roll_angle | 1,440 | read as missing |
+
+### Freshness
+
+- **Expected lag:** about 2 days (NCEI's processing)
+- **Check:** the newest minute is within 4 days
+
+### Reconciliation
+
+- Against **the files:** every file on disk is loaded; no satellite-day missing inside each satellite's span
+- Against **solar.ingest_log:** rows per file equal the logged count
+
+### Published
+
+Not published itself.
+
+## `solar.kp_bronze`
+
+**Layer:** bronze · **Status:** active
+
+Every line of GFZ Potsdam's Kp and ap file, one row per 3-hour interval since 1932, with the flag saying whether the value is definitive or provisional. About 277,000 rows. Rebuilt as an exact copy of the file on each run, so GFZ's provisional-to-definitive updates reach it.
+
+### Derived from
+
+- **GFZ Potsdam Kp and ap since 1932:** the whole file. Kept: the downloaded file.
+
+**Reproducible:** yes, from the file; every value equals its raw line
+
+### Writer
+
+ionis-apps solar-kp-download then solar-kp-ingest, daily
+
+| Today | Repo | Input | Scheduled |
+|---|---|---|---|
+| `solar-kp-download` | IONIS-AI/ionis-apps | GFZ Kp file | yes |
+| `solar-kp-ingest` | IONIS-AI/ionis-apps | the downloaded file | yes |
+
+### Consumers
+
+| Consumer | Use |
+|---|---|
+| solar.silver build | Kp and ap per interval |
+| the daily health check | freshness |
+
+### Storage
+
+MergeTree, partitioned by `none`, ordered by `(source_file, line_no)`. 
+
+### Columns
+
+| Column | Type | Unit | Meaning | Values | Empty / zero means | Checked against source |
+|---|---|---|---|---|---|---|
+| `observed_at` | Nullable(DateTime64(0, 'UTC')) | UTC | start of the 3-hour interval, UTC | on the 3-hour grid |  |  |
+| `hour_mid` | Nullable(Float32) |  | hh._m, interval midpoint hour | as sent |  |  |
+| `days` | Nullable(Float64) |  | days since 1932-01-01 | as sent |  |  |
+| `days_mid` | Nullable(Float64) |  | days_m | as sent |  |  |
+| `kp` | Nullable(Float32) |  | Kp, real-valued; NULL where GFZ publishes -1 | 0-9 | NULL: GFZ publishes -1 (not yet available) |  |
+| `ap` | Nullable(UInt16) |  | ap; NULL where GFZ publishes -1 | as sent | NULL: GFZ publishes -1 |  |
+| `definitive` | Nullable(UInt8) |  | D: 1 definitive, 0 provisional | as sent |  |  |
+| `line_no` | UInt32 |  | line in the file | after the 30 comment lines |  |  |
+| `raw_line` | String |  | the line as the file holds it | ten fields |  |  |
+| `parse_error` | String |  | why the line could not be read | none |  |  |
+| `source_file` | LowCardinality(String) |  | source file name | gfz_kp_ap_since_1932.txt |  |  |
+| `ingested_at` | DateTime |  | load time | not in the future |  |  |
+
+### Freshness
+
+- **Expected lag:** 1 day
+- **Check:** the newest interval is within a day
+
+### Reconciliation
+
+- Against **the GFZ file:** every data line loaded, and every value equals its raw line
+
+### Published
+
+Not published itself.
+
+## `solar.sfi_bronze`
+
+**Layer:** bronze · **Status:** active
+
+Every line of DRAO Penticton's 10.7 cm solar flux table, as published: usually three readings a day (17, 20 and 23 UT), from 2004-10-28. About 24,000 rows. Rebuilt as an exact copy of the file on each run, so a correction DRAO makes reaches it.
+
+### Derived from
+
+- **DRAO Penticton flux table:** the whole table, one line per reading. Kept: the downloaded file.
+
+**Reproducible:** yes, from the file; every parsed value equals its raw line
+
+### Writer
+
+ionis-apps solar-sfi-download then solar-sfi-ingest, daily
+
+| Today | Repo | Input | Scheduled |
+|---|---|---|---|
+| `solar-sfi-download` | IONIS-AI/ionis-apps | DRAO flux table | yes |
+| `solar-sfi-ingest` | IONIS-AI/ionis-apps | the downloaded file | yes |
+
+### Consumers
+
+| Consumer | Use |
+|---|---|
+| solar.silver build | the daily flux |
+| the daily health check | freshness |
+
+### Storage
+
+MergeTree, partitioned by `none`, ordered by `(source_file, line_no)`. 
+
+### Columns
+
+| Column | Type | Unit | Meaning | Values | Empty / zero means | Checked against source |
+|---|---|---|---|---|---|---|
+| `observed_at` | Nullable(DateTime) | UTC | fluxdate + fluxtime, UTC as the file gives it | 2004-10-28 to now |  |  |
+| `julian` | Nullable(Float64) |  | fluxjulian | as sent |  |  |
+| `carrington` | Nullable(Float64) |  | fluxcarrington | as sent |  |  |
+| `observed_flux` | Nullable(Float32) | solar flux units | measured 10.7 cm flux, sfu | 50 to 400 on a quiet reading; bursts above 400 are real (SOURCE-1) |  |  |
+| `adjusted_flux` | Nullable(Float32) | solar flux units | fluxadjflux | as sent |  |  |
+| `ursi_flux` | Nullable(Float32) | solar flux units | fluxursi | as sent |  |  |
+| `line_no` | UInt32 |  | line in the file | after the two header lines |  |  |
+| `raw_line` | String |  | the line as the file holds it | seven fields |  |  |
+| `parse_error` | String |  | why the line could not be read | none |  |  |
+| `source_file` | LowCardinality(String) |  | source file name | penticton_fluxtable.txt |  |  |
+| `ingested_at` | DateTime |  | load time | not in the future |  |  |
+
+### Defects: source (garbage in, handled by curation)
+
+| Id | What arrives | Columns | Rows | Curation |
+|---|---|---|--:|---|
+| SOURCE-1 | radio bursts among the readings readings above 400 sfu (up to 1645.2), real measurements of a burst, not the quiet-Sun flux | observed_flux | 10 | silver takes the day's median and flags the burst |
+| SOURCE-2 | two readings for one day-hour as published, e.g. 2019-09-17 23 UT: 66.8 and 1645.2 |  | 50 | both kept; the daily median handles them |
+
+### Freshness
+
+- **Expected lag:** 1 day
+- **Check:** the newest reading is from yesterday or today
+
+### Reconciliation
+
+- Against **the DRAO file:** every line loaded, and every parsed value equals its raw line
+
+### Published
+
+Not published itself; the flux reaches the public through solar.silver and the signatures.
+
+## `solar.ssn_bronze`
+
+**Layer:** bronze · **Status:** active
+
+Every line of SIDC's (Royal Observatory of Belgium) daily total sunspot number file since 1818, with its uncertainty, observation count and definitive flag. About 76,000 rows. Rebuilt as an exact copy each run.
+
+### Derived from
+
+- **SIDC daily total sunspot number:** the whole file. Kept: the downloaded file.
+
+**Reproducible:** yes, from the file; every value equals its raw line
+
+### Writer
+
+ionis-apps solar-ssn-download then solar-ssn-ingest, daily
+
+| Today | Repo | Input | Scheduled |
+|---|---|---|---|
+| `solar-ssn-download` | IONIS-AI/ionis-apps | SIDC file | yes |
+| `solar-ssn-ingest` | IONIS-AI/ionis-apps | the downloaded file | yes |
+
+### Consumers
+
+| Consumer | Use |
+|---|---|
+| solar.silver build | the daily sunspot number |
+| the daily health check | freshness |
+
+### Storage
+
+MergeTree, partitioned by `none`, ordered by `(source_file, line_no)`. 
+
+### Columns
+
+| Column | Type | Unit | Meaning | Values | Empty / zero means | Checked against source |
+|---|---|---|---|---|---|---|
+| `observed_on` | Nullable(Date32) |  | Year;Month;Day | as sent |  |  |
+| `decimal_year` | Nullable(Float64) |  | DecimalDate | as sent |  |  |
+| `ssn` | Nullable(Int16) |  | daily total sunspot number; NULL where the source gives -1 | 0-600 | NULL: SIDC gives -1 (no value) |  |
+| `ssn_stddev` | Nullable(Float32) |  | SNerror; NULL where -1 | as sent | NULL: SIDC gives -1 |  |
+| `observations` | Nullable(UInt16) |  | Nobs | as sent |  |  |
+| `definitive` | Nullable(UInt8) |  | 1 definitive, 0 provisional | as sent |  |  |
+| `line_no` | UInt32 |  | line in the file | positive |  |  |
+| `raw_line` | String |  | the line as the file holds it | eight fields |  |  |
+| `parse_error` | String |  | why the line could not be read | none |  |  |
+| `source_file` | LowCardinality(String) |  | source file name | sidc_ssn_daily.csv |  |  |
+| `ingested_at` | DateTime |  | load time | not in the future |  |  |
+
+### Freshness
+
+- **Expected lag:** 1 to 2 days
+- **Check:** the newest day is within 3 days
+
+### Reconciliation
+
+- Against **the SIDC file:** every line loaded, and every value equals its raw line
+
+### Published
+
+Not published itself.
+
+## `solar.silver`
+
+**Layer:** silver · **Status:** active
+
+The curated solar record, one row per 3-hour Kp interval since 1932: Kp, ap, the day's 10.7 cm flux and sunspot number, and the interval's X-ray peak. The table every signature joins for its solar conditions. About 277,000 rows, stale since 2026-09-21.
+
+**Open:** It can't be rebuilt (its X-ray input was retired) and nothing reads it yet: the signature builds that should are broken. The published solar-indices dataset (v1.0, SourceForge) was exported from the former solar.bronze, not from this table; v2 publishes from here.
+
+### Planned (not built yet)
+
+The fix package builds to this:
+
+- the daily flux is the burst-screened median of the day's DRAO readings, never the mean; a burst flag where a reading exceeds 1.5 × the day's median
+- the X-ray peak from solar.goes_xrs_1m_bronze: latest processing version, primary satellite
+- NULL, never 0, for anything missing
+- built daily, so it is never more than 2 days behind
+- a definitive or provisional flag per value, from GFZ and SIDC
+
+### Derived from
+
+- Tables: `solar.kp_bronze`, `solar.sfi_bronze`, `solar.ssn_bronze`, `solar.xray_bronze (retired)`
+
+**Reproducible:** no; its X-ray input is retired
+
+### Writer
+
+ionis-core scripts/populate_solar_silver.sh, scheduled daily
+
+| Today | Repo | Input | Scheduled |
+|---|---|---|---|
+| `populate_solar_silver.sh` | IONIS-AI/ionis-core | solar.kp_bronze, sfi_bronze, ssn_bronze, the retired xray_bronze | no |
+
+### Consumers
+
+| Consumer | Use |
+|---|---|
+| none | nothing reads it; the signature builds that join it are broken |
+
+### Storage
+
+ReplacingMergeTree, partitioned by `decade of observed_at`, ordered by `(observed_at)`. 
+
+### Columns
+
+| Column | Type | Unit | Meaning | Values | Empty / zero means | Checked against source |
+|---|---|---|---|---|---|---|
+| `observed_at` | DateTime64(0) | UTC | start of the 3-hour Kp interval, UTC | on the 3-hour grid |  |  |
+| `kp` | Nullable(Float32) |  | planetary Kp, real-valued, 0-9 in thirds | 0-9 |  |  |
+| `ap` | Nullable(UInt16) |  | linear equivalent of Kp (GFZ table) | 0-400 |  |  |
+| `sfi_observed` | Nullable(Float32) | solar flux units | the day's 10.7 cm flux at DRAO; today the MEAN of the day's readings, bursts included (OURS-2) | within the physical daily range (50-400 sfu) |  |  |
+| `sfi_adjusted` | Nullable(Float32) | solar flux units | the day's 10.7 cm flux normalised to 1 AU, sfu | within 50-400 sfu |  |  |
+| `ssn` | Nullable(Int16) |  | daily total sunspot number (SIDC) | 0-600 |  |  |
+| `xray_short_max` | Nullable(Float64) | W/m² | 0.05-0.4 nm X-ray peak in the interval, W/m2 | positive and below 1e-2 |  |  |
+| `xray_long_max` | Nullable(Float64) | W/m² | 0.1-0.8 nm X-ray peak in the interval (flare class), W/m2 | positive and below 1e-2 |  |  |
+| `built_at` | DateTime |  | when the row was built | not in the future |  |  |
+
+### Defects: ours (to fix)
+
+| Id | Defect | Rows | Detail | Fix |
+|---|---|--:|---|---|
+| OURS-1 | stale and can't be rebuilt |  | newest interval 2026-09-21; the build needs solar.xray_bronze, retired on 2026-09-25 | build from goes_xrs_1m_bronze, daily |
+| OURS-2 | the daily flux averages radio bursts in | 69 | 69 days differ from the median of their readings by more than 5%, and 16 rows exceed 400 sfu. 2019-09-17, at solar minimum, stores 593.6, the mean of 68.1, 67.5 and a 1645.2 burst. The reference is the daily median, not the 20 UT reading, which can itself be the burst (2011-03-07: 938.6 at 20 UT). | the burst-screened daily median with a burst flag (planned); a V28 input requirement |
+| OURS-3 | one of two readings for an hour kept |  | built before sfi_bronze kept both lines of a day-hour (50 such) | the daily median over every reading |
+
+### Freshness
+
+- **Expected lag:** 1 day
+- **Check:** the newest interval is within 2 days
+
+### Reconciliation
+
+- Against **solar.kp_bronze:** one row per Kp interval, Kp and ap equal
+- Against **solar.sfi_bronze:** each day's flux equals the median of its readings
+
+### Published
+
+Not published directly today (see open).
+
+## `solar.iri_lookup`
+
+**Layer:** gold · **Status:** active
+
+IRI-2020 model ionosphere, precomputed: the F2 critical frequency and peak height and the E-layer critical frequency for every 4-character grid square in the signature tables, each UTC hour, month and solar-flux bucket. About 319 million rows. A model output, not an observation. Published as the IRI atlas (v1.0).
+
+### Derived from
+
+- **IRI-2020 model:** the model, run for each grid, hour, month and flux bucket. Kept: the model version used.
+- Tables: `the grid squares in the signature tables`
+
+**Reproducible:** not from the repository as it stands: the script defaults to 10-sfu buckets, the table holds 5 (OURS-2)
+
+### Writer
+
+ionis-core scripts/populate_iri_lookup.py, run by hand
+
+| Today | Repo | Input | Scheduled |
+|---|---|---|---|
+| `populate_iri_lookup.py` | IONIS-AI/ionis-core | signature grids, IRI-2020 | no |
+
+### Consumers
+
+| Consumer | Use |
+|---|---|
+| ham-stats.com | ionosphere figures by grid |
+| IRI atlas dataset | published as iri-atlas (v1.0), via an exported array file |
+
+### Storage
+
+ReplacingMergeTree, partitioned by `none`, ordered by `(grid_4, hour, month, sfi_bucket)`. 
+
+### Columns
+
+| Column | Type | Unit | Meaning | Values | Empty / zero means | Checked against source |
+|---|---|---|---|---|---|---|
+| `grid_4` | FixedString(4) |  | Maidenhead field and square | a real grid square |  |  |
+| `hour` | UInt8 | UTC | UTC hour | 0-23 |  |  |
+| `month` | UInt8 |  | month | 1-12 |  |  |
+| `sfi_bucket` | UInt16 | solar flux units | bucket centre, 70 to 240 in steps of 5 (the column comment says 10) | 70-240, a multiple of 5 |  |  |
+| `foF2` | Float32 | MHz | F2 critical frequency, MHz | 0.1-30 MHz |  |  |
+| `hmF2` | Float32 | km | F2 peak height, km | 150-700 km |  |  |
+| `foE` | Float32 | MHz | E-layer critical frequency, MHz | 0.3-5 MHz |  |  |
+| `updated_at` | DateTime |  | when the row was computed | not in the future |  |  |
+
+### Defects: ours (to fix)
+
+| Id | Defect | Rows | Detail | Fix |
+|---|---|--:|---|---|
+| OURS-1 | 38 grid squares that don't exist | 383,040 | e.g. GV37, DW04, MZ27, taken from signature tables whose invalid grids passed curation; 13 lie past the pole and give NaN for foF2 and hmF2 (63,648 rows) | valid squares only |
+| OURS-2 | can't be reproduced from the repository |  | the script defaults to steps of 10; the table holds 35 buckets in steps of 5; the column comment says 10 | the script's default matches the table, and the comment is corrected |
+| OURS-3 | 708 valid squares missing |  | it covers the squares seen in signatures, not all 32,400 | every valid square |
+
+### Freshness
+
+- **Expected lag:** none; recomputed by hand
+- **Check:** none
+
+### Reconciliation
+
+
+### Published
+
+| Figure | Where | Meaning | Query |
+|---|---|---|---|
+| iri-atlas (v1.0) | SourceForge | this table's values, exported to an array file | `SELECT * FROM solar.iri_lookup` |
+| ionosphere figures by grid | ham-stats.com | IRI-2020 model values, not observations | `SELECT foF2, hmF2, foE FROM solar.iri_lookup WHERE grid_4 = ? AND hour = ? AND month = ? AND sfi_bucket = ?` |
+
+## `solar.ingest_log`
+
+**Layer:** meta · **Status:** active
+
+The load log for the DSCOVR archive and GOES X-ray tables, one row per file loaded.
+
+### Derived from
+
+
+**Reproducible:** no; it records loads as they happen
+
+### Writer
+
+dscovr-archive-ingest and goes-xrs-ingest
+
+| Today | Repo | Input | Scheduled |
+|---|---|---|---|
+| `dscovr-archive-ingest` | IONIS-AI/ionis-apps | DSCOVR archive files | no |
+| `goes-xrs-ingest` | IONIS-AI/ionis-apps | GOES XRS files | yes |
+
+### Consumers
+
+| Consumer | Use |
+|---|---|
+| the two ingesters | skip files already loaded |
+
+### Storage
+
+ReplacingMergeTree, partitioned by `none`, ordered by `(file_path)`. 
+
+### Columns
+
+| Column | Type | Unit | Meaning | Values | Empty / zero means | Checked against source |
+|---|---|---|---|---|---|---|
+| `file_path` | String |  | source file, relative to the solar data dir | a DSCOVR or GOES archive file |  |  |
+| `file_size` | UInt64 |  | bytes at load time | positive |  |  |
+| `row_count` | UInt64 |  | rows loaded from the file | 1440 (one day of minutes) |  |  |
+| `skipped_rows` | UInt64 |  | records not loaded; 0 by design | zero |  |  |
+| `loaded_at` | DateTime |  | load time, UTC | not in the future |  |  |
+| `elapsed_ms` | UInt32 |  | processing time | under 10 minutes |  |  |
+| `hostname` | LowCardinality(String) |  | host that loaded the file | present |  |  |
+
+### Freshness
+
+- **Expected lag:** as the tables it logs
+- **Check:** none
+
+### Reconciliation
+
+- Against **solar.dscovr_f1m_bronze, dscovr_m1m_bronze and goes_xrs_1m_bronze:** every logged file's row count equals its rows in the table
 
 ### Published
 

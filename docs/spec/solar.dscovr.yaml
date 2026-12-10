@@ -1,0 +1,142 @@
+# Table spec: solar.dscovr. Format: docs/spec/README.md.
+# Measured figures come from the field audit of 2026-12-10 unless a line says otherwise.
+
+table: solar.dscovr
+layer: bronze
+status: active
+summary: 'NOAA SWPC''s real-time solar wind, one row per minute: the interplanetary magnetic field and
+  the plasma speed, density and temperature, from whichever spacecraft at L1 is active (DSCOVR, ACE or
+  SOLAR-1). About 340,000 rows. Published as the DSCOVR dataset (v1.0).'
+derived_from:
+  sources:
+  - name: NOAA SWPC real-time solar wind feeds
+    what: the 1-minute JSON feeds, polled
+    kept: not kept; only the rows
+  reproducible: no; the feed's responses aren't kept and it covers only recent days
+writer:
+  target: ionis-apps dscovr-ingest
+  today:
+  - program: dscovr-ingest
+    repo: IONIS-AI/ionis-apps
+    input: SWPC real-time feeds
+    scheduled: true
+consumers:
+- name: ham-stats.com
+  use: the solar-wind panel
+- name: DSCOVR dataset
+  use: published as dscovr (v1.0)
+- name: service-intelligence and the daily health check
+  use: monitoring
+storage:
+  engine: ReplacingMergeTree(updated_at)
+  partition_by: none
+  order_by:
+  - date
+  - time
+  layout_note: one row per minute survives a merge, the latest updated_at. Read with FINAL.
+columns:
+  date:
+    type: Date32
+    meaning: date part of time
+    values: equals toDate(time)
+  time:
+    type: DateTime
+    meaning: minute, UTC
+    values: on a whole minute
+    unit: UTC
+  bz_gsm:
+    type: Nullable(Float32)
+    meaning: IMF component, nT
+    values: within ±200 nT
+    unit: nT
+    empty_means: 'NULL: missing since 2026-09-24; 0 before (OURS-1)'
+  bt:
+    type: Nullable(Float32)
+    meaning: IMF magnitude, nT
+    values: 0-200 nT
+    unit: nT
+    empty_means: 'NULL: missing since 2026-09-24; 0 before (OURS-1)'
+  bx_gsm:
+    type: Nullable(Float32)
+    meaning: IMF component, nT
+    values: within ±200 nT
+    unit: nT
+    empty_means: 'NULL: missing since 2026-09-24; 0 before (OURS-1)'
+  by_gsm:
+    type: Nullable(Float32)
+    meaning: IMF component, nT
+    values: within ±200 nT
+    unit: nT
+    empty_means: 'NULL: missing since 2026-09-24; 0 before (OURS-1)'
+  speed:
+    type: Nullable(Float32)
+    meaning: solar wind bulk speed, km/s
+    values: 200 to 2000
+    unit: km/s
+    empty_means: 'NULL: missing since 2026-09-24; 0 before (OURS-1)'
+  density:
+    type: Nullable(Float32)
+    meaning: proton density, cm^-3
+    values: 0 to 200
+    unit: per cm³
+  temperature:
+    type: Nullable(Float32)
+    meaning: proton temperature, K
+    values: 1e3 to 1e8
+    unit: K
+  source_file:
+    type: LowCardinality(String)
+    meaning: feed and spacecraft
+    values: a known feed
+  updated_at:
+    type: DateTime
+    meaning: ReplacingMergeTree version key
+    values: not before the minute it describes
+defects:
+  ours:
+  - id: OURS-1
+    title: 0 stored for missing before 2026-09-24
+    columns:
+    - bz_gsm
+    - bt
+    - bx_gsm
+    - by_gsm
+    - speed
+    - density
+    - temperature
+    rows: 7392
+    detail: bz 5,732, bt 5,426, bx 5,617, by 5,616, speed 7,392; a 0 can't be told from a real zero component
+    fix: NULL where the feed sent no value; rewrite the old rows from the NCEI archive where it covers
+      them
+  - id: OURS-2
+    title: 66 days with no solar wind
+    detail: '2026-07-01 to 2026-09-04: the old feed''s last row is 2026-06-30, the new feed''s first 2026-09-05,
+      and the NCEI archive ends 2026-06-29; no table holds them'
+    fix: fill from NCEI when it publishes them; until then a stated gap
+  - id: OURS-3
+    title: the feed's responses aren't kept
+    detail: nothing to rebuild a row from
+    fix: keep each poll as a raw file
+  source:
+  - id: SOURCE-1
+    title: two spacecraft for one minute
+    rows: 12832
+    detail: before a merge both rows exist; one is kept, by updated_at
+    curation: read with FINAL; record which spacecraft
+freshness:
+  expected_lag: a few minutes
+  check: the newest minute is under 15 minutes old
+reconciliation:
+- against: solar.dscovr_m1m_bronze and dscovr_f1m_bronze
+  how: where they overlap, minute values agree within the real-time feed's precision (not yet checked)
+published:
+- where:
+  - SourceForge
+  figure: dscovr (v1.0)
+  meaning: this table as exported, 0 for missing before 2026-09-24
+  query: SELECT * FROM solar.dscovr FINAL
+- where:
+  - ham-stats.com
+  figure: solar-wind panel
+  meaning: the latest minutes
+  query: SELECT * FROM solar.dscovr FINAL ORDER BY time DESC LIMIT 60

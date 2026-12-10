@@ -1,0 +1,254 @@
+# Table spec: solar.goes_xrs_1m_bronze. Format: docs/spec/README.md.
+
+table: solar.goes_xrs_1m_bronze
+layer: bronze
+status: active
+summary: 'NOAA NCEI''s GOES-16 to 19 X-ray Sensor 1-minute science averages: every record of every daily
+  file, all satellites and both published processing versions. About 20 million rows. The flare record
+  (X-ray flux) for solar.silver.'
+derived_from:
+  sources:
+  - name: NOAA NCEI GOES-R XRS 1-minute science files
+    what: one netCDF file per satellite per day
+    kept: every file unaltered
+  reproducible: yes, from the files
+writer:
+  target: ionis-apps goes-xrs-download then goes-xrs-ingest, daily
+  today:
+  - program: goes-xrs-download
+    repo: IONIS-AI/ionis-apps
+    input: NCEI GOES XRS archive
+    scheduled: true
+  - program: goes-xrs-ingest
+    repo: IONIS-AI/ionis-apps
+    input: the downloaded files
+    scheduled: true
+consumers:
+- name: solar.silver build (planned)
+  use: the X-ray peak per interval, replacing the retired xray_bronze
+- name: the daily health check
+  use: freshness
+storage:
+  engine: MergeTree
+  partition_by: toYear(observed_at)
+  order_by:
+  - file_path
+  - record_no
+columns:
+  satellite:
+    type: LowCardinality(String)
+    meaning: GOES spacecraft, from the file name
+    values: g16-g19
+  observed_at:
+    type: Nullable(DateTime64(3, 'UTC'))
+    meaning: record start, UTC
+    values: present
+  xrsa_flux:
+    type: Nullable(Float32)
+    meaning: X-ray flux, W/m2 (NULL = source _FillValue)
+    values: 1e-9 to 1e-2 W/m2
+  xrsa_flux_observed:
+    type: Nullable(Float32)
+    meaning: X-ray flux, W/m2 (NULL = source _FillValue)
+    values: 1e-9 to 1e-2 W/m2
+  xrsa_flux_electrons:
+    type: Nullable(Float32)
+    meaning: estimated electron contamination, W/m2
+    values: 0 to 1e-4 W/m2
+  xrsb_flux:
+    type: Nullable(Float32)
+    meaning: X-ray flux, W/m2 (NULL = source _FillValue)
+    values: 1e-9 to 1e-2 W/m2
+  xrsb_flux_observed:
+    type: Nullable(Float32)
+    meaning: X-ray flux, W/m2 (NULL = source _FillValue)
+    values: 1e-9 to 1e-2 W/m2
+  xrsb_flux_electrons:
+    type: Nullable(Float32)
+    meaning: estimated electron contamination, W/m2
+    values: 0 to 1e-4 W/m2
+  xrsa_flag:
+    type: Nullable(UInt8)
+    meaning: quality flag bits for the channel
+    values: a published bit pattern (< 256)
+  xrsb_flag:
+    type: Nullable(UInt8)
+    meaning: quality flag bits for the channel
+    values: a published bit pattern (< 256)
+  xrsa_num:
+    type: Nullable(UInt8)
+    meaning: measurements averaged into the minute
+    values: 0-60
+  xrsb_num:
+    type: Nullable(UInt8)
+    meaning: measurements averaged into the minute
+    values: 0-60
+  time:
+    type: Nullable(Float64)
+    meaning: record start, seconds since 2000-01-01 12:00 UTC (leap seconds neglected)
+    values: present
+  xrsa_flag_excluded:
+    type: Nullable(UInt16)
+    meaning: quality flag bits
+    values: a published bit pattern (< 1024)
+  xrsb_flag_excluded:
+    type: Nullable(UInt16)
+    meaning: quality flag bits
+    values: a published bit pattern (< 1024)
+  au_factor:
+    type: Nullable(Float32)
+    meaning: 1-AU normalisation factor
+    values: 0.96-1.04
+  corrected_current_xrsb2:
+    type: Array(Nullable(Float32))
+    meaning: corrected currents of the four XRS-B2 quadrant diodes, A
+    values: four values
+  roll_angle:
+    type: Nullable(Float32)
+    meaning: spacecraft roll, degrees
+    values: at most 360
+  xrsa1_flux:
+    type: Nullable(Float32)
+    meaning: X-ray flux, W/m2 (NULL = source _FillValue)
+    values: 1e-9 to 1e-2 W/m2
+  xrsa1_flux_observed:
+    type: Nullable(Float32)
+    meaning: X-ray flux, W/m2 (NULL = source _FillValue)
+    values: 1e-9 to 1e-2 W/m2
+  xrsa1_flux_electrons:
+    type: Nullable(Float32)
+    meaning: estimated electron contamination, W/m2
+    values: 0 to 1e-4 W/m2
+  xrsa2_flux:
+    type: Nullable(Float32)
+    meaning: X-ray flux, W/m2 (NULL = source _FillValue)
+    values: 1e-9 to 1e-2 W/m2
+  xrsa2_flux_observed:
+    type: Nullable(Float32)
+    meaning: X-ray flux, W/m2 (NULL = source _FillValue)
+    values: 1e-9 to 1e-2 W/m2
+  xrsa2_flux_electrons:
+    type: Nullable(Float32)
+    meaning: estimated electron contamination for the secondary diode; the source sends 0 in every record
+    values: 0, as the source sends it (g17 2020-07-20 checked)
+  xrsb1_flux:
+    type: Nullable(Float32)
+    meaning: X-ray flux, W/m2 (NULL = source _FillValue)
+    values: 1e-9 to 1e-2 W/m2
+  xrsb1_flux_observed:
+    type: Nullable(Float32)
+    meaning: X-ray flux, W/m2 (NULL = source _FillValue)
+    values: 1e-9 to 1e-2 W/m2
+  xrsb1_flux_electrons:
+    type: Nullable(Float32)
+    meaning: estimated electron contamination, W/m2
+    values: 0 to 1e-4 W/m2
+  xrsb2_flux:
+    type: Nullable(Float32)
+    meaning: X-ray flux, W/m2 (NULL = source _FillValue)
+    values: 1e-9 to 1e-2 W/m2
+  xrsb2_flux_observed:
+    type: Nullable(Float32)
+    meaning: X-ray flux, W/m2 (NULL = source _FillValue)
+    values: 1e-9 to 1e-2 W/m2
+  xrsb2_flux_electrons:
+    type: Nullable(Float32)
+    meaning: estimated electron contamination for the secondary diode; the source sends 0 in every record
+    values: 0, as the source sends it (g17 2020-07-20 checked)
+  xrs_primary_chan:
+    type: Nullable(UInt8)
+    meaning: primary XRS channel (NULL = source _FillValue 0)
+    values: 5-10
+  xrsa1_flag:
+    type: Nullable(UInt16)
+    meaning: quality flag bits
+    values: a published bit pattern (< 1024)
+  xrsa2_flag:
+    type: Nullable(UInt16)
+    meaning: quality flag bits
+    values: a published bit pattern (< 1024)
+  xrsb1_flag:
+    type: Nullable(UInt16)
+    meaning: quality flag bits
+    values: a published bit pattern (< 1024)
+  xrsb2_flag:
+    type: Nullable(UInt16)
+    meaning: quality flag bits
+    values: a published bit pattern (< 1024)
+  xrsa1_num:
+    type: Nullable(UInt8)
+    meaning: measurements averaged into the minute
+    values: 0-60
+  xrsa2_num:
+    type: Nullable(UInt8)
+    meaning: measurements averaged into the minute
+    values: 0-60
+  xrsb1_num:
+    type: Nullable(UInt8)
+    meaning: measurements averaged into the minute
+    values: 0-60
+  xrsb2_num:
+    type: Nullable(UInt8)
+    meaning: measurements averaged into the minute
+    values: 0-60
+  xrsa1_flag_excluded:
+    type: Nullable(UInt16)
+    meaning: quality flag bits
+    values: a published bit pattern (< 1024)
+  xrsa2_flag_excluded:
+    type: Nullable(UInt16)
+    meaning: quality flag bits
+    values: a published bit pattern (< 1024)
+  xrsb1_flag_excluded:
+    type: Nullable(UInt16)
+    meaning: quality flag bits
+    values: a published bit pattern (< 1024)
+  xrsb2_flag_excluded:
+    type: Nullable(UInt16)
+    meaning: quality flag bits
+    values: a published bit pattern (< 1024)
+  yaw_flip_flag:
+    type: Nullable(UInt8)
+    meaning: spacecraft inverted (yaw flip) 0, 1 or 2 in transition
+    values: 0-2
+  electron_correction_flag:
+    type: Nullable(UInt16)
+    meaning: electron contamination correction flag bits
+    values: a published bit pattern (< 1024)
+  file_path:
+    type: String
+    meaning: source file, relative to the solar data dir
+    values: an XRS 1-minute daily file
+  record_no:
+    type: UInt32
+    meaning: record index in the file
+    values: 0-1439
+  ingested_at:
+    type: DateTime
+    meaning: load time
+    values: not in the future
+defects:
+  ours: []
+  source:
+  - id: SOURCE-1
+    title: the same satellite-minute in two processing versions
+    rows: 9848160
+    detail: NCEI publishes most days as v2-2-1 and v2-2-2; bronze keeps both
+    curation: a consumer takes the latest version and one satellite per minute (the primary)
+  - id: SOURCE-2
+    title: roll_angle placeholders
+    columns:
+    - roll_angle
+    rows: 1440
+    detail: GOES-17's 2020-07-20 file writes -999 and -940.06 instead of its declared fill value -9999
+    curation: read as missing
+freshness:
+  expected_lag: about 2 days (NCEI's processing)
+  check: the newest minute is within 4 days
+reconciliation:
+- against: the files
+  how: every file on disk is loaded; no satellite-day missing inside each satellite's span
+- against: solar.ingest_log
+  how: rows per file equal the logged count
+published:
+  none_directly: Not published itself.

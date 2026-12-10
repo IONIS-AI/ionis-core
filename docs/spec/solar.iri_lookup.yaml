@@ -1,0 +1,114 @@
+# Table spec: solar.iri_lookup. Format: docs/spec/README.md.
+
+table: solar.iri_lookup
+layer: gold
+status: active
+summary: 'IRI-2020 model ionosphere, precomputed: the F2 critical frequency and peak height and the E-layer
+  critical frequency for every 4-character grid square in the signature tables, each UTC hour, month and
+  solar-flux bucket. About 319 million rows. A model output, not an observation. Published as the IRI
+  atlas (v1.0).'
+derived_from:
+  tables:
+  - the grid squares in the signature tables
+  sources:
+  - name: IRI-2020 model
+    what: the model, run for each grid, hour, month and flux bucket
+    kept: the model version used
+  reproducible: 'not from the repository as it stands: the script defaults to 10-sfu buckets, the table
+    holds 5 (OURS-2)'
+writer:
+  target: ionis-core scripts/populate_iri_lookup.py, run by hand
+  today:
+  - program: populate_iri_lookup.py
+    repo: IONIS-AI/ionis-core
+    input: signature grids, IRI-2020
+    scheduled: false
+consumers:
+- name: ham-stats.com
+  use: ionosphere figures by grid
+- name: IRI atlas dataset
+  use: published as iri-atlas (v1.0), via an exported array file
+storage:
+  engine: ReplacingMergeTree
+  partition_by: none
+  order_by:
+  - grid_4
+  - hour
+  - month
+  - sfi_bucket
+columns:
+  grid_4:
+    type: FixedString(4)
+    meaning: Maidenhead field and square
+    values: a real grid square
+  hour:
+    type: UInt8
+    meaning: UTC hour
+    values: 0-23
+    unit: UTC
+  month:
+    type: UInt8
+    meaning: month
+    values: 1-12
+  sfi_bucket:
+    type: UInt16
+    meaning: bucket centre, 70 to 240 in steps of 5 (the column comment says 10)
+    values: 70-240, a multiple of 5
+    unit: solar flux units
+  foF2:
+    type: Float32
+    meaning: F2 critical frequency, MHz
+    values: 0.1-30 MHz
+    unit: MHz
+  hmF2:
+    type: Float32
+    meaning: F2 peak height, km
+    values: 150-700 km
+    unit: km
+  foE:
+    type: Float32
+    meaning: E-layer critical frequency, MHz
+    values: 0.3-5 MHz
+    unit: MHz
+  updated_at:
+    type: DateTime
+    meaning: when the row was computed
+    values: not in the future
+defects:
+  ours:
+  - id: OURS-1
+    title: 38 grid squares that don't exist
+    columns:
+    - grid_4
+    rows: 383040
+    detail: e.g. GV37, DW04, MZ27, taken from signature tables whose invalid grids passed curation; 13
+      lie past the pole and give NaN for foF2 and hmF2 (63,648 rows)
+    fix: valid squares only
+  - id: OURS-2
+    title: can't be reproduced from the repository
+    columns:
+    - sfi_bucket
+    detail: the script defaults to steps of 10; the table holds 35 buckets in steps of 5; the column comment
+      says 10
+    fix: the script's default matches the table, and the comment is corrected
+  - id: OURS-3
+    title: 708 valid squares missing
+    detail: it covers the squares seen in signatures, not all 32,400
+    fix: every valid square
+  source: []
+freshness:
+  expected_lag: none; recomputed by hand
+  check: none
+reconciliation: []
+published:
+- where:
+  - SourceForge
+  figure: iri-atlas (v1.0)
+  meaning: this table's values, exported to an array file
+  query: SELECT * FROM solar.iri_lookup
+- where:
+  - ham-stats.com
+  figure: ionosphere figures by grid
+  meaning: IRI-2020 model values, not observations
+  query: SELECT foF2, hmF2, foE FROM solar.iri_lookup WHERE grid_4 = ? AND hour = ? AND month = ? AND
+    sfi_bucket = ?

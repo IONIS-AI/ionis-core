@@ -1,0 +1,99 @@
+# Table spec: solar.kp_bronze. Format: docs/spec/README.md.
+
+table: solar.kp_bronze
+layer: bronze
+status: active
+summary: Every line of GFZ Potsdam's Kp and ap file, one row per 3-hour interval since 1932, with the
+  flag saying whether the value is definitive or provisional. About 277,000 rows. Rebuilt as an exact
+  copy of the file on each run, so GFZ's provisional-to-definitive updates reach it.
+derived_from:
+  sources:
+  - name: GFZ Potsdam Kp and ap since 1932
+    what: the whole file
+    kept: the downloaded file
+  reproducible: yes, from the file; every value equals its raw line
+writer:
+  target: ionis-apps solar-kp-download then solar-kp-ingest, daily
+  today:
+  - program: solar-kp-download
+    repo: IONIS-AI/ionis-apps
+    input: GFZ Kp file
+    scheduled: true
+  - program: solar-kp-ingest
+    repo: IONIS-AI/ionis-apps
+    input: the downloaded file
+    scheduled: true
+consumers:
+- name: solar.silver build
+  use: Kp and ap per interval
+- name: the daily health check
+  use: freshness
+storage:
+  engine: MergeTree
+  partition_by: none
+  order_by:
+  - source_file
+  - line_no
+columns:
+  observed_at:
+    type: Nullable(DateTime64(0, 'UTC'))
+    meaning: start of the 3-hour interval, UTC
+    values: on the 3-hour grid
+    unit: UTC
+  hour_mid:
+    type: Nullable(Float32)
+    meaning: hh._m, interval midpoint hour
+    values: as sent
+  days:
+    type: Nullable(Float64)
+    meaning: days since 1932-01-01
+    values: as sent
+  days_mid:
+    type: Nullable(Float64)
+    meaning: days_m
+    values: as sent
+  kp:
+    type: Nullable(Float32)
+    meaning: Kp, real-valued; NULL where GFZ publishes -1
+    values: 0-9
+    empty_means: 'NULL: GFZ publishes -1 (not yet available)'
+  ap:
+    type: Nullable(UInt16)
+    meaning: ap; NULL where GFZ publishes -1
+    values: as sent
+    empty_means: 'NULL: GFZ publishes -1'
+  definitive:
+    type: Nullable(UInt8)
+    meaning: 'D: 1 definitive, 0 provisional'
+    values: as sent
+  line_no:
+    type: UInt32
+    meaning: line in the file
+    values: after the 30 comment lines
+  raw_line:
+    type: String
+    meaning: the line as the file holds it
+    values: ten fields
+  parse_error:
+    type: String
+    meaning: why the line could not be read
+    values: none
+  source_file:
+    type: LowCardinality(String)
+    meaning: source file name
+    values: gfz_kp_ap_since_1932.txt
+  ingested_at:
+    type: DateTime
+    meaning: load time
+    values: not in the future
+defects:
+  ours: []
+  source: []
+freshness:
+  expected_lag: 1 day
+  check: the newest interval is within a day
+reconciliation:
+- against: the GFZ file
+  how: every data line loaded, and every value equals its raw line
+published:
+  none_directly: Not published itself.
