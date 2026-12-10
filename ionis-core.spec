@@ -283,7 +283,7 @@ echo "------------------------------------------------------------"
   a few hundred thousand rows, and a 209-year series exceeds
   max_partitions_per_insert_block at yearly grain.
 
-* Mon Sep 22 2026 KI7MT <ki7mt@yahoo.com> - 4.0.3-1
+* Tue Sep 22 2026 KI7MT <ki7mt@yahoo.com> - 4.0.3-1
 - Host-neutrality, the fleet-zfs-backup pattern (KI7MT/fleet-ops#183) applied here.
   Sixteen populate scripts each carried CH_HOST="${CH_HOST:-192.168.1.90}" and
   populate_stratified.sh carried CH_HOST="192.168.1.90" with no override at all --
