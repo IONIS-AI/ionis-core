@@ -22,6 +22,7 @@ writer:
 
 consumers:
   - {name: WSPR signature build, use: "excludes these transmitters from wspr.signatures_v2_terrestrial"}
+  - {name: balloon callsign dataset, use: "published as the v1.0 balloon callsign list"}
 
 storage: {engine: MergeTree, partition_by: none, order_by: [callsign, flag_date]}
 
@@ -40,4 +41,4 @@ defects:
 freshness: {expected_lag: none; rebuilt before each signature build, check: the signature build refuses fewer than 100 rows}
 reconciliation: []
 published:
-  none_directly: Not published.
+  - {figure: balloon callsign list (v1.0 tools), meaning: "this table as built for v1.0, both flag kinds", query: "SELECT * FROM wspr.balloon_callsigns_v2"}

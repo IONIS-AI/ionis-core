@@ -1,0 +1,66 @@
+# Table spec: rbn.dxpedition_signatures. Format: docs/spec/README.md.
+
+table: rbn.dxpedition_signatures
+layer: gold
+status: active
+summary: >-
+  Signatures of DXpedition paths: the RBN spots in rbn.dxpedition_paths, reduced the same way as
+  rbn.signatures, with a floor of 5 spots. About 260,000 rows from rare and remote entities that
+  WSPR barely covers. The V22 model's RBN input, and published as the DXpedition signatures
+  dataset (v1.0).
+open: as rbn.signatures, the build script can't run against solar.silver
+
+planned:
+  - "built from rbn.silver, never from bronze"
+  - "same-square cells (groundwave) flagged, not dropped (decided 2026-12-10)"
+  - "per signature: distinct transmitters, distinct skimmers, the top station's share, a coverage count"
+  - "station identity carried through (hashed when published)"
+  - "station squares from measured positions only; contest-log grids and invented subsquares never used (wspr.callsign_grid OURS-1)"
+  - "avg_sfi NULL, not 0, when no solar row matches; built on solar.silver's burst-screened flux"
+  - "RBN SNR kept as its own measure, never pooled with WSPR SNR without its own normalisation"
+  - "reliability dropped or replaced: RBN has no not-heard record"
+
+derived_from:
+  tables: [rbn.dxpedition_paths, solar.bronze (retired)]
+  reproducible: no; its solar input is retired and the build script is broken
+
+writer:
+  target: ionis-core scripts/populate_dxpedition_paths.sh (its second step), run by hand
+  today:
+    - {program: populate_dxpedition_paths.sh, repo: IONIS-AI/ionis-core, input: "rbn.dxpedition_paths, solar", scheduled: false}
+
+consumers:
+  - {name: IONIS model training, use: "the RBN input of V22 (upsampled)"}
+  - {name: DXpedition signatures dataset, use: "published as dxpedition-signatures (v1.0)"}
+  - {name: ham-stats.com, use: "signature counts by band"}
+
+storage: {engine: MergeTree, partition_by: none, order_by: [band, hour, tx_grid_4, rx_grid_4]}
+
+columns:
+  tx_grid_4: {type: FixedString(4), meaning: "the spotted station's square, from wspr.callsign_grid", values: "field A-R, square 0-9"}
+  rx_grid_4: {type: FixedString(4), meaning: "the skimmer's square, from wspr.callsign_grid", values: "field A-R, square 0-9"}
+  band: {type: Int32, meaning: IONIS band code, values: "102-111 (160 m to 10 m)"}
+  hour: {type: UInt8, unit: UTC, meaning: hour of day, values: 0-23}
+  month: {type: UInt8, meaning: month of year, values: 1-12}
+  median_snr: {type: Float32, unit: dB, meaning: "median skimmer SNR (RBN's measure, not WSPR's)", values: -20 to 80, the build's filter}
+  spot_count: {type: UInt32, meaning: spots in the bucket, values: 5 or more}
+  snr_std: {type: Float32, unit: dB, meaning: SNR standard deviation, values: 0 to 50}
+  reliability: {type: Float32, meaning: "always 1: RBN records only decodes, so there is no not-heard count", values: 1}
+  avg_sfi: {type: Float32, unit: solar flux units, meaning: "mean raw DRAO 10.7 cm flux per 3-hour slot, from the former solar.bronze", values: 50 to 400, empty_means: "0: the solar join missed (OURS)"}
+  avg_kp: {type: Float32, meaning: mean planetary Kp, values: 0 to 9}
+  avg_distance: {type: UInt32, unit: km, meaning: mean distance between the two square centres, values: 0 to 20038, empty_means: "0: both stations in the same square"}
+  avg_azimuth: {type: UInt16, unit: degrees, meaning: bearing between the two square centres, values: 0 to 359}
+
+defects:
+  ours:
+    - {id: OURS-1, title: a missed solar join becomes avg_sfi 0, columns: [avg_sfi], rows: 10, fix: "NULL, built on solar.silver"}
+    - {id: OURS-2, title: avg_distance beyond the possible, columns: [avg_distance], rows: 93, detail: "outside 1 to 20,038 km", fix: "compute from the square centres; reject an invalid square"}
+    - {id: OURS-3, title: "the DXpedition's square is the entity's, not the station's", columns: [tx_grid_4], detail: "one grid per DXCC entity from the catalogue; for a large entity the real position may be squares away", fix: "the operating location where the catalogue knows it, flagged where it's the entity's"}
+  source:
+    - {id: SOURCE-1, title: avg_sfi outside 50-400, columns: [avg_sfi], rows: 139, curation: "v2 uses solar.silver's curated flux"}
+
+freshness: {expected_lag: none; rebuilt for each release, check: none}
+reconciliation:
+  - {against: rbn.dxpedition_paths, how: "spot_count summed per band equals the paths that pass the build's filters"}
+published:
+  - {figure: dxpedition-signatures (v1.0), meaning: "this table as built for v1.0, defects above included", query: "SELECT * FROM rbn.dxpedition_signatures"}
