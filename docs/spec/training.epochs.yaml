@@ -3,6 +3,7 @@
 table: training.epochs
 layer: meta
 status: retired
+changed_in: 1.0.0
 summary: The per-epoch trace of each legacy training run (913 rows), frozen with training.runs.
 derived_from:
   tables: []

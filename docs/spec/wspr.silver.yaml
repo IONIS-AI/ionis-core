@@ -4,6 +4,7 @@
 table: wspr.silver
 layer: silver
 status: planned
+changed_in: 1.0.0
 summary: >-
   Every WSPR spot that's a real observation, one row per spot, cleaned and flagged but never
   aggregated: the curated layer every WSPR signature and figure is built from. Not built yet.

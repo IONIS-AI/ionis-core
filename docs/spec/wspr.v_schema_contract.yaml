@@ -3,6 +3,7 @@
 table: wspr.v_schema_contract
 layer: meta
 status: active
+changed_in: 1.0.0
 summary: wspr.bronze's column list (position, name, type, comment), as a view over the database's own catalogue.
 open: Nothing reads it. This spec now states the contract, so the view can be retired or generated from it.
 

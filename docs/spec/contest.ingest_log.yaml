@@ -3,6 +3,7 @@
 table: contest.ingest_log
 layer: meta
 status: active
+changed_in: 1.0.0
 summary: The load log for contest.bronze, one row per Cabrillo log loaded.
 
 derived_from:

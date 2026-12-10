@@ -4,6 +4,7 @@
 table: solar.dscovr
 layer: bronze
 status: active
+changed_in: 1.0.0
 summary: 'NOAA SWPC''s real-time solar wind, one row per minute: the interplanetary magnetic field and
   the plasma speed, density and temperature, from whichever spacecraft at L1 is active (DSCOVR, ACE or
   SOLAR-1). About 340,000 rows. Published as the DSCOVR dataset (v1.0).'
@@ -133,6 +134,7 @@ published:
 - where:
   - SourceForge
   figure: dscovr (v1.0)
+  conforms_to: 'none: v1.0 predates the spec'
   meaning: this table as exported, 0 for missing before 2026-09-24
   query: SELECT * FROM solar.dscovr FINAL
 - where:

@@ -3,6 +3,7 @@
 table: contest.signatures
 layer: gold
 status: active
+changed_in: 1.0.0
 summary: >-
   Contest path signatures: every station square, worked square, HF band, UTC hour and month with
   at least 3 SSB or RTTY contest QSOs from 2005 to 2025. A contest QSO proves the path was open but
@@ -68,4 +69,4 @@ freshness: {expected_lag: "none; rebuilt for each release", check: "the table ho
 reconciliation:
   - {against: contest.silver, how: "spot_count summed per band equals the silver QSOs that pass the build's filters"}
 published:
-  - {where: [Hugging Face, SourceForge], figure: contest-signatures (v1.0), meaning: "the table as built before it was emptied, 5,737,139 rows, anchored SNR", query: "the published file; the table no longer holds it"}
+  - {where: [Hugging Face, SourceForge], conforms_to: "none: v1.0 predates the spec", figure: contest-signatures (v1.0), meaning: "the table as built before it was emptied, 5,737,139 rows, anchored SNR", query: "the published file; the table no longer holds it"}

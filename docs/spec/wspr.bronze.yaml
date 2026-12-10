@@ -4,6 +4,7 @@
 table: wspr.bronze
 layer: bronze
 status: active
+changed_in: 1.0.0
 summary: >-
   Every WSPR spot published by WSPRnet since March 2008: one row per spot, as the source reported
   it. About 13.24 billion rows. Bronze keeps the source's values, garbage included. Curated

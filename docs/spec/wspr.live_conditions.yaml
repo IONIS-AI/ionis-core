@@ -3,6 +3,7 @@
 table: wspr.live_conditions
 layer: gold
 status: active
+changed_in: 1.0.0
 summary: >-
   Current space-weather conditions for the public site, one row every 15 minutes: Kp, ap, solar
   flux, X-ray flux and a one-line summary. About 8,800 rows since 2026-09.

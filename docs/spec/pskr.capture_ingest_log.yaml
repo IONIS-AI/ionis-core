@@ -3,6 +3,7 @@
 table: pskr.capture_ingest_log
 layer: meta
 status: active
+changed_in: 1.0.0
 summary: The load log for pskr.capture_bronze, one row per capture file, so a file isn't loaded twice.
 
 derived_from:

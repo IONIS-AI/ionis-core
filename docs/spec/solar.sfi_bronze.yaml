@@ -4,6 +4,7 @@
 table: solar.sfi_bronze
 layer: bronze
 status: active
+changed_in: 1.0.0
 summary: 'Every line of DRAO Penticton''s 10.7 cm solar flux table, as published: usually three readings
   a day (17, 20 and 23 UT), from 2004-10-28. About 24,000 rows. Rebuilt as an exact copy of the file on
   each run, so a correction DRAO makes reaches it.'

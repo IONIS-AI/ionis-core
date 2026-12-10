@@ -3,6 +3,7 @@
 table: dxpedition.catalog_backup_20260926T154821Z
 layer: bronze
 status: retired
+changed_in: 1.0.0
 summary: A hand backup of dxpedition.catalog taken 2026-09-26, identical to it, with no definition in
   the repository.
 open: Drop it; the daily result export already backs up the catalogue.

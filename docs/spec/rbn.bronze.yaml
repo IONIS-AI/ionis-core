@@ -4,6 +4,7 @@
 table: rbn.bronze
 layer: bronze
 status: active
+changed_in: 1.0.0
 summary: >-
   Every Reverse Beacon Network spot, one row per line of RBN's daily archive files, as RBN sent it:
   CW, RTTY and PSK signals decoded by skimmers worldwide, with the SNR each skimmer measured.

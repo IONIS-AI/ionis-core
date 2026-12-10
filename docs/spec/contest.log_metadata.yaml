@@ -3,6 +3,7 @@
 table: contest.log_metadata
 layer: bronze
 status: active
+changed_in: 1.0.0
 summary: >-
   The header of every Cabrillo log: contest, year, logging program, operator categories, location,
   claimed score and QSO count, one row per log. The logging station's callsign, club and name are

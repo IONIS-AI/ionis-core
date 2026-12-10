@@ -3,6 +3,7 @@
 table: validation.model_results
 layer: gold
 status: active
+changed_in: 1.0.0
 summary: A model's predicted SNR against the observed SNR for every signature path it was scored on, with
   the path's solar conditions. About 33.5 million rows from the February 2026 scoring runs, PSK Reporter signatures scored twice
   (source pskr_sig and pskr_sig_no_override, 16.7 million each).

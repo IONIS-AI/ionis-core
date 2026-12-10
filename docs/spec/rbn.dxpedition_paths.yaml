@@ -3,6 +3,7 @@
 table: rbn.dxpedition_paths
 layer: silver
 status: active
+changed_in: 1.0.0
 summary: >-
   RBN spots of DXpedition callsigns inside their operating windows, one row per spot, with the
   entity's grid and the skimmer's grid attached. About 3.9 million rows. Built by matching

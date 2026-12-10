@@ -3,6 +3,7 @@
 table: solar.ingest_log
 layer: meta
 status: active
+changed_in: 1.0.0
 summary: The load log for the DSCOVR archive and GOES X-ray tables, one row per file loaded.
 derived_from:
   tables: []

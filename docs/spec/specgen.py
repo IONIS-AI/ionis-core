@@ -6,6 +6,7 @@
 
 The YAML files are the spec; the page is generated, never edited by hand. Format: docs/spec/README.md.
 """
+import re
 import sys
 from pathlib import Path
 
@@ -13,15 +14,27 @@ import yaml
 
 HERE = Path(__file__).resolve().parent
 OUT = HERE.parent / "IONIS-DATA-SPEC-TABLES.md"
-REQUIRED = ["table", "layer", "status", "summary", "derived_from", "writer", "consumers", "columns",
+VERSION_FILE = HERE / "VERSION"
+SEMVER = re.compile(r"^(\d+)\.(\d+)\.(\d+)$")
+REQUIRED = ["table", "layer", "status", "changed_in", "summary", "derived_from", "writer", "consumers", "columns",
             "defects", "freshness", "reconciliation", "published"]
 LAYERS = {"raw", "bronze", "silver", "gold", "meta"}
 STATUSES = {"active", "retired", "planned"}
 COLUMN_KEYS = {"type", "meaning", "values"}
 
 
-def problems(spec, path):
+def semver(v):
+    m = SEMVER.match(str(v))
+    return tuple(int(x) for x in m.groups()) if m else None
+
+
+def problems(spec, path, version):
     out = [f"{path.name}: missing `{k}`" for k in REQUIRED if k not in spec]
+    changed = semver(spec.get("changed_in"))
+    if changed is None:
+        out.append(f"{path.name}: changed_in must be a version, MAJOR.MINOR.PATCH")
+    elif changed > version:
+        out.append(f"{path.name}: changed_in {spec['changed_in']} is above the spec VERSION")
     if spec.get("layer") not in LAYERS:
         out.append(f"{path.name}: layer must be one of {sorted(LAYERS)}")
     if spec.get("status") not in STATUSES:
@@ -58,7 +71,7 @@ def num(v):
 
 def render(spec):
     t = spec["table"]
-    L = [f"## `{t}`", "", f"**Layer:** {spec['layer']} · **Status:** {spec['status']}", "", cell(spec["summary"]), ""]
+    L = [f"## `{t}`", "", f"**Layer:** {spec['layer']} · **Status:** {spec['status']} · **Changed in:** {spec['changed_in']}", "", cell(spec["summary"]), ""]
     if spec.get("open"):
         L += [f"**Open:** {cell(spec['open'])}", ""]
     if spec.get("planned"):
@@ -127,18 +140,23 @@ def render(spec):
     if isinstance(p, dict) and "none_directly" in p:
         L += [cell(p["none_directly"]), ""]
     else:
-        L += ["| Figure | Where | Meaning | Query |", "|---|---|---|---|"]
-        L += [f"| {cell(x['figure'])} | {', '.join(x['where'])} | {cell(x['meaning'])} | `{cell(x['query'])}` |" for x in p]
+        L += ["| Figure | Where | Conforms to | Meaning | Query |", "|---|---|---|---|---|"]
+        L += [f"| {cell(x['figure'])} | {', '.join(x['where'])} | {cell(x.get('conforms_to', '—'))} | {cell(x['meaning'])} | `{cell(x['query'])}` |" for x in p]
         L.append("")
     return L
 
 
 def main():
+    raw_version = VERSION_FILE.read_text().strip()
+    version = semver(raw_version)
+    if version is None:
+        print(f"{VERSION_FILE.name} must hold MAJOR.MINOR.PATCH", file=sys.stderr)
+        return 1
     files = sorted(HERE.glob("*.yaml"))
     specs, errs = [], []
     for path in files:
         spec = yaml.safe_load(path.read_text())
-        errs += problems(spec, path)
+        errs += problems(spec, path, version)
         specs.append(spec)
     if errs:
         print("\n".join(errs), file=sys.stderr)
@@ -146,6 +164,7 @@ def main():
     order = {"raw": 0, "bronze": 1, "silver": 2, "gold": 3, "meta": 4}
     specs.sort(key=lambda s: (s["table"].split(".")[0], order[s["layer"]], s["table"]))
     L = ["# IONIS data spec: tables", "",
+         f"**IONIS Data Spec {raw_version}.** Changes are listed in [docs/spec/CHANGELOG.md](spec/CHANGELOG.md).", "",
          "Generated from `docs/spec/*.yaml` by `docs/spec/specgen.py`. Don't edit this page; edit the YAML.",
          "The design behind it is in [IONIS-DATA-SPEC.md](IONIS-DATA-SPEC.md).", "",
          "Bronze keeps what the source sent; curation (silver) rejects or corrects it; gold is what the model and the",

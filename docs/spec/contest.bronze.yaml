@@ -4,6 +4,7 @@
 table: contest.bronze
 layer: bronze
 status: active
+changed_in: 1.0.0
 summary: >-
   Every QSO line of every Cabrillo log in the contest archive: 824,860 public logs from 18 major
   HF contests, 2005 to 2026, with each line's file, line number and raw text beside the parsed

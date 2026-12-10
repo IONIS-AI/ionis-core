@@ -3,6 +3,7 @@
 table: wspr.v_data_integrity
 layer: meta
 status: active
+changed_in: 1.0.0
 summary: A one-row integrity summary of wspr.bronze, as a view.
 open: Nothing reads it, and two of its counts are wrong. Fix it or retire it; the health check generated from this spec replaces it.
 

@@ -3,6 +3,7 @@
 table: validation.dxpedition_contest_paths
 layer: gold
 status: active
+changed_in: 1.0.0
 summary: 'Contest QSOs with a DXpedition: each contest station''s logged contact with a catalogued DXpedition
   during its operating window. About 81,500 rows. Proven paths from rare entities, held out to check the
   model against a source it didn''t train on.'

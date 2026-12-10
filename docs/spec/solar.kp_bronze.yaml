@@ -3,6 +3,7 @@
 table: solar.kp_bronze
 layer: bronze
 status: active
+changed_in: 1.0.0
 summary: Every line of GFZ Potsdam's Kp and ap file, one row per 3-hour interval since 1932, with the
   flag saying whether the value is definitive or provisional. About 277,000 rows. Rebuilt as an exact
   copy of the file on each run, so GFZ's provisional-to-definitive updates reach it.

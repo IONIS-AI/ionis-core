@@ -3,6 +3,7 @@
 table: dxpedition.catalog
 layer: bronze
 status: active
+changed_in: 1.0.0
 summary: 'The DXpedition catalogue: 346 operations to rare DXCC entities, with callsign, entity, grid
   and operating window, compiled from the GDXF (German DX Foundation) list. It tells the RBN and contest
   builds which spots are DXpeditions and where they operated.'

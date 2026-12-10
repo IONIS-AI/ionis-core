@@ -3,6 +3,7 @@
 table: wspr.gold_stratified
 layer: gold
 status: retired
+changed_in: 1.0.0
 summary: >-
   A 10-million-spot WSPR training sample from an earlier model phase, drawn from wspr.bronze, 2 million
   spots from each sunspot-number quintile. Kept so the models trained on it

@@ -4,6 +4,7 @@
 table: pskr.silver
 layer: silver
 status: planned
+changed_in: 1.0.0
 summary: >-
   Every PSK Reporter spot that's a real observation, one row per spot, cleaned and flagged but never
   aggregated, with what's known about it stated per era. Not built yet. A separate, noisier source

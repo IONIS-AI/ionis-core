@@ -4,6 +4,7 @@
 table: rbn.silver
 layer: silver
 status: planned
+changed_in: 1.0.0
 summary: >-
   Every RBN spot that's a real observation, one row per spot, cleaned and flagged but never
   aggregated: the input to every RBN signature. Not built yet.

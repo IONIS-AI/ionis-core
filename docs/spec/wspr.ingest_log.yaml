@@ -3,6 +3,7 @@
 table: wspr.ingest_log
 layer: meta
 status: active
+changed_in: 1.0.0
 summary: >-
   The load log for wspr.bronze: one row per archive month or live-day file loaded, with its size,
   so an unchanged file isn't loaded twice and a grown one is.

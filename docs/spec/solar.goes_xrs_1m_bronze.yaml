@@ -3,6 +3,7 @@
 table: solar.goes_xrs_1m_bronze
 layer: bronze
 status: active
+changed_in: 1.0.0
 summary: 'NOAA NCEI''s GOES-16 to 19 X-ray Sensor 1-minute science averages: every record of every daily
   file, all satellites and both published processing versions. About 20 million rows. The flare record
   (X-ray flux) for solar.silver.'

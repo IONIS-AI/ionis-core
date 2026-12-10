@@ -3,6 +3,7 @@
 table: wspr.bronze_uniform
 layer: bronze
 status: active
+changed_in: 1.0.0
 summary: >-
   wspr.bronze without minutes 0-9 of each hour: a view, for time-of-day work. Since 2023-10-16
   WSPRnet has under-reported minutes 0-9 (wspr.bronze SOURCE-1), so a share-by-minute or

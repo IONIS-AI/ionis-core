@@ -1,5 +1,7 @@
 # IONIS data spec: tables
 
+**IONIS Data Spec 1.0.0.** Changes are listed in [docs/spec/CHANGELOG.md](spec/CHANGELOG.md).
+
 Generated from `docs/spec/*.yaml` by `docs/spec/specgen.py`. Don't edit this page; edit the YAML.
 The design behind it is in [IONIS-DATA-SPEC.md](IONIS-DATA-SPEC.md).
 
@@ -70,7 +72,7 @@ they hold no observations.
 
 ## `contest.bronze`
 
-**Layer:** bronze · **Status:** active
+**Layer:** bronze · **Status:** active · **Changed in:** 1.0.0
 
 Every QSO line of every Cabrillo log in the contest archive: 824,860 public logs from 18 major HF contests, 2005 to 2026, with each line's file, line number and raw text beside the parsed fields. About 388 million rows. Each row is a two-way contact both stations logged: proof that a path was open, with no measured signal strength.
 
@@ -153,13 +155,13 @@ MergeTree, partitioned by `declared_year`, ordered by `(source, file_path, line_
 
 ### Published
 
-| Figure | Where | Meaning | Query |
-|---|---|---|---|
-| contest QSO totals | ham-stats.com | rows in this table, duplicate QSOs (the same contact in both logs) counted twice | `SELECT count() FROM contest.bronze` |
+| Figure | Where | Conforms to | Meaning | Query |
+|---|---|---|---|---|
+| contest QSO totals | ham-stats.com | — | rows in this table, duplicate QSOs (the same contact in both logs) counted twice | `SELECT count() FROM contest.bronze` |
 
 ## `contest.log_metadata`
 
-**Layer:** bronze · **Status:** active
+**Layer:** bronze · **Status:** active · **Changed in:** 1.0.0
 
 The header of every Cabrillo log: contest, year, logging program, operator categories, location, claimed score and QSO count, one row per log. The logging station's callsign, club and name are read for validation only and never stored, by design, so a row can't be traced to its log.
 
@@ -233,13 +235,13 @@ MergeTree, partitioned by `none`, ordered by `(contest, year, logger, mode)`.
 
 ### Published
 
-| Figure | Where | Meaning | Query |
-|---|---|---|---|
-| logging-program and category figures | ham-stats.com | counts of logs by header values as written | `SELECT logger, count() FROM contest.log_metadata GROUP BY logger` |
+| Figure | Where | Conforms to | Meaning | Query |
+|---|---|---|---|---|
+| logging-program and category figures | ham-stats.com | — | counts of logs by header values as written | `SELECT logger, count() FROM contest.log_metadata GROUP BY logger` |
 
 ## `contest.silver`
 
-**Layer:** silver · **Status:** active
+**Layer:** silver · **Status:** active · **Changed in:** 1.0.0
 
 contest.bronze with exact duplicate rows removed: the curated contest QSOs. Empty since the contest reload of 2026-09-22; the rebuild that should have followed never ran.
 
@@ -320,7 +322,7 @@ Not published.
 
 ## `contest.signatures`
 
-**Layer:** gold · **Status:** active
+**Layer:** gold · **Status:** active · **Changed in:** 1.0.0
 
 Contest path signatures: every station square, worked square, HF band, UTC hour and month with at least 3 SSB or RTTY contest QSOs from 2005 to 2025. A contest QSO proves the path was open but carries no measured SNR, so median_snr is an anchor, not a measurement: +10 dB for SSB, 0 for RTTY. The V22 model's contest input; published as the contest signatures dataset (v1.0). The table is empty: the published v1.0 file (5,737,139 rows) is the only surviving copy.
 
@@ -404,13 +406,13 @@ MergeTree, partitioned by `none`, ordered by `(band, hour, tx_grid_4, rx_grid_4)
 
 ### Published
 
-| Figure | Where | Meaning | Query |
-|---|---|---|---|
-| contest-signatures (v1.0) | Hugging Face, SourceForge | the table as built before it was emptied, 5,737,139 rows, anchored SNR | `the published file; the table no longer holds it` |
+| Figure | Where | Conforms to | Meaning | Query |
+|---|---|---|---|---|
+| contest-signatures (v1.0) | Hugging Face, SourceForge | none: v1.0 predates the spec | the table as built before it was emptied, 5,737,139 rows, anchored SNR | `the published file; the table no longer holds it` |
 
 ## `contest.ingest_log`
 
-**Layer:** meta · **Status:** active
+**Layer:** meta · **Status:** active · **Changed in:** 1.0.0
 
 The load log for contest.bronze, one row per Cabrillo log loaded.
 
@@ -465,7 +467,7 @@ Not published.
 
 ## `contest.parse_rejects`
 
-**Layer:** meta · **Status:** active
+**Layer:** meta · **Status:** active · **Changed in:** 1.0.0
 
 The QSO lines the parser couldn't read, with the reason: a view over contest.bronze. 785 lines.
 
@@ -517,7 +519,7 @@ Not published.
 
 ## `contest.v_parse_rejects_by_reason`
 
-**Layer:** meta · **Status:** active
+**Layer:** meta · **Status:** active · **Changed in:** 1.0.0
 
 contest.parse_rejects counted by reason and contest, with an example of each. A view.
 
@@ -567,7 +569,7 @@ Not published.
 
 ## `dxpedition.catalog`
 
-**Layer:** bronze · **Status:** active
+**Layer:** bronze · **Status:** active · **Changed in:** 1.0.0
 
 The DXpedition catalogue: 346 operations to rare DXCC entities, with callsign, entity, grid and operating window, compiled from the GDXF (German DX Foundation) list. It tells the RBN and contest builds which spots are DXpeditions and where they operated.
 
@@ -631,7 +633,7 @@ Not published.
 
 ## `dxpedition.catalog_backup_20260926T154821Z`
 
-**Layer:** bronze · **Status:** retired
+**Layer:** bronze · **Status:** retired · **Changed in:** 1.0.0
 
 A hand backup of dxpedition.catalog taken 2026-09-26, identical to it, with no definition in the repository.
 
@@ -694,7 +696,7 @@ Not published.
 
 ## `pskr.bronze`
 
-**Layer:** bronze · **Status:** active
+**Layer:** bronze · **Status:** active · **Changed in:** 1.0.0
 
 PSK Reporter spots recorded by our former collector from 2026-02-10 to 2026-09-26, HF only, 8 of the feed's 13 fields. About 7.25 billion rows. Frozen on 2026-09-26, when pskr.capture_bronze replaced it. Its grids were damaged on the way in and can't be recovered (OURS-1).
 
@@ -766,13 +768,13 @@ MergeTree, partitioned by `toYYYYMM(timestamp)`, ordered by `(band, timestamp, s
 
 ### Published
 
-| Figure | Where | Meaning | Query |
-|---|---|---|---|
-| PSK Reporter spot totals | ham-stats.com | rows in this table, which covers 2026-02-10 to 2026-09-26 only | `SELECT count() FROM pskr.bronze` |
+| Figure | Where | Conforms to | Meaning | Query |
+|---|---|---|---|---|
+| PSK Reporter spot totals | ham-stats.com | — | rows in this table, which covers 2026-02-10 to 2026-09-26 only | `SELECT count() FROM pskr.bronze` |
 
 ## `pskr.capture_bronze`
 
-**Layer:** bronze · **Status:** active
+**Layer:** bronze · **Status:** active · **Changed in:** 1.0.0
 
 Every line pskr-capture recorded from the PSK Reporter MQTT feed since 2026-09-26, one row per line, every payload field as sent, all bands, plus the capture's own event lines (connects, drops). About 2.6 billion rows and growing by about 34 million a day (2026-12). The table equals the files line by line, and the files are the feed's bytes.
 
@@ -863,7 +865,7 @@ Not published yet; pskr.silver will feed the public figures.
 
 ## `pskr.silver`
 
-**Layer:** silver · **Status:** planned
+**Layer:** silver · **Status:** planned · **Changed in:** 1.0.0
 
 Every PSK Reporter spot that's a real observation, one row per spot, cleaned and flagged but never aggregated, with what's known about it stated per era. Not built yet. A separate, noisier source than WSPR: never pooled with WSPR SNR.
 
@@ -932,7 +934,7 @@ Not published itself; ham-stats.com's PSK Reporter figures move here from bronze
 
 ## `pskr.signatures`
 
-**Layer:** gold · **Status:** active
+**Layer:** gold · **Status:** active · **Changed in:** 1.0.0
 
 PSK Reporter propagation signatures for February 2026 only: every sender square, receiver square, HF band, UTC hour and month with at least 3 spots, reduced to the median SNR. About 8.4 million rows, built once on 2026-02-26. Published as the PSKR signatures dataset (v1.0).
 
@@ -1014,13 +1016,13 @@ MergeTree, partitioned by `none`, ordered by `(band, hour, tx_grid_4, rx_grid_4)
 
 ### Published
 
-| Figure | Where | Meaning | Query |
-|---|---|---|---|
-| pskr-signatures (v1.0) | SourceForge | this table as built, February 2026 only, defects above included | `SELECT * FROM pskr.signatures` |
+| Figure | Where | Conforms to | Meaning | Query |
+|---|---|---|---|---|
+| pskr-signatures (v1.0) | SourceForge | none: v1.0 predates the spec | this table as built, February 2026 only, defects above included | `SELECT * FROM pskr.signatures` |
 
 ## `pskr.capture_ingest_log`
 
-**Layer:** meta · **Status:** active
+**Layer:** meta · **Status:** active · **Changed in:** 1.0.0
 
 The load log for pskr.capture_bronze, one row per capture file, so a file isn't loaded twice.
 
@@ -1074,7 +1076,7 @@ Not published.
 
 ## `pskr.ingest_log`
 
-**Layer:** meta · **Status:** active
+**Layer:** meta · **Status:** active · **Changed in:** 1.0.0
 
 The load log for pskr.bronze, one row per collector file. Frozen with pskr.bronze on 2026-09-26.
 
@@ -1127,7 +1129,7 @@ Not published.
 
 ## `rbn.bronze`
 
-**Layer:** bronze · **Status:** active
+**Layer:** bronze · **Status:** active · **Changed in:** 1.0.0
 
 Every Reverse Beacon Network spot, one row per line of RBN's daily archive files, as RBN sent it: CW, RTTY and PSK signals decoded by skimmers worldwide, with the SNR each skimmer measured. About 2.44 billion rows, 2009-02-21 to yesterday.
 
@@ -1208,13 +1210,13 @@ MergeTree, partitioned by `toYYYYMM(timestamp)`, ordered by `(timestamp, band, d
 
 ### Published
 
-| Figure | Where | Meaning | Query |
-|---|---|---|---|
-| RBN spot totals (ham-stats.com) | ham-stats.com | rows in this table, duplicates (OURS-2) included until fixed | `SELECT count() FROM rbn.bronze` |
+| Figure | Where | Conforms to | Meaning | Query |
+|---|---|---|---|---|
+| RBN spot totals (ham-stats.com) | ham-stats.com | — | rows in this table, duplicates (OURS-2) included until fixed | `SELECT count() FROM rbn.bronze` |
 
 ## `rbn.dxpedition_paths`
 
-**Layer:** silver · **Status:** active
+**Layer:** silver · **Status:** active · **Changed in:** 1.0.0
 
 RBN spots of DXpedition callsigns inside their operating windows, one row per spot, with the entity's grid and the skimmer's grid attached. About 3.9 million rows. Built by matching rbn.bronze against the DXpedition catalogue.
 
@@ -1282,7 +1284,7 @@ Not published itself; its signatures are.
 
 ## `rbn.silver`
 
-**Layer:** silver · **Status:** planned
+**Layer:** silver · **Status:** planned · **Changed in:** 1.0.0
 
 Every RBN spot that's a real observation, one row per spot, cleaned and flagged but never aggregated: the input to every RBN signature. Not built yet.
 
@@ -1350,7 +1352,7 @@ Not published itself.
 
 ## `rbn.dxpedition_signatures`
 
-**Layer:** gold · **Status:** active
+**Layer:** gold · **Status:** active · **Changed in:** 1.0.0
 
 Signatures of DXpedition paths: the RBN spots in rbn.dxpedition_paths, reduced the same way as rbn.signatures, with a floor of 5 spots. About 260,000 rows from rare and remote entities that WSPR barely covers. The V22 model's RBN input, and published as the DXpedition signatures dataset (v1.0).
 
@@ -1438,13 +1440,13 @@ MergeTree, partitioned by `none`, ordered by `(band, hour, tx_grid_4, rx_grid_4)
 
 ### Published
 
-| Figure | Where | Meaning | Query |
-|---|---|---|---|
-| dxpedition-signatures (v1.0) | Hugging Face, SourceForge | this table as built for v1.0, defects above included | `SELECT * FROM rbn.dxpedition_signatures` |
+| Figure | Where | Conforms to | Meaning | Query |
+|---|---|---|---|---|
+| dxpedition-signatures (v1.0) | Hugging Face, SourceForge | none: v1.0 predates the spec | this table as built for v1.0, defects above included | `SELECT * FROM rbn.dxpedition_signatures` |
 
 ## `rbn.signatures`
 
-**Layer:** gold · **Status:** active
+**Layer:** gold · **Status:** active · **Changed in:** 1.0.0
 
 RBN propagation signatures: every transmitter square, skimmer square, HF band, UTC hour and month with at least 3 CW, RTTY or PSK31 spots from 2009 to 2025, reduced to the median skimmer SNR and the solar conditions. About 67.3 million rows. Published as the RBN signatures dataset (v1.0); earlier model versions trained on it (V22 did not).
 
@@ -1534,13 +1536,13 @@ MergeTree, partitioned by `none`, ordered by `(band, hour, tx_grid_4, rx_grid_4)
 
 ### Published
 
-| Figure | Where | Meaning | Query |
-|---|---|---|---|
-| rbn-signatures (v1.0) | SourceForge | this table as built for v1.0, defects above included | `SELECT * FROM rbn.signatures` |
+| Figure | Where | Conforms to | Meaning | Query |
+|---|---|---|---|---|
+| rbn-signatures (v1.0) | SourceForge | none: v1.0 predates the spec | this table as built for v1.0, defects above included | `SELECT * FROM rbn.signatures` |
 
 ## `rbn.ingest_log`
 
-**Layer:** meta · **Status:** active
+**Layer:** meta · **Status:** active · **Changed in:** 1.0.0
 
 The load log for rbn.bronze, one row per daily file loaded, so a file isn't loaded twice.
 
@@ -1600,7 +1602,7 @@ Not published.
 
 ## `solar.dscovr`
 
-**Layer:** bronze · **Status:** active
+**Layer:** bronze · **Status:** active · **Changed in:** 1.0.0
 
 NOAA SWPC's real-time solar wind, one row per minute: the interplanetary magnetic field and the plasma speed, density and temperature, from whichever spacecraft at L1 is active (DSCOVR, ACE or SOLAR-1). About 340,000 rows. Published as the DSCOVR dataset (v1.0).
 
@@ -1671,14 +1673,14 @@ ReplacingMergeTree(updated_at), partitioned by `none`, ordered by `(date, time)`
 
 ### Published
 
-| Figure | Where | Meaning | Query |
-|---|---|---|---|
-| dscovr (v1.0) | SourceForge | this table as exported, 0 for missing before 2026-09-24 | `SELECT * FROM solar.dscovr FINAL` |
-| solar-wind panel | ham-stats.com | the latest minutes | `SELECT * FROM solar.dscovr FINAL ORDER BY time DESC LIMIT 60` |
+| Figure | Where | Conforms to | Meaning | Query |
+|---|---|---|---|---|
+| dscovr (v1.0) | SourceForge | none: v1.0 predates the spec | this table as exported, 0 for missing before 2026-09-24 | `SELECT * FROM solar.dscovr FINAL` |
+| solar-wind panel | ham-stats.com | — | the latest minutes | `SELECT * FROM solar.dscovr FINAL ORDER BY time DESC LIMIT 60` |
 
 ## `solar.dscovr_f1m_bronze`
 
-**Layer:** bronze · **Status:** active
+**Layer:** bronze · **Status:** active · **Changed in:** 1.0.0
 
 NOAA NCEI's DSCOVR Faraday cup (solar wind plasma: proton speed, density, temperature), 1-minute averages: every record of every daily file from 2016-07-26 to 2026-06-29, when the archive ends. About 5.25 million rows.
 
@@ -1768,7 +1770,7 @@ Not published itself.
 
 ## `solar.dscovr_m1m_bronze`
 
-**Layer:** bronze · **Status:** active
+**Layer:** bronze · **Status:** active · **Changed in:** 1.0.0
 
 NOAA NCEI's DSCOVR magnetometer (interplanetary magnetic field), 1-minute averages: every record of every daily file from 2016-07-26 to 2026-06-29, when the archive ends. About 5.25 million rows.
 
@@ -1852,7 +1854,7 @@ Not published itself.
 
 ## `solar.goes_xrs_1m_bronze`
 
-**Layer:** bronze · **Status:** active
+**Layer:** bronze · **Status:** active · **Changed in:** 1.0.0
 
 NOAA NCEI's GOES-16 to 19 X-ray Sensor 1-minute science averages: every record of every daily file, all satellites and both published processing versions. About 20 million rows. The flare record (X-ray flux) for solar.silver.
 
@@ -1958,7 +1960,7 @@ Not published itself.
 
 ## `solar.kp_bronze`
 
-**Layer:** bronze · **Status:** active
+**Layer:** bronze · **Status:** active · **Changed in:** 1.0.0
 
 Every line of GFZ Potsdam's Kp and ap file, one row per 3-hour interval since 1932, with the flag saying whether the value is definitive or provisional. About 277,000 rows. Rebuilt as an exact copy of the file on each run, so GFZ's provisional-to-definitive updates reach it.
 
@@ -2020,7 +2022,7 @@ Not published itself.
 
 ## `solar.sfi_bronze`
 
-**Layer:** bronze · **Status:** active
+**Layer:** bronze · **Status:** active · **Changed in:** 1.0.0
 
 Every line of DRAO Penticton's 10.7 cm solar flux table, as published: usually three readings a day (17, 20 and 23 UT), from 2004-10-28. About 24,000 rows. Rebuilt as an exact copy of the file on each run, so a correction DRAO makes reaches it.
 
@@ -2088,7 +2090,7 @@ Not published itself; the flux reaches the public through solar.silver and the s
 
 ## `solar.ssn_bronze`
 
-**Layer:** bronze · **Status:** active
+**Layer:** bronze · **Status:** active · **Changed in:** 1.0.0
 
 Every line of SIDC's (Royal Observatory of Belgium) daily total sunspot number file since 1818, with its uncertainty, observation count and definitive flag. About 76,000 rows. Rebuilt as an exact copy each run.
 
@@ -2149,7 +2151,7 @@ Not published itself.
 
 ## `solar.silver`
 
-**Layer:** silver · **Status:** active
+**Layer:** silver · **Status:** active · **Changed in:** 1.0.0
 
 The curated solar record, one row per 3-hour Kp interval since 1932: Kp, ap, the day's 10.7 cm flux and sunspot number, and the interval's X-ray peak. The table every signature joins for its solar conditions. About 277,000 rows, stale since 2026-09-21.
 
@@ -2227,7 +2229,7 @@ Not published directly today (see open).
 
 ## `solar.iri_lookup`
 
-**Layer:** gold · **Status:** active
+**Layer:** gold · **Status:** active · **Changed in:** 1.0.0
 
 IRI-2020 model ionosphere, precomputed: the F2 critical frequency and peak height and the E-layer critical frequency for every 4-character grid square in the signature tables, each UTC hour, month and solar-flux bucket. About 319 million rows. A model output, not an observation. Published as the IRI atlas (v1.0).
 
@@ -2288,14 +2290,14 @@ ReplacingMergeTree, partitioned by `none`, ordered by `(grid_4, hour, month, sfi
 
 ### Published
 
-| Figure | Where | Meaning | Query |
-|---|---|---|---|
-| iri-atlas (v1.0) | SourceForge | this table's values, exported to an array file | `SELECT * FROM solar.iri_lookup` |
-| ionosphere figures by grid | ham-stats.com | IRI-2020 model values, not observations | `SELECT foF2, hmF2, foE FROM solar.iri_lookup WHERE grid_4 = ? AND hour = ? AND month = ? AND sfi_bucket = ?` |
+| Figure | Where | Conforms to | Meaning | Query |
+|---|---|---|---|---|
+| iri-atlas (v1.0) | SourceForge | none: v1.0 predates the spec | this table's values, exported to an array file | `SELECT * FROM solar.iri_lookup` |
+| ionosphere figures by grid | ham-stats.com | — | IRI-2020 model values, not observations | `SELECT foF2, hmF2, foE FROM solar.iri_lookup WHERE grid_4 = ? AND hour = ? AND month = ? AND sfi_bucket = ?` |
 
 ## `solar.ingest_log`
 
-**Layer:** meta · **Status:** active
+**Layer:** meta · **Status:** active · **Changed in:** 1.0.0
 
 The load log for the DSCOVR archive and GOES X-ray tables, one row per file loaded.
 
@@ -2350,7 +2352,7 @@ Not published.
 
 ## `training.epochs`
 
-**Layer:** meta · **Status:** retired
+**Layer:** meta · **Status:** retired · **Changed in:** 1.0.0
 
 The per-epoch trace of each legacy training run (913 rows), frozen with training.runs.
 
@@ -2414,7 +2416,7 @@ Not published.
 
 ## `training.runs`
 
-**Layer:** meta · **Status:** retired
+**Layer:** meta · **Status:** retired · **Changed in:** 1.0.0
 
 One row per training run up to the February 2026 runs (22 runs), with configuration, data range and results. Legacy: each version's trainer inserted directly. The current training pipeline records each run as a folder of files and writes no table, so this one is frozen.
 
@@ -2501,7 +2503,7 @@ Not published.
 
 ## `validation.dxpedition_contest_paths`
 
-**Layer:** gold · **Status:** active
+**Layer:** gold · **Status:** active · **Changed in:** 1.0.0
 
 Contest QSOs with a DXpedition: each contest station's logged contact with a catalogued DXpedition during its operating window. About 81,500 rows. Proven paths from rare entities, held out to check the model against a source it didn't train on.
 
@@ -2573,7 +2575,7 @@ Not published.
 
 ## `validation.model_results`
 
-**Layer:** gold · **Status:** active
+**Layer:** gold · **Status:** active · **Changed in:** 1.0.0
 
 A model's predicted SNR against the observed SNR for every signature path it was scored on, with the path's solar conditions. About 33.5 million rows from the February 2026 scoring runs, PSK Reporter signatures scored twice (source pskr_sig and pskr_sig_no_override, 16.7 million each).
 
@@ -2650,7 +2652,7 @@ Not published.
 
 ## `validation.quality_test_paths`
 
-**Layer:** gold · **Status:** active
+**Layer:** gold · **Status:** active · **Changed in:** 1.0.0
 
 100,000 held-out WSPR signature buckets, the ground truth for comparing IONIS with VOACAP (Step K). Each carries the path, band, hour, month, observed SNR and solar conditions.
 
@@ -2724,7 +2726,7 @@ Not published.
 
 ## `validation.quality_test_voacap`
 
-**Layer:** gold · **Status:** active
+**Layer:** gold · **Status:** active · **Changed in:** 1.0.0
 
 VOACAP (Method 30) predictions for the 100,000 quality_test_paths: the VOACAP side of the Step K comparison. Empty: the results were lost (OURS-1).
 
@@ -2783,7 +2785,7 @@ Not published.
 
 ## `validation.step_i_paths`
 
-**Layer:** gold · **Status:** active
+**Layer:** gold · **Status:** active · **Changed in:** 1.0.0
 
 Step I: IONIS V12 predictions for contest QSO paths, the recall head-to-head with VOACAP. Empty: the results were lost (OURS-1).
 
@@ -2851,7 +2853,7 @@ Not published.
 
 ## `validation.step_i_voacap`
 
-**Layer:** gold · **Status:** active
+**Layer:** gold · **Status:** active · **Changed in:** 1.0.0
 
 Step I: VOACAP predictions for the same contest QSO paths. Empty: the results were lost (OURS-1).
 
@@ -2921,7 +2923,7 @@ Not published.
 
 ## `validation.mode_thresholds`
 
-**Layer:** meta · **Status:** active
+**Layer:** meta · **Status:** active · **Changed in:** 1.0.0
 
 The SNR each of 15 modes needs to be usable (FT8, CW, SSB...): the reference for turning a predicted SNR into 'workable or not'.
 
@@ -2977,7 +2979,7 @@ Not published.
 
 ## `validation.sfi_audit_runs`
 
-**Layer:** meta · **Status:** active
+**Layer:** meta · **Status:** active · **Changed in:** 1.0.0
 
 The record of the 7 solar-flux clamp audit runs (2026-02-23 to 24): one row per training run under audit, with its recipe, clamp bounds, results and the measured SFI benefit and Kp cost. The record of how the clamp floor was decided.
 
@@ -3048,7 +3050,7 @@ Not published.
 
 ## `validation.tst900_results`
 
-**Layer:** meta · **Status:** active
+**Layer:** meta · **Status:** active · **Changed in:** 1.0.0
 
 Per-test outcomes of the TST-900 physics gate for those audit runs (43 rows), joined on audit_id.
 
@@ -3102,7 +3104,7 @@ Not published.
 
 ## `wspr.bronze`
 
-**Layer:** bronze · **Status:** active
+**Layer:** bronze · **Status:** active · **Changed in:** 1.0.0
 
 Every WSPR spot published by WSPRnet since March 2008: one row per spot, as the source reported it. About 13.24 billion rows. Bronze keeps the source's values, garbage included. Curated layers reject or correct; bronze never does.
 
@@ -3217,7 +3219,7 @@ Bronze itself isn't published. ham-stats.com reads it directly today for its WSP
 
 ## `wspr.bronze_uniform`
 
-**Layer:** bronze · **Status:** active
+**Layer:** bronze · **Status:** active · **Changed in:** 1.0.0
 
 wspr.bronze without minutes 0-9 of each hour: a view, for time-of-day work. Since 2023-10-16 WSPRnet has under-reported minutes 0-9 (wspr.bronze SOURCE-1), so a share-by-minute or share-by-hour figure from bronze is biased; this view is uniform across the whole record.
 
@@ -3274,7 +3276,7 @@ Not published.
 
 ## `wspr.wsprdaemon_raw`
 
-**Layer:** bronze · **Status:** active
+**Layer:** bronze · **Status:** active · **Changed in:** 1.0.0
 
 WSPR spots from WsprDaemon receivers' own uploads, minutes 0-9 only, for the months WSPRnet under-reported (2023-10 to 2025-05). They restore about half of what WSPRnet's export lost, for WsprDaemon receivers. Kept separate from wspr.bronze and tagged with their source, never merged into it. About 22 million rows so far, from 557 of the 609 planned days.
 
@@ -3382,7 +3384,7 @@ Not published.
 
 ## `wspr.balloon_callsigns_v2`
 
-**Layer:** silver · **Status:** active
+**Layer:** silver · **Status:** active · **Changed in:** 1.0.0
 
 Transmitters flagged as balloons or telemetry, so the signature build can leave them out. Two kinds: a callsign heard from 45 or more different grid squares in one day (it's moving), and type-2 telemetry callsigns that never appear as a station. 1,495 rows.
 
@@ -3439,13 +3441,13 @@ MergeTree, partitioned by `none`, ordered by `(callsign, flag_date)`.
 
 ### Published
 
-| Figure | Where | Meaning | Query |
-|---|---|---|---|
-| balloon callsign list (v1.0 tools) | SourceForge | this table as built for v1.0, both flag kinds | `SELECT * FROM wspr.balloon_callsigns_v2` |
+| Figure | Where | Conforms to | Meaning | Query |
+|---|---|---|---|---|
+| balloon callsign list (v1.0 tools) | SourceForge | none: v1.0 predates the spec | this table as built for v1.0, both flag kinds | `SELECT * FROM wspr.balloon_callsigns_v2` |
 
 ## `wspr.callsign_grid`
 
-**Layer:** silver · **Status:** active
+**Layer:** silver · **Status:** active · **Changed in:** 1.0.0
 
 Each callsign's usual Maidenhead locator: the most common grid it reported on WSPR, as transmitter or receiver. It places RBN skimmers and contest stations, whose own data carry no grid. About 3.68 million callsigns.
 
@@ -3507,7 +3509,7 @@ Not published.
 
 ## `wspr.silver`
 
-**Layer:** silver · **Status:** planned
+**Layer:** silver · **Status:** planned · **Changed in:** 1.0.0
 
 Every WSPR spot that's a real observation, one row per spot, cleaned and flagged but never aggregated: the curated layer every WSPR signature and figure is built from. Not built yet. Rows that aren't real spots (telemetry, impossible values) are rejected and counted; rows that could be real but are unusual (singletons, long path, re-uploads) are kept and flagged.
 
@@ -3584,7 +3586,7 @@ Not published itself; ham-stats.com's WSPR figures move here from bronze.
 
 ## `wspr.gold_continuous`
 
-**Layer:** gold · **Status:** retired
+**Layer:** gold · **Status:** retired · **Changed in:** 1.0.0
 
 A 10-million-spot WSPR training sample from an earlier model phase, drawn from wspr.bronze with inverse-frequency weighting over sunspot number and latitude. Kept so the models trained on it stay reproducible; nothing current reads it.
 
@@ -3658,7 +3660,7 @@ Not published.
 
 ## `wspr.gold_stratified`
 
-**Layer:** gold · **Status:** retired
+**Layer:** gold · **Status:** retired · **Changed in:** 1.0.0
 
 A 10-million-spot WSPR training sample from an earlier model phase, drawn from wspr.bronze, 2 million spots from each sunspot-number quintile. Kept so the models trained on it stay reproducible; nothing current reads it.
 
@@ -3730,7 +3732,7 @@ Not published.
 
 ## `wspr.gold_v6`
 
-**Layer:** gold · **Status:** retired
+**Layer:** gold · **Status:** retired · **Changed in:** 1.0.0
 
 wspr.gold_continuous plus a Kp penalty term, the training sample of an earlier model phase (phase 6). Kept so the models trained on it stay reproducible; nothing current reads it.
 
@@ -3805,7 +3807,7 @@ Not published.
 
 ## `wspr.live_conditions`
 
-**Layer:** gold · **Status:** active
+**Layer:** gold · **Status:** active · **Changed in:** 1.0.0
 
 Current space-weather conditions for the public site, one row every 15 minutes: Kp, ap, solar flux, X-ray flux and a one-line summary. About 8,800 rows since 2026-09.
 
@@ -3865,13 +3867,13 @@ MergeTree, partitioned by `none`, ordered by `(updated_at)`.
 
 ### Published
 
-| Figure | Where | Meaning | Query |
-|---|---|---|---|
-| current conditions (ham-stats.com) | ham-stats.com | the newest row: Kp, ap, flux, X-ray and summary as fetched | `SELECT * FROM wspr.live_conditions ORDER BY updated_at DESC LIMIT 1` |
+| Figure | Where | Conforms to | Meaning | Query |
+|---|---|---|---|---|
+| current conditions (ham-stats.com) | ham-stats.com | — | the newest row: Kp, ap, flux, X-ray and summary as fetched | `SELECT * FROM wspr.live_conditions ORDER BY updated_at DESC LIMIT 1` |
 
 ## `wspr.signatures_v1`
 
-**Layer:** gold · **Status:** retired
+**Layer:** gold · **Status:** retired · **Changed in:** 1.0.0
 
 The first WSPR signature build, the same aggregation as wspr.signatures_v2_terrestrial but with balloon and telemetry spots still in it. Superseded by v2; kept, not used. About 93.6 million rows.
 
@@ -3945,7 +3947,7 @@ Not published.
 
 ## `wspr.signatures_v2_terrestrial`
 
-**Layer:** gold · **Status:** active
+**Layer:** gold · **Status:** active · **Changed in:** 1.0.0
 
 WSPR propagation signatures: every transmitter square, receiver square, HF band, UTC hour and month with at least 5 spots over 500 km, reduced to its median SNR, reliability and the solar conditions it was heard under. About 93.6 million rows. The model trains on it, and it is published as the WSPR signatures dataset (v1.0).
 
@@ -4035,13 +4037,13 @@ MergeTree, partitioned by `none`, ordered by `(band, hour, tx_grid_4, rx_grid_4)
 
 ### Published
 
-| Figure | Where | Meaning | Query |
-|---|---|---|---|
-| wspr_signatures_v2.parquet (signatures v1.0) | Hugging Face, SourceForge | this table as built for v1.0, unchanged. avg_sfi is the mean of raw DRAO readings per 3-hour slot (see avg_sfi), and the defects above are present in it | `SELECT * FROM wspr.signatures_v2_terrestrial` |
+| Figure | Where | Conforms to | Meaning | Query |
+|---|---|---|---|---|
+| wspr_signatures_v2.parquet (signatures v1.0) | Hugging Face, SourceForge | none: v1.0 predates the spec | this table as built for v1.0, unchanged. avg_sfi is the mean of raw DRAO readings per 3-hour slot (see avg_sfi), and the defects above are present in it | `SELECT * FROM wspr.signatures_v2_terrestrial` |
 
 ## `wspr.ingest_log`
 
-**Layer:** meta · **Status:** active
+**Layer:** meta · **Status:** active · **Changed in:** 1.0.0
 
 The load log for wspr.bronze: one row per archive month or live-day file loaded, with its size, so an unchanged file isn't loaded twice and a grown one is.
 
@@ -4101,7 +4103,7 @@ Not published.
 
 ## `wspr.v_data_integrity`
 
-**Layer:** meta · **Status:** active
+**Layer:** meta · **Status:** active · **Changed in:** 1.0.0
 
 A one-row integrity summary of wspr.bronze, as a view.
 
@@ -4161,7 +4163,7 @@ Not published.
 
 ## `wspr.v_schema_contract`
 
-**Layer:** meta · **Status:** active
+**Layer:** meta · **Status:** active · **Changed in:** 1.0.0
 
 wspr.bronze's column list (position, name, type, comment), as a view over the database's own catalogue.
 

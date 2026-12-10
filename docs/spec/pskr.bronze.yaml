@@ -4,6 +4,7 @@
 table: pskr.bronze
 layer: bronze
 status: active
+changed_in: 1.0.0
 summary: >-
   PSK Reporter spots recorded by our former collector from 2026-02-10 to 2026-09-26, HF only, 8 of
   the feed's 13 fields. About 7.25 billion rows. Frozen on 2026-09-26, when pskr.capture_bronze

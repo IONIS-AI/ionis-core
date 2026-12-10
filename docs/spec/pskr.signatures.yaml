@@ -3,6 +3,7 @@
 table: pskr.signatures
 layer: gold
 status: active
+changed_in: 1.0.0
 summary: >-
   PSK Reporter propagation signatures for February 2026 only: every sender square, receiver square,
   HF band, UTC hour and month with at least 3 spots, reduced to the median SNR. About 8.4 million
@@ -72,4 +73,4 @@ freshness: {expected_lag: "none: built once, 2026-02-26", check: none}
 reconciliation:
   - {against: pskr.bronze, how: "spot_count summed per band equals February 2026's spots with both grids that pass the build's filters"}
 published:
-  - {where: [SourceForge], figure: pskr-signatures (v1.0), meaning: "this table as built, February 2026 only, defects above included", query: "SELECT * FROM pskr.signatures"}
+  - {where: [SourceForge], conforms_to: "none: v1.0 predates the spec", figure: pskr-signatures (v1.0), meaning: "this table as built, February 2026 only, defects above included", query: "SELECT * FROM pskr.signatures"}

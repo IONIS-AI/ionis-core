@@ -3,6 +3,7 @@
 table: solar.dscovr_f1m_bronze
 layer: bronze
 status: active
+changed_in: 1.0.0
 summary: 'NOAA NCEI''s DSCOVR Faraday cup (solar wind plasma: proton speed, density, temperature), 1-minute
   averages: every record of every daily file from 2016-07-26 to 2026-06-29, when the archive ends. About
   5.25 million rows.'

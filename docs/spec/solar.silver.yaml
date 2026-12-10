@@ -4,6 +4,7 @@
 table: solar.silver
 layer: silver
 status: active
+changed_in: 1.0.0
 summary: 'The curated solar record, one row per 3-hour Kp interval since 1932: Kp, ap, the day''s 10.7
   cm flux and sunspot number, and the interval''s X-ray peak. The table every signature joins for its
   solar conditions. About 277,000 rows, stale since 2026-09-21.'

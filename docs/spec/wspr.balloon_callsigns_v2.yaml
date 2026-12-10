@@ -3,6 +3,7 @@
 table: wspr.balloon_callsigns_v2
 layer: silver
 status: active
+changed_in: 1.0.0
 summary: >-
   Transmitters flagged as balloons or telemetry, so the signature build can leave them out. Two
   kinds: a callsign heard from 45 or more different grid squares in one day (it's moving), and
@@ -41,4 +42,4 @@ defects:
 freshness: {expected_lag: none; rebuilt before each signature build, check: the signature build refuses fewer than 100 rows}
 reconciliation: []
 published:
-  - {where: [SourceForge], figure: balloon callsign list (v1.0 tools), meaning: "this table as built for v1.0, both flag kinds", query: "SELECT * FROM wspr.balloon_callsigns_v2"}
+  - {where: [SourceForge], conforms_to: "none: v1.0 predates the spec", figure: balloon callsign list (v1.0 tools), meaning: "this table as built for v1.0, both flag kinds", query: "SELECT * FROM wspr.balloon_callsigns_v2"}

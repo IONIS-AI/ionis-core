@@ -3,6 +3,7 @@
 table: rbn.signatures
 layer: gold
 status: active
+changed_in: 1.0.0
 summary: >-
   RBN propagation signatures: every transmitter square, skimmer square, HF band, UTC hour and month
   with at least 3 CW, RTTY or PSK31 spots from 2009 to 2025, reduced to the median skimmer SNR and
@@ -67,4 +68,4 @@ freshness: {expected_lag: none; rebuilt for each release, check: none}
 reconciliation:
   - {against: rbn.bronze, how: "spot_count summed per band equals the bronze spots that pass the build's filters and have both squares"}
 published:
-  - {where: [SourceForge], figure: rbn-signatures (v1.0), meaning: "this table as built for v1.0, defects above included", query: "SELECT * FROM rbn.signatures"}
+  - {where: [SourceForge], conforms_to: "none: v1.0 predates the spec", figure: rbn-signatures (v1.0), meaning: "this table as built for v1.0, defects above included", query: "SELECT * FROM rbn.signatures"}

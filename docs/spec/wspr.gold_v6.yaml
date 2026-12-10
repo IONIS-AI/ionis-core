@@ -3,6 +3,7 @@
 table: wspr.gold_v6
 layer: gold
 status: retired
+changed_in: 1.0.0
 summary: >-
   wspr.gold_continuous plus a Kp penalty term, the training sample of an earlier model phase
   (phase 6). Kept so the models trained on it
