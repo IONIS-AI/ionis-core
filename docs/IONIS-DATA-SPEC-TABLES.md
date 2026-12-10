@@ -282,13 +282,15 @@ Not published itself; ham-stats.com's PSK Reporter figures move here from bronze
 
 PSK Reporter propagation signatures for February 2026 only: every sender square, receiver square, HF band, UTC hour and month with at least 3 spots, reduced to the median SNR. About 8.4 million rows, built once on 2026-02-26. Published as the PSKR signatures dataset (v1.0).
 
-**Open:** It can't be rebuilt (the build script asks solar.silver for columns it doesn't have), and it covers one month. Whether v2 has a PSKR set at all, and from which era, is decided with pskr.silver: the capture era is complete; the earlier era has its grids erased.
+**Open:** It can't be rebuilt (the build script asks solar.silver for columns it doesn't have), and it covers one month. v2 replaces it (decided 2026-12-10, see planned).
 
 ### Planned (not built yet)
 
 The fix package builds to this:
 
-- built from pskr.silver, capture era first; pre-capture rows only where both ends have a position, imputed positions flagged
+- v2 has a PSK Reporter set (decided 2026-12-10), built from pskr.silver's capture era (every field as sent)
+- collector-era rows go in only where grid_quality is measured; imputed grids stay out of signatures (flagged in silver, usable for analysis, never presented as measured)
+- the set grows as the capture accumulates (about 34 million lines a day), so each release states its date range
 - kept a separate source: PSK Reporter SNR mixes WSJT-X, JTDX and other decoders and is never pooled with WSPR SNR without its own normalisation
 - per signature: distinct senders, distinct receivers, the top station's share, a coverage count
 - station identity carried through (hashed when published)
