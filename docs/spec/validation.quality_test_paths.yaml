@@ -1,0 +1,136 @@
+# Table spec: validation.quality_test_paths. Format: docs/spec/README.md.
+
+table: validation.quality_test_paths
+layer: gold
+status: active
+summary: 100,000 held-out WSPR signature buckets, the ground truth for comparing IONIS with VOACAP (Step
+  K). Each carries the path, band, hour, month, observed SNR and solar conditions.
+derived_from:
+  tables:
+  - wspr.signatures_v2_terrestrial
+  reproducible: from the signatures it was sampled from, with the script's seed
+writer:
+  target: ionis-core scripts/populate_quality_test_paths.sh
+  today:
+  - program: populate_quality_test_paths.sh
+    repo: IONIS-AI/ionis-core
+    input: WSPR signatures
+    scheduled: false
+consumers:
+- name: the VOACAP comparison (Step K)
+  use: its ground truth
+storage:
+  engine: MergeTree
+  partition_by: none
+  order_by:
+  - path_id
+columns:
+  path_id:
+    type: UInt32
+    meaning: sequential id
+    values: 1-100000
+  tx_grid_4:
+    type: String
+    meaning: transmitter grid square
+    values: a real grid square
+  rx_grid_4:
+    type: String
+    meaning: receiver grid square
+    values: a real grid square
+  tx_lat:
+    type: Float32
+    meaning: latitude of the grid-square centre
+    values: within ±90
+  tx_lon:
+    type: Float32
+    meaning: longitude of the grid-square centre
+    values: within ±180
+  rx_lat:
+    type: Float32
+    meaning: latitude of the grid-square centre
+    values: within ±90
+  rx_lon:
+    type: Float32
+    meaning: longitude of the grid-square centre
+    values: within ±180
+  band:
+    type: Int32
+    meaning: IONIS band code
+    values: 102-111
+  freq_mhz:
+    type: Float32
+    meaning: VOACAP frequency for the band
+    values: 1.8-30 MHz
+  hour:
+    type: UInt8
+    meaning: UTC hour
+    values: 0-23
+  month:
+    type: UInt8
+    meaning: month
+    values: 1-12
+  spot_count:
+    type: UInt32
+    meaning: spots in the bucket
+    values: at least 5
+  median_snr:
+    type: Float32
+    meaning: observed median SNR
+    values: within ±50 dB
+  snr_std:
+    type: Float32
+    meaning: SNR standard deviation
+    values: 0-50
+  reliability:
+    type: Float32
+    meaning: fraction of spots above -20 dB
+    values: 0-1
+  avg_sfi:
+    type: Float32
+    meaning: SFI of the bucket
+    values: a solar row was found (0 means the join missed)
+  avg_kp:
+    type: Float32
+    meaning: Kp of the bucket
+    values: 0-9
+  avg_distance:
+    type: UInt32
+    meaning: mean path length
+    values: 500-20038
+  ssn:
+    type: Float32
+    meaning: derived sunspot number, max(0, (avg_sfi - 63.7) / 0.727)
+    values: equals the formula
+defects:
+  ours:
+  - id: OURS-1
+    title: a missed solar join as avg_sfi 0
+    columns:
+    - avg_sfi
+    - avg_kp
+    rows: 2978
+    detail: 2,974 also have avg_kp 0
+    fix: resample from v2 signatures, which carry NULL
+  - id: OURS-2
+    title: burst-averaged flux
+    columns:
+    - avg_sfi
+    rows: 7488
+    detail: outside 50-400 (see solar.silver OURS-2)
+    fix: resample from v2 signatures
+  - id: OURS-3
+    title: three invalid grid squares
+    columns:
+    - tx_grid_4
+    - tx_lat
+    - tx_lon
+    rows: 3
+    detail: coordinates past ±90/±180
+    fix: resample from v2 signatures
+  source: []
+freshness:
+  expected_lag: none; fixed sample
+  check: 100,000 rows
+reconciliation: []
+published:
+  none_directly: Not published.
