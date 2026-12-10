@@ -1,0 +1,76 @@
+# Table spec: contest.bronze. Format: docs/spec/README.md.
+# Measured figures come from the field audit of 2026-12-10 unless a line says otherwise.
+
+table: contest.bronze
+layer: bronze
+status: active
+summary: >-
+  Every QSO line of every Cabrillo log in the contest archive: 824,860 public logs from 18 major
+  HF contests, 2005 to 2026, with each line's file, line number and raw text beside the parsed
+  fields. About 388 million rows. Each row is a two-way contact both stations logged: proof that a
+  path was open, with no measured signal strength.
+
+derived_from:
+  sources:
+    - {name: contest sponsors' public log archives, what: "one Cabrillo file per submitted log, by contest and year", kept: "every file unaltered, in the archive's current copy"}
+  reproducible: yes, from the archive; every QSO line of every log is held with the right line number and text (audit, 2026-12-10)
+
+writer:
+  target: ionis-apps contest-ingest, run when the archive is reloaded
+  today:
+    - {program: contest-ingest, repo: IONIS-AI/ionis-apps, input: the Cabrillo archive, scheduled: false}
+
+consumers:
+  - {name: ham-stats.com, use: "contest QSO counts and activity figures"}
+  - {name: contest signature build, use: "its input (contest.signatures)"}
+  - {name: contest.silver, use: "its input"}
+  - {name: service-intelligence and the daily health check, use: "monitoring"}
+
+storage: {engine: MergeTree, partition_by: declared_year, order_by: [source, file_path, line_no]}
+
+columns:
+  timestamp: {type: Nullable(DateTime), unit: UTC, meaning: QSO time as logged, values: in the contest's year, empty_means: "NULL: unreadable or out of range, with the reason in patches"}
+  frequency: {type: Nullable(UInt32), unit: kHz, meaning: "frequency as logged; a band designator (e.g. 2.3G) maps to the band's lower edge", values: 1800 to 30000 for HF, empty_means: "NULL: the line couldn't be read"}
+  band: {type: Nullable(Int32), meaning: IONIS band code from frequency, values: "a contest band: 160, 80, 40, 20, 15 or 10 m"}
+  mode: {type: LowCardinality(String), meaning: "Cabrillo mode", values: "CW, PH, RY, DG or FM", empty_means: unreadable}
+  call_1: {type: String, meaning: the logging station, values: a callsign}
+  call_2: {type: String, meaning: the station worked, values: a callsign}
+  rst_sent: {type: String, meaning: report sent, values: as logged}
+  exch_sent: {type: String, meaning: exchange sent, values: as logged}
+  rst_rcvd: {type: String, meaning: report received, values: as logged}
+  exch_rcvd: {type: String, meaning: exchange received, values: as logged}
+  contest: {type: LowCardinality(String), meaning: "canonical contest label, from the archive's directory (CQ-WW-CW...)", values: one of 18}
+  source: {type: LowCardinality(String), meaning: "the archive directory, e.g. cq-ww/2005cw", values: the file's directory}
+  file_path: {type: String, meaning: the log file in the archive, values: contest/year/file.log}
+  line_no: {type: UInt32, meaning: the line in the file, values: positive}
+  declared_year: {type: UInt16, meaning: the year the directory names, values: 2005 to now, empty_means: "0: the directory names none"}
+  raw_line: {type: String, meaning: "the line as the file holds it, without a CRLF terminator", values: a QSO line}
+  patches: {type: "Array(LowCardinality(String))", meaning: "normalisations applied and facts found (e.g. off-declared-year)", values: known tags}
+  parse_error: {type: String, meaning: why the line couldn't be read, values: "empty on a read line"}
+
+defects:
+  ours:
+    - id: OURS-1
+      title: the parser changes values without tagging them
+      columns: [call_1, call_2, mode, timestamp, patches]
+      rows: 225169
+      detail: >-
+        An empty patches doesn't mean the line was read as-is: 203,148 calls and 2,188 modes
+        upper-cased, 16,762 calls with stray bytes removed, 2,407 times zero-padded, 275 US-style
+        dates converted, 193 read past odd separators, 116 with a Z dropped, and 29 five-digit times
+        cut to four (18105 to 1810), which is a guess that changes meaning.
+      fix: tag every change in patches; the five-digit cut also flags the row
+    - {id: OURS-2, title: two files skipped without a record, detail: "an empty log and a printed (non-Cabrillo) log; neither holds a QSO line, but the loader doesn't record skipping them", fix: "log every skip in the ingest log"}
+  source:
+    - {id: SOURCE-1, title: logger clocks outside the contest's year, columns: [timestamp], rows: 538004, curation: "tagged off-declared-year; reject from silver unless the date fits the contest weekend"}
+    - {id: SOURCE-2, title: off-band or WARC frequencies, columns: [band, frequency], rows: 3683, curation: reject from silver}
+    - {id: SOURCE-3, title: non-Cabrillo modes (PK, LS, 100, SSB...), columns: [mode], rows: 1044, curation: "map where the meaning is clear (SSB to PH), else reject"}
+    - {id: SOURCE-4, title: lines that can't be read, rows: 785, detail: "kept with the reason (see contest.parse_rejects)", curation: reject from silver}
+    - {id: SOURCE-5, title: callsigns holding bytes that aren't valid text, columns: [call_2], rows: 171, curation: reject from silver}
+
+freshness: {expected_lag: "none; the archive is reloaded by hand when sponsors publish a year", check: "files loaded equal files in the archive"}
+reconciliation:
+  - {against: the Cabrillo archive, how: "every QSO line of every log is held with the right line number and text"}
+  - {against: contest.ingest_log, how: "rows per file equal the logged count"}
+published:
+  - {where: [ham-stats.com], figure: contest QSO totals, meaning: "rows in this table, duplicate QSOs (the same contact in both logs) counted twice", query: "SELECT count() FROM contest.bronze"}

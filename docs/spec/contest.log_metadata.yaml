@@ -1,0 +1,56 @@
+# Table spec: contest.log_metadata. Format: docs/spec/README.md.
+
+table: contest.log_metadata
+layer: bronze
+status: active
+summary: >-
+  The header of every Cabrillo log: contest, year, logging program, operator categories, location,
+  claimed score and QSO count, one row per log. The logging station's callsign, club and name are
+  read for validation only and never stored, by design, so a row can't be traced to its log.
+
+derived_from:
+  sources:
+    - {name: the contest log archive, what: "each log's header lines", kept: "the archive itself"}
+  reproducible: yes, from the archive
+
+writer:
+  target: "contest-ingest, reading headers in the same pass as the QSO lines (one writer)"
+  today:
+    - {program: "ingest_log_metadata.py (one-off, 2026-09-23)", repo: IONIS-AI/ionis-devel, input: the Cabrillo archive, scheduled: false}
+
+consumers:
+  - {name: ham-stats.com, use: "logging-program and category figures"}
+
+storage: {engine: MergeTree, partition_by: none, order_by: [contest, year, logger, mode]}
+
+columns:
+  contest: {type: LowCardinality(String), meaning: "the CONTEST header as the logger wrote it ('CQ-WW-SSB  2005'), not the canonical label bronze uses", values: present}
+  year: {type: UInt16, meaning: year of the log, values: 2005 to now}
+  mode: {type: LowCardinality(String), meaning: the mode header as written, values: free text}
+  created_by_raw: {type: String, meaning: the CREATED-BY header as written, values: free text}
+  logger: {type: LowCardinality(String), meaning: "the logging program, normalised", values: present}
+  category_operator: {type: LowCardinality(String), meaning: CATEGORY-OPERATOR as written, values: free text}
+  category_assisted: {type: LowCardinality(String), meaning: CATEGORY-ASSISTED as written, values: free text}
+  category_power: {type: LowCardinality(String), meaning: CATEGORY-POWER as written, values: free text}
+  category_band: {type: LowCardinality(String), meaning: CATEGORY-BAND as written, values: free text}
+  category_transmitter: {type: LowCardinality(String), meaning: CATEGORY-TRANSMITTER as written, values: free text}
+  category_station: {type: LowCardinality(String), meaning: CATEGORY-STATION as written, values: free text}
+  category_overlay: {type: LowCardinality(String), meaning: CATEGORY-OVERLAY as written, values: free text}
+  location: {type: LowCardinality(String), meaning: the LOCATION header as written, values: free text}
+  claimed_score: {type: UInt32, meaning: the CLAIMED-SCORE header, values: 0 or more}
+  qso_count: {type: UInt32, meaning: QSO lines in the log, values: at most 30000}
+
+defects:
+  ours:
+    - {id: OURS-1, title: a claimed score of -1 wraps to 4294967295, columns: [claimed_score], rows: 2, fix: "a signed type, or NULL"}
+    - {id: OURS-2, title: one row fewer than the logs loaded, detail: "824,859 against contest.ingest_log's 824,860", fix: "one writer for headers and QSO lines (target)"}
+    - {id: OURS-3, title: a one-off script outside the loader, detail: "written once by hand; a reload doesn't refresh it", fix: "contest-ingest writes it"}
+    - {id: OURS-4, title: no column comments, fix: add them}
+  source:
+    - {id: SOURCE-1, title: logs with no CONTEST header, columns: [contest], rows: 5, curation: "take the contest from the archive directory"}
+
+freshness: {expected_lag: "none; written 2026-09-23", check: "rows equal contest.ingest_log's"}
+reconciliation:
+  - {against: contest.ingest_log, how: "one row per loaded log"}
+published:
+  - {where: [ham-stats.com], figure: logging-program and category figures, meaning: "counts of logs by header values as written", query: "SELECT logger, count() FROM contest.log_metadata GROUP BY logger"}

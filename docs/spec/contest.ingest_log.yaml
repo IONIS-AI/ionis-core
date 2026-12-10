@@ -1,0 +1,40 @@
+# Table spec: contest.ingest_log. Format: docs/spec/README.md.
+
+table: contest.ingest_log
+layer: meta
+status: active
+summary: The load log for contest.bronze, one row per Cabrillo log loaded.
+
+derived_from:
+  tables: []
+  reproducible: no; it records loads as they happen
+
+writer:
+  target: contest-ingest
+  today:
+    - {program: contest-ingest, repo: IONIS-AI/ionis-apps, input: the Cabrillo archive, scheduled: false}
+
+consumers:
+  - {name: contest-ingest, use: "skips logs already loaded"}
+  - {name: service-intelligence, use: "monitoring"}
+
+storage: {engine: ReplacingMergeTree, partition_by: none, order_by: [file_path]}
+
+columns:
+  file_path: {type: String, meaning: the log file in the archive, values: contest/year/file.log}
+  file_size: {type: UInt64, unit: bytes, meaning: its size when loaded, values: positive}
+  row_count: {type: UInt64, meaning: QSO lines loaded, values: positive}
+  skipped_rows: {type: UInt64, meaning: QSO lines the parser couldn't read, values: at most row_count}
+  loaded_at: {type: DateTime, unit: UTC, meaning: when it was loaded, values: not in the future}
+  elapsed_ms: {type: UInt32, unit: ms, meaning: how long the load took, values: under 10 minutes}
+  hostname: {type: LowCardinality(String), meaning: the loading machine, values: present}
+
+defects:
+  ours: []
+  source: []
+
+freshness: {expected_lag: as contest.bronze, check: none}
+reconciliation:
+  - {against: contest.bronze, how: "row counts sum to the table's rows"}
+published:
+  none_directly: Not published.
