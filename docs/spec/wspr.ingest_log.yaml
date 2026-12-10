@@ -1,0 +1,51 @@
+# Table spec: wspr.ingest_log. Format: docs/spec/README.md.
+
+table: wspr.ingest_log
+layer: meta
+status: active
+changed_in: 1.0.0
+summary: >-
+  The load log for wspr.bronze: one row per archive month or live-day file loaded, with its size,
+  so an unchanged file isn't loaded twice and a grown one is.
+
+derived_from:
+  tables: []
+  reproducible: no; it records loads as they happen
+
+writer:
+  target: the single wspr.bronze loader (see wspr.bronze)
+  today:
+    - {program: wspr-turbo, repo: IONIS-AI/ionis-apps, input: archive months, scheduled: true}
+    - {program: wspr-live-ingest, repo: IONIS-AI/ionis-apps, input: live-day files, scheduled: true}
+
+consumers:
+  - {name: the wspr.bronze loaders, use: "skip files already loaded at the same size"}
+  - {name: service-intelligence, use: "load monitoring"}
+
+storage: {engine: ReplacingMergeTree, partition_by: none, order_by: [file_path]}
+
+columns:
+  file_path: {type: String, meaning: "the file, relative to the data directory: wsprspots-YYYY-MM.csv.gz or YYYY/MM/DD.jsonl.gz", values: each file under exactly one name}
+  file_size: {type: UInt64, unit: bytes, meaning: the file's size when loaded, values: positive}
+  row_count: {type: UInt64, meaning: rows loaded, values: "0 or more", empty_means: "0: recorded without loading (primed)"}
+  loaded_at: {type: DateTime, unit: UTC, meaning: when it was loaded, values: not in the future}
+  elapsed_ms: {type: UInt32, unit: ms, meaning: how long the load took, values: under an hour}
+  hostname: {type: LowCardinality(String), meaning: the loading machine, values: present}
+
+defects:
+  ours:
+    - id: OURS-1
+      title: files logged under two names
+      columns: [file_path]
+      rows: 202
+      detail: >-
+        wspr-turbo walks into the live directory and logs every live day a second time as
+        live/YYYY/MM/DD.jsonl.gz with 0 rows (201), and one archive month is logged with a
+        relative path climbing out of the data directory. Nothing was loaded twice, but the
+        watermark's key isn't unique.
+      fix: one loader and normalised paths
+
+freshness: {expected_lag: as wspr.bronze, check: none}
+reconciliation: []
+published:
+  none_directly: Not published.

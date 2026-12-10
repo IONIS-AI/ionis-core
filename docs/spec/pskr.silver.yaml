@@ -1,0 +1,60 @@
+# Table spec: pskr.silver (planned). Format: docs/spec/README.md.
+# Requirements: the V28 data review of ionis-training#3 (2026-12-10).
+
+table: pskr.silver
+layer: silver
+status: planned
+changed_in: 1.0.0
+summary: >-
+  Every PSK Reporter spot that's a real observation, one row per spot, cleaned and flagged but never
+  aggregated, with what's known about it stated per era. Not built yet. A separate, noisier source
+  than WSPR: never pooled with WSPR SNR.
+
+derived_from:
+  tables: [pskr.capture_bronze, pskr.bronze]
+  reproducible: yes; rebuilt from the two bronze tables at any time
+
+writer:
+  target: one curation program, defined by the fix package
+  today: []
+
+consumers:
+  - {name: PSKR signature build (v2), use: "its only input"}
+  - {name: ham-stats.com, use: "public PSK Reporter figures, instead of bronze"}
+
+planned:
+  - "one row per spot; aggregation happens only in gold"
+  - "era stated on every row: 'capture' (2026-09-26 on: every field as sent, all bands, full locators) or 'collector' (2026-02-10 to 09-26: HF only, 8 fields, grids partly erased)"
+  - "what v2 can recover, by era. Capture: everything, from the files. Collector: callsigns, time, frequency, mode and SNR as recorded; an erased grid is lost and can only be imputed from the same station's capture-era or other measured position, flagged as imputed; the 5 dropped fields and the 2026-02-25 gap stay lost"
+  - "rejected (not in silver, counted per class): clocks off by years or at epoch zero, SNR outside ±50, off every amateur band, unparsable lines, capture event lines"
+  - "flagged (kept): position imputed, position missing, singleton, a repeat of the same spot"
+  - "SNR labelled with its mode; the decoder isn't in the feed, so the mix is stated, not corrected"
+  - "station identity kept on every row"
+
+columns:
+  era: {type: "Enum: capture, collector", meaning: which recording the row comes from, values: one of the two}
+  timestamp: {type: DateTime, unit: UTC, meaning: report time (rx where the report time is missing), values: 2026-02-10 to now}
+  sequence: {type: Nullable(UInt64), meaning: PSK Reporter's sequence number, values: capture era only, empty_means: "NULL: collector era, not kept"}
+  sender_call: {type: String, meaning: transmitting station, values: present}
+  receiver_call: {type: String, meaning: receiving station, values: present}
+  sender_grid: {type: Nullable(FixedString(10)), meaning: sender's locator, values: Maidenhead 4 to 10, empty_means: "NULL: not known"}
+  receiver_grid: {type: Nullable(FixedString(10)), meaning: receiver's locator, values: Maidenhead 4 to 10, empty_means: "NULL: not known"}
+  grid_quality: {type: "Enum: measured, imputed, missing", meaning: "for the pair: measured as sent, imputed from another record of the station, or missing", values: one of the three}
+  sender_dxcc: {type: Nullable(UInt16), meaning: sender's ADIF DXCC entity, values: 1-522, empty_means: "NULL: collector era"}
+  receiver_dxcc: {type: Nullable(UInt16), meaning: receiver's ADIF DXCC entity, values: 1-522, empty_means: "NULL: collector era"}
+  frequency_hz: {type: UInt64, unit: Hz, meaning: received frequency, values: inside an amateur band}
+  band: {type: Int32, meaning: IONIS band code, values: an amateur band}
+  mode: {type: LowCardinality(String), meaning: mode as sent, values: "FT8, FT4, WSPR, CW, JS8 and others"}
+  snr: {type: Int8, unit: dB, meaning: "SNR as the receiving software reported it; decoders differ", values: -50 to 50}
+  distance_km: {type: Nullable(UInt32), unit: km, meaning: distance between the locators, values: 0 to 20038, empty_means: "NULL: a position missing"}
+  is_singleton: {type: Bool, meaning: "only receiver of this sender in its cycle and band", values: true or false}
+
+defects:
+  ours: []
+  source: []
+
+freshness: {expected_lag: "as pskr.capture_bronze, plus the curation run", check: "silver's newest spot within a day of capture's"}
+reconciliation:
+  - {against: "pskr.capture_bronze and pskr.bronze", how: "silver rows plus rejected rows (by class) equal the two bronze tables' message rows"}
+published:
+  none_directly: Not published itself; ham-stats.com's PSK Reporter figures move here from bronze.

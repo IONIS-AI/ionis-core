@@ -1,0 +1,58 @@
+# Table spec: contest.silver. Format: docs/spec/README.md.
+
+table: contest.silver
+layer: silver
+status: active
+changed_in: 1.0.0
+summary: >-
+  contest.bronze with exact duplicate rows removed: the curated contest QSOs. Empty since the
+  contest reload of 2026-09-22; the rebuild that should have followed never ran.
+open: Rebuilt to the planned shape below, not to its current one.
+
+planned:
+  - "one row per logged QSO line, never aggregated; aggregation happens only in gold"
+  - "rejected (counted per class): unreadable lines, off-band or WARC, dates outside the contest weekend, invalid callsigns"
+  - "flagged (kept): confirmed (the other station's log holds the same contact), unconfirmed, a value the parser changed (from patches, once bronze tags them all)"
+  - "qso_pair_id links the two sides of a mutually logged QSO, so signatures count unique contacts (one per pair, direction kept), not rows"
+  - "the line's file and line number kept, so every row traces to bronze"
+  - "positions from the station's own log header (GRID-LOCATOR) or a measured WSPR or RBN position, with grid_source as in rbn.silver; never from wspr.callsign_grid's contest-log rows, which come from these same logs"
+  - "no SNR: a contest QSO proves a path was open and says nothing about signal strength"
+
+derived_from:
+  tables: [contest.bronze]
+  reproducible: yes; rebuilt from bronze at any time
+
+writer:
+  target: ionis-core scripts/populate_contest_silver.sh, after every contest reload
+  today:
+    - {program: populate_contest_silver.sh, repo: IONIS-AI/ionis-core, input: contest.bronze, scheduled: false}
+
+consumers:
+  - {name: none, use: "empty; nothing reads it"}
+
+storage: {engine: MergeTree, partition_by: toYYYYMM(timestamp), order_by: [timestamp, band, call_1, call_2]}
+
+columns:
+  timestamp: {type: DateTime, unit: UTC, meaning: QSO time, values: 2005 to now}
+  frequency: {type: UInt32, unit: kHz, meaning: frequency as logged, values: 1800 to 30000}
+  band: {type: Int32, meaning: IONIS band code, values: "102, 103, 105, 107, 109, 111 (the contest bands)"}
+  mode: {type: LowCardinality(String), meaning: Cabrillo mode, values: "CW, PH, RY, DG or FM"}
+  call_1: {type: String, meaning: the logging station, values: a callsign}
+  call_2: {type: String, meaning: the station worked, values: a callsign}
+  rst_sent: {type: String, meaning: report sent, values: as logged}
+  exch_sent: {type: String, meaning: exchange sent, values: as logged}
+  rst_rcvd: {type: String, meaning: report received, values: as logged}
+  exch_rcvd: {type: String, meaning: exchange received, values: as logged}
+  contest: {type: LowCardinality(String), meaning: canonical label, values: one of 18}
+  source: {type: LowCardinality(String), meaning: archive directory, values: present}
+
+defects:
+  ours:
+    - {id: OURS-1, title: empty since 2026-09-22, detail: "the reload emptied it and the rebuild never ran", fix: "rebuild to the planned shape"}
+    - {id: OURS-2, title: "removes exact duplicates only, and loses the trace to bronze", detail: "no file or line number, so a silver row can't be traced; no rejection of the source classes", fix: "the planned shape"}
+
+freshness: {expected_lag: "none; rebuilt after each reload", check: "rows plus rejected rows equal bronze rows"}
+reconciliation:
+  - {against: contest.bronze, how: "silver rows plus rejected rows (by class) equal bronze rows"}
+published:
+  none_directly: Not published.

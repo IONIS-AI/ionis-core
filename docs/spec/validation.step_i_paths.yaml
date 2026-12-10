@@ -1,0 +1,99 @@
+# Table spec: validation.step_i_paths. Format: docs/spec/README.md.
+
+table: validation.step_i_paths
+layer: gold
+status: active
+changed_in: 1.0.0
+summary: 'Step I: IONIS V12 predictions for contest QSO paths, the recall head-to-head with VOACAP. Empty:
+  the results were lost (OURS-1).'
+open: Re-run it; the inputs survive. Results now go to files as well as the table.
+derived_from:
+  tables:
+  - contest.bronze
+  reproducible: 'yes: the inputs, VOACAP and its coefficients survive'
+writer:
+  target: ionis-training scripts, writing a result file as well as the table
+  today:
+  - program: score_model.py
+    repo: IONIS-AI/ionis-training
+    input: contest QSO paths, the V12 model
+    scheduled: false
+consumers:
+- name: the IONIS-versus-VOACAP comparison
+  use: the result the site quoted
+storage:
+  engine: MergeTree
+  partition_by: none
+  order_by:
+  - year
+  - month
+  - mode
+columns:
+  tx_lat:
+    type: Float32
+    meaning: latitude
+    values: within ±90
+  tx_lon:
+    type: Float32
+    meaning: longitude
+    values: within ±180
+  rx_lat:
+    type: Float32
+    meaning: latitude
+    values: within ±90
+  rx_lon:
+    type: Float32
+    meaning: longitude
+    values: within ±180
+  freq_mhz:
+    type: Float32
+    meaning: frequency
+    values: 1.8-30
+  year:
+    type: UInt16
+    meaning: QSO year
+    values: 2005 to now
+  month:
+    type: UInt8
+    meaning: QSO month
+    values: 1-12
+  hour_utc:
+    type: UInt8
+    meaning: QSO hour
+    values: 0-23
+  ssn:
+    type: Float32
+    meaning: smoothed sunspot number
+    values: 0-400
+  mode:
+    type: LowCardinality(String)
+    meaning: contest mode
+    values: CW, PH, RY or DG
+  ionis_snr:
+    type: Float32
+    meaning: IONIS V12 predicted SNR
+    values: finite, within ±100 dB
+  threshold:
+    type: Float32
+    meaning: mode band-open threshold
+    values: -40 to +20
+  band_open:
+    type: UInt8
+    meaning: 1 if ionis_snr >= threshold
+    values: equals the comparison
+defects:
+  ours:
+  - id: OURS-1
+    title: the results are lost
+    detail: they existed (the site quoted the Step K comparison) but were written only to this table,
+      with no file copy and no snapshot before 2026-03-15; the table held 0 rows by 2026-09-22. When or
+      how is not known. The project's data dictionary calls it 'never populated', which is wrong. Result
+      tables have been exported daily since 2026-12-09
+    fix: re-run; write a result file beside the table
+  source: []
+freshness:
+  expected_lag: none; written by a study run
+  check: holds the study's rows
+reconciliation: []
+published:
+  none_directly: Not published.

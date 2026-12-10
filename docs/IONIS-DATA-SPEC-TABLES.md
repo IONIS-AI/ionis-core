@@ -1,19 +1,3110 @@
 # IONIS data spec: tables
 
+**IONIS Data Spec 1.0.0.** Changes are listed in [docs/spec/CHANGELOG.md](spec/CHANGELOG.md).
+
 Generated from `docs/spec/*.yaml` by `docs/spec/specgen.py`. Don't edit this page; edit the YAML.
 The design behind it is in [IONIS-DATA-SPEC.md](IONIS-DATA-SPEC.md).
 
 Bronze keeps what the source sent; curation (silver) rejects or corrects it; gold is what the model and the
 public figures read. Defects are of two kinds: **ours** (damage the pipeline did, to be fixed) and **source**
-(garbage that arrived, which bronze keeps and curation must handle).
+(garbage that arrived, which bronze keeps and curation must handle). **Meta** tables record loads and checks;
+they hold no observations.
 
 | Table | Layer | Status |
 |---|---|---|
+| [`contest.bronze`](#contestbronze) | bronze | active |
+| [`contest.log_metadata`](#contestlog_metadata) | bronze | active |
+| [`contest.silver`](#contestsilver) | silver | active |
+| [`contest.signatures`](#contestsignatures) | gold | active |
+| [`contest.ingest_log`](#contestingest_log) | meta | active |
+| [`contest.parse_rejects`](#contestparse_rejects) | meta | active |
+| [`contest.v_parse_rejects_by_reason`](#contestv_parse_rejects_by_reason) | meta | active |
+| [`dxpedition.catalog`](#dxpeditioncatalog) | bronze | active |
+| [`dxpedition.catalog_backup_20260926T154821Z`](#dxpeditioncatalog_backup_20260926T154821Z) | bronze | retired |
+| [`pskr.bronze`](#pskrbronze) | bronze | active |
+| [`pskr.capture_bronze`](#pskrcapture_bronze) | bronze | active |
+| [`pskr.silver`](#pskrsilver) | silver | planned |
+| [`pskr.signatures`](#pskrsignatures) | gold | active |
+| [`pskr.capture_ingest_log`](#pskrcapture_ingest_log) | meta | active |
+| [`pskr.ingest_log`](#pskringest_log) | meta | active |
+| [`rbn.bronze`](#rbnbronze) | bronze | active |
+| [`rbn.dxpedition_paths`](#rbndxpedition_paths) | silver | active |
+| [`rbn.silver`](#rbnsilver) | silver | planned |
+| [`rbn.dxpedition_signatures`](#rbndxpedition_signatures) | gold | active |
+| [`rbn.signatures`](#rbnsignatures) | gold | active |
+| [`rbn.ingest_log`](#rbningest_log) | meta | active |
+| [`solar.dscovr`](#solardscovr) | bronze | active |
+| [`solar.dscovr_f1m_bronze`](#solardscovr_f1m_bronze) | bronze | active |
+| [`solar.dscovr_m1m_bronze`](#solardscovr_m1m_bronze) | bronze | active |
+| [`solar.goes_xrs_1m_bronze`](#solargoes_xrs_1m_bronze) | bronze | active |
+| [`solar.kp_bronze`](#solarkp_bronze) | bronze | active |
+| [`solar.sfi_bronze`](#solarsfi_bronze) | bronze | active |
+| [`solar.ssn_bronze`](#solarssn_bronze) | bronze | active |
+| [`solar.silver`](#solarsilver) | silver | active |
+| [`solar.iri_lookup`](#solariri_lookup) | gold | active |
+| [`solar.ingest_log`](#solaringest_log) | meta | active |
+| [`training.epochs`](#trainingepochs) | meta | retired |
+| [`training.runs`](#trainingruns) | meta | retired |
+| [`validation.dxpedition_contest_paths`](#validationdxpedition_contest_paths) | gold | active |
+| [`validation.model_results`](#validationmodel_results) | gold | active |
+| [`validation.quality_test_paths`](#validationquality_test_paths) | gold | active |
+| [`validation.quality_test_voacap`](#validationquality_test_voacap) | gold | active |
+| [`validation.step_i_paths`](#validationstep_i_paths) | gold | active |
+| [`validation.step_i_voacap`](#validationstep_i_voacap) | gold | active |
+| [`validation.mode_thresholds`](#validationmode_thresholds) | meta | active |
+| [`validation.sfi_audit_runs`](#validationsfi_audit_runs) | meta | active |
+| [`validation.tst900_results`](#validationtst900_results) | meta | active |
 | [`wspr.bronze`](#wsprbronze) | bronze | active |
+| [`wspr.bronze_uniform`](#wsprbronze_uniform) | bronze | active |
+| [`wspr.wsprdaemon_raw`](#wsprwsprdaemon_raw) | bronze | active |
+| [`wspr.balloon_callsigns_v2`](#wsprballoon_callsigns_v2) | silver | active |
+| [`wspr.callsign_grid`](#wsprcallsign_grid) | silver | active |
+| [`wspr.silver`](#wsprsilver) | silver | planned |
+| [`wspr.gold_continuous`](#wsprgold_continuous) | gold | retired |
+| [`wspr.gold_stratified`](#wsprgold_stratified) | gold | retired |
+| [`wspr.gold_v6`](#wsprgold_v6) | gold | retired |
+| [`wspr.live_conditions`](#wsprlive_conditions) | gold | active |
+| [`wspr.signatures_v1`](#wsprsignatures_v1) | gold | retired |
+| [`wspr.signatures_v2_terrestrial`](#wsprsignatures_v2_terrestrial) | gold | active |
+| [`wspr.ingest_log`](#wspringest_log) | meta | active |
+| [`wspr.v_data_integrity`](#wsprv_data_integrity) | meta | active |
+| [`wspr.v_schema_contract`](#wsprv_schema_contract) | meta | active |
+
+## `contest.bronze`
+
+**Layer:** bronze · **Status:** active · **Changed in:** 1.0.0
+
+Every QSO line of every Cabrillo log in the contest archive: 824,860 public logs from 18 major HF contests, 2005 to 2026, with each line's file, line number and raw text beside the parsed fields. About 388 million rows. Each row is a two-way contact both stations logged: proof that a path was open, with no measured signal strength.
+
+### Derived from
+
+- **contest sponsors' public log archives:** one Cabrillo file per submitted log, by contest and year. Kept: every file unaltered, in the archive's current copy.
+
+**Reproducible:** yes, from the archive; every QSO line of every log is held with the right line number and text (audit, 2026-12-10)
+
+### Writer
+
+ionis-apps contest-ingest, run when the archive is reloaded
+
+| Today | Repo | Input | Scheduled |
+|---|---|---|---|
+| `contest-ingest` | IONIS-AI/ionis-apps | the Cabrillo archive | no |
+
+### Consumers
+
+| Consumer | Use |
+|---|---|
+| ham-stats.com | contest QSO counts and activity figures |
+| contest signature build | its input (contest.signatures) |
+| contest.silver | its input |
+| service-intelligence and the daily health check | monitoring |
+
+### Storage
+
+MergeTree, partitioned by `declared_year`, ordered by `(source, file_path, line_no)`. 
+
+### Columns
+
+| Column | Type | Unit | Meaning | Values | Empty / zero means | Checked against source |
+|---|---|---|---|---|---|---|
+| `timestamp` | Nullable(DateTime) | UTC | QSO time as logged | in the contest's year | NULL: unreadable or out of range, with the reason in patches |  |
+| `frequency` | Nullable(UInt32) | kHz | frequency as logged; a band designator (e.g. 2.3G) maps to the band's lower edge | 1800 to 30000 for HF | NULL: the line couldn't be read |  |
+| `band` | Nullable(Int32) |  | IONIS band code from frequency | a contest band: 160, 80, 40, 20, 15 or 10 m |  |  |
+| `mode` | LowCardinality(String) |  | Cabrillo mode | CW, PH, RY, DG or FM | unreadable |  |
+| `call_1` | String |  | the logging station | a callsign |  |  |
+| `call_2` | String |  | the station worked | a callsign |  |  |
+| `rst_sent` | String |  | report sent | as logged |  |  |
+| `exch_sent` | String |  | exchange sent | as logged |  |  |
+| `rst_rcvd` | String |  | report received | as logged |  |  |
+| `exch_rcvd` | String |  | exchange received | as logged |  |  |
+| `contest` | LowCardinality(String) |  | canonical contest label, from the archive's directory (CQ-WW-CW...) | one of 18 |  |  |
+| `source` | LowCardinality(String) |  | the archive directory, e.g. cq-ww/2005cw | the file's directory |  |  |
+| `file_path` | String |  | the log file in the archive | contest/year/file.log |  |  |
+| `line_no` | UInt32 |  | the line in the file | positive |  |  |
+| `declared_year` | UInt16 |  | the year the directory names | 2005 to now | 0: the directory names none |  |
+| `raw_line` | String |  | the line as the file holds it, without a CRLF terminator | a QSO line |  |  |
+| `patches` | Array(LowCardinality(String)) |  | normalisations applied and facts found (e.g. off-declared-year) | known tags |  |  |
+| `parse_error` | String |  | why the line couldn't be read | empty on a read line |  |  |
+
+### Defects: ours (to fix)
+
+| Id | Defect | Rows | Detail | Fix |
+|---|---|--:|---|---|
+| OURS-1 | the parser changes values without tagging them | 225,169 | An empty patches doesn't mean the line was read as-is: 203,148 calls and 2,188 modes upper-cased, 16,762 calls with stray bytes removed, 2,407 times zero-padded, 275 US-style dates converted, 193 read past odd separators, 116 with a Z dropped, and 29 five-digit times cut to four (18105 to 1810), which is a guess that changes meaning. | tag every change in patches; the five-digit cut also flags the row |
+| OURS-2 | two files skipped without a record |  | an empty log and a printed (non-Cabrillo) log; neither holds a QSO line, but the loader doesn't record skipping them | log every skip in the ingest log |
+
+### Defects: source (garbage in, handled by curation)
+
+| Id | What arrives | Columns | Rows | Curation |
+|---|---|---|--:|---|
+| SOURCE-1 | logger clocks outside the contest's year | timestamp | 538,004 | tagged off-declared-year; reject from silver unless the date fits the contest weekend |
+| SOURCE-2 | off-band or WARC frequencies | band, frequency | 3,683 | reject from silver |
+| SOURCE-3 | non-Cabrillo modes (PK | mode | 1,044 | map where the meaning is clear (SSB to PH), else reject |
+| SOURCE-4 | lines that can't be read kept with the reason (see contest.parse_rejects) |  | 785 | reject from silver |
+| SOURCE-5 | callsigns holding bytes that aren't valid text | call_2 | 171 | reject from silver |
+
+### Freshness
+
+- **Expected lag:** none; the archive is reloaded by hand when sponsors publish a year
+- **Check:** files loaded equal files in the archive
+
+### Reconciliation
+
+- Against **the Cabrillo archive:** every QSO line of every log is held with the right line number and text
+- Against **contest.ingest_log:** rows per file equal the logged count
+
+### Published
+
+| Figure | Where | Conforms to | Meaning | Query |
+|---|---|---|---|---|
+| contest QSO totals | ham-stats.com | — | rows in this table, duplicate QSOs (the same contact in both logs) counted twice | `SELECT count() FROM contest.bronze` |
+
+## `contest.log_metadata`
+
+**Layer:** bronze · **Status:** active · **Changed in:** 1.0.0
+
+The header of every Cabrillo log: contest, year, logging program, operator categories, location, claimed score and QSO count, one row per log. The logging station's callsign, club and name are read for validation only and never stored, by design, so a row can't be traced to its log.
+
+### Derived from
+
+- **the contest log archive:** each log's header lines. Kept: the archive itself.
+
+**Reproducible:** yes, from the archive
+
+### Writer
+
+contest-ingest, reading headers in the same pass as the QSO lines (one writer)
+
+| Today | Repo | Input | Scheduled |
+|---|---|---|---|
+| `ingest_log_metadata.py (one-off, 2026-09-23)` | IONIS-AI/ionis-devel | the Cabrillo archive | no |
+
+### Consumers
+
+| Consumer | Use |
+|---|---|
+| ham-stats.com | logging-program and category figures |
+
+### Storage
+
+MergeTree, partitioned by `none`, ordered by `(contest, year, logger, mode)`. 
+
+### Columns
+
+| Column | Type | Unit | Meaning | Values | Empty / zero means | Checked against source |
+|---|---|---|---|---|---|---|
+| `contest` | LowCardinality(String) |  | the CONTEST header as the logger wrote it ('CQ-WW-SSB 2005'), not the canonical label bronze uses | present |  |  |
+| `year` | UInt16 |  | year of the log | 2005 to now |  |  |
+| `mode` | LowCardinality(String) |  | the mode header as written | free text |  |  |
+| `created_by_raw` | String |  | the CREATED-BY header as written | free text |  |  |
+| `logger` | LowCardinality(String) |  | the logging program, normalised | present |  |  |
+| `category_operator` | LowCardinality(String) |  | CATEGORY-OPERATOR as written | free text |  |  |
+| `category_assisted` | LowCardinality(String) |  | CATEGORY-ASSISTED as written | free text |  |  |
+| `category_power` | LowCardinality(String) |  | CATEGORY-POWER as written | free text |  |  |
+| `category_band` | LowCardinality(String) |  | CATEGORY-BAND as written | free text |  |  |
+| `category_transmitter` | LowCardinality(String) |  | CATEGORY-TRANSMITTER as written | free text |  |  |
+| `category_station` | LowCardinality(String) |  | CATEGORY-STATION as written | free text |  |  |
+| `category_overlay` | LowCardinality(String) |  | CATEGORY-OVERLAY as written | free text |  |  |
+| `location` | LowCardinality(String) |  | the LOCATION header as written | free text |  |  |
+| `claimed_score` | UInt32 |  | the CLAIMED-SCORE header | 0 or more |  |  |
+| `qso_count` | UInt32 |  | QSO lines in the log | at most 30000 |  |  |
+
+### Defects: ours (to fix)
+
+| Id | Defect | Rows | Detail | Fix |
+|---|---|--:|---|---|
+| OURS-1 | a claimed score of -1 wraps to 4294967295 | 2 |  | a signed type, or NULL |
+| OURS-2 | one row fewer than the logs loaded |  | 824,859 against contest.ingest_log's 824,860 | one writer for headers and QSO lines (target) |
+| OURS-3 | a one-off script outside the loader |  | written once by hand; a reload doesn't refresh it | contest-ingest writes it |
+| OURS-4 | no column comments |  |  | add them |
+
+### Defects: source (garbage in, handled by curation)
+
+| Id | What arrives | Columns | Rows | Curation |
+|---|---|---|--:|---|
+| SOURCE-1 | logs with no CONTEST header | contest | 5 | take the contest from the archive directory |
+
+### Freshness
+
+- **Expected lag:** none; written 2026-09-23
+- **Check:** rows equal contest.ingest_log's
+
+### Reconciliation
+
+- Against **contest.ingest_log:** one row per loaded log
+
+### Published
+
+| Figure | Where | Conforms to | Meaning | Query |
+|---|---|---|---|---|
+| logging-program and category figures | ham-stats.com | — | counts of logs by header values as written | `SELECT logger, count() FROM contest.log_metadata GROUP BY logger` |
+
+## `contest.silver`
+
+**Layer:** silver · **Status:** active · **Changed in:** 1.0.0
+
+contest.bronze with exact duplicate rows removed: the curated contest QSOs. Empty since the contest reload of 2026-09-22; the rebuild that should have followed never ran.
+
+**Open:** Rebuilt to the planned shape below, not to its current one.
+
+### Planned (not built yet)
+
+The fix package builds to this:
+
+- one row per logged QSO line, never aggregated; aggregation happens only in gold
+- rejected (counted per class): unreadable lines, off-band or WARC, dates outside the contest weekend, invalid callsigns
+- flagged (kept): confirmed (the other station's log holds the same contact), unconfirmed, a value the parser changed (from patches, once bronze tags them all)
+- qso_pair_id links the two sides of a mutually logged QSO, so signatures count unique contacts (one per pair, direction kept), not rows
+- the line's file and line number kept, so every row traces to bronze
+- positions from the station's own log header (GRID-LOCATOR) or a measured WSPR or RBN position, with grid_source as in rbn.silver; never from wspr.callsign_grid's contest-log rows, which come from these same logs
+- no SNR: a contest QSO proves a path was open and says nothing about signal strength
+
+### Derived from
+
+- Tables: `contest.bronze`
+
+**Reproducible:** yes; rebuilt from bronze at any time
+
+### Writer
+
+ionis-core scripts/populate_contest_silver.sh, after every contest reload
+
+| Today | Repo | Input | Scheduled |
+|---|---|---|---|
+| `populate_contest_silver.sh` | IONIS-AI/ionis-core | contest.bronze | no |
+
+### Consumers
+
+| Consumer | Use |
+|---|---|
+| none | empty; nothing reads it |
+
+### Storage
+
+MergeTree, partitioned by `toYYYYMM(timestamp)`, ordered by `(timestamp, band, call_1, call_2)`. 
+
+### Columns
+
+| Column | Type | Unit | Meaning | Values | Empty / zero means | Checked against source |
+|---|---|---|---|---|---|---|
+| `timestamp` | DateTime | UTC | QSO time | 2005 to now |  |  |
+| `frequency` | UInt32 | kHz | frequency as logged | 1800 to 30000 |  |  |
+| `band` | Int32 |  | IONIS band code | 102, 103, 105, 107, 109, 111 (the contest bands) |  |  |
+| `mode` | LowCardinality(String) |  | Cabrillo mode | CW, PH, RY, DG or FM |  |  |
+| `call_1` | String |  | the logging station | a callsign |  |  |
+| `call_2` | String |  | the station worked | a callsign |  |  |
+| `rst_sent` | String |  | report sent | as logged |  |  |
+| `exch_sent` | String |  | exchange sent | as logged |  |  |
+| `rst_rcvd` | String |  | report received | as logged |  |  |
+| `exch_rcvd` | String |  | exchange received | as logged |  |  |
+| `contest` | LowCardinality(String) |  | canonical label | one of 18 |  |  |
+| `source` | LowCardinality(String) |  | archive directory | present |  |  |
+
+### Defects: ours (to fix)
+
+| Id | Defect | Rows | Detail | Fix |
+|---|---|--:|---|---|
+| OURS-1 | empty since 2026-09-22 |  | the reload emptied it and the rebuild never ran | rebuild to the planned shape |
+| OURS-2 | removes exact duplicates only, and loses the trace to bronze |  | no file or line number, so a silver row can't be traced; no rejection of the source classes | the planned shape |
+
+### Freshness
+
+- **Expected lag:** none; rebuilt after each reload
+- **Check:** rows plus rejected rows equal bronze rows
+
+### Reconciliation
+
+- Against **contest.bronze:** silver rows plus rejected rows (by class) equal bronze rows
+
+### Published
+
+Not published.
+
+## `contest.signatures`
+
+**Layer:** gold · **Status:** active · **Changed in:** 1.0.0
+
+Contest path signatures: every station square, worked square, HF band, UTC hour and month with at least 3 SSB or RTTY contest QSOs from 2005 to 2025. A contest QSO proves the path was open but carries no measured SNR, so median_snr is an anchor, not a measurement: +10 dB for SSB, 0 for RTTY. The V22 model's contest input; published as the contest signatures dataset (v1.0). The table is empty: the published v1.0 file (5,737,139 rows) is the only surviving copy.
+
+**Open:** The table was emptied during the contest reload (2026-09-22/23) and its build script can't run (it asks solar.silver for columns it doesn't have). v2 rebuilds it to the planned shape; v1.0 is kept as published.
+
+### Planned (not built yet)
+
+The fix package builds to this:
+
+- built from contest.silver, never from bronze
+- no invented SNR: the anchor is dropped, and the signature carries QSO counts and an 'open' indicator instead; a model that wants an anchor applies it at training time and states it in the run config
+- CW included as its own mode (186.6 million of 388 million QSOs, the largest share); its omission from v1.0 is history, not repeated
+- counts are unique contacts: one per qso_pair_id, direction kept, so a QSO both stations logged can't inflate a path
+- per signature: distinct stations each side, the top station's share, a coverage count, confirmed and unconfirmed counts
+- station identity carried through (hashed when published)
+- positions from the station's own log header or a measured WSPR or RBN position, with grid_source; never from wspr.callsign_grid's contest-log rows
+- avg_sfi and avg_kp NULL, not 0, when no solar row matches; built on solar.silver
+
+### Derived from
+
+- Tables: `contest.bronze`, `wspr.callsign_grid`, `solar.bronze (retired)`
+
+**Reproducible:** no; the table is empty, its solar input is retired and the build script is broken
+
+### Writer
+
+ionis-core scripts/populate_contest_signatures.sh, run by hand
+
+| Today | Repo | Input | Scheduled |
+|---|---|---|---|
+| `populate_contest_signatures.sh` | IONIS-AI/ionis-core | contest.bronze, wspr.callsign_grid, solar | no |
+
+### Consumers
+
+| Consumer | Use |
+|---|---|
+| IONIS model training | the contest input of V22 (from the table before it was emptied) |
+| contest signatures dataset | published as contest-signatures (v1.0) |
+| ham-stats.com | signature counts by band (now 0) |
+
+### Storage
+
+MergeTree, partitioned by `none`, ordered by `(band, hour, tx_grid_4, rx_grid_4)`. 
+
+### Columns
+
+| Column | Type | Unit | Meaning | Values | Empty / zero means | Checked against source |
+|---|---|---|---|---|---|---|
+| `tx_grid_4` | FixedString(4) |  | the logging station's square, from wspr.callsign_grid | field A-R, square 0-9 |  |  |
+| `rx_grid_4` | FixedString(4) |  | the worked station's square, from wspr.callsign_grid | field A-R, square 0-9 |  |  |
+| `band` | Int32 |  | IONIS band code | 102, 103, 105, 107, 109, 111 |  |  |
+| `hour` | UInt8 | UTC | hour of day | 0-23 |  |  |
+| `month` | UInt8 |  | month | 1-12 |  |  |
+| `median_snr` | Float32 | dB | an anchor, not a measurement: +10 for SSB, 0 for RTTY | 10 or 0 |  |  |
+| `spot_count` | UInt32 |  | QSOs in the bucket | 3 or more |  |  |
+| `snr_std` | Float32 | dB | always 0 (anchored values) | 0 |  |  |
+| `reliability` | Float32 |  | always 1: a logged QSO is a proven path | 1 |  |  |
+| `avg_sfi` | Float32 | solar flux units | mean flux from the former solar.bronze | 50 to 400 | 0: the join missed |  |
+| `avg_kp` | Float32 |  | mean Kp | 0 to 9 |  |  |
+| `avg_distance` | UInt32 | km | distance between the square centres | 1 to 20038 |  |  |
+| `avg_azimuth` | UInt16 | degrees | bearing between the square centres | 0 to 359 |  |  |
+
+### Defects: ours (to fix)
+
+| Id | Defect | Rows | Detail | Fix |
+|---|---|--:|---|---|
+| OURS-1 | emptied and not rebuilt |  | TRUNCATE at 2026-09-22 23:59 UTC and twice more on 09-23 during the contest reload; the build had broken about two hours earlier. Only the published v1.0 file survives | rebuild to the planned shape; keep v1.0 as published |
+| OURS-2 | median_snr is invented |  | +10 for SSB and 0 for RTTY are anchors; a model reading them as measured SNR learns the anchor | drop the anchor (planned) |
+| OURS-3 | CW left out |  | the build takes PH and RY only; CW is about half the contest QSOs | include CW, split by mode |
+| OURS-4 | positions from wspr.callsign_grid |  | whose contest-log rows were written from these same logs (wspr.callsign_grid OURS-1) | the station's own log header or a measured WSPR/RBN position, with grid_source |
+| OURS-5 | the build script can't run |  | it asks solar.silver for date and observed_flux | rewrite against solar.silver |
+
+### Freshness
+
+- **Expected lag:** none; rebuilt for each release
+- **Check:** the table holds rows
+
+### Reconciliation
+
+- Against **contest.silver:** spot_count summed per band equals the silver QSOs that pass the build's filters
+
+### Published
+
+| Figure | Where | Conforms to | Meaning | Query |
+|---|---|---|---|---|
+| contest-signatures (v1.0) | Hugging Face, SourceForge | none: v1.0 predates the spec | the table as built before it was emptied, 5,737,139 rows, anchored SNR | `the published file; the table no longer holds it` |
+
+## `contest.ingest_log`
+
+**Layer:** meta · **Status:** active · **Changed in:** 1.0.0
+
+The load log for contest.bronze, one row per Cabrillo log loaded.
+
+### Derived from
+
+
+**Reproducible:** no; it records loads as they happen
+
+### Writer
+
+contest-ingest
+
+| Today | Repo | Input | Scheduled |
+|---|---|---|---|
+| `contest-ingest` | IONIS-AI/ionis-apps | the Cabrillo archive | no |
+
+### Consumers
+
+| Consumer | Use |
+|---|---|
+| contest-ingest | skips logs already loaded |
+| service-intelligence | monitoring |
+
+### Storage
+
+ReplacingMergeTree, partitioned by `none`, ordered by `(file_path)`. 
+
+### Columns
+
+| Column | Type | Unit | Meaning | Values | Empty / zero means | Checked against source |
+|---|---|---|---|---|---|---|
+| `file_path` | String |  | the log file in the archive | contest/year/file.log |  |  |
+| `file_size` | UInt64 | bytes | its size when loaded | positive |  |  |
+| `row_count` | UInt64 |  | QSO lines loaded | positive |  |  |
+| `skipped_rows` | UInt64 |  | QSO lines the parser couldn't read | at most row_count |  |  |
+| `loaded_at` | DateTime | UTC | when it was loaded | not in the future |  |  |
+| `elapsed_ms` | UInt32 | ms | how long the load took | under 10 minutes |  |  |
+| `hostname` | LowCardinality(String) |  | the loading machine | present |  |  |
+
+### Freshness
+
+- **Expected lag:** as contest.bronze
+- **Check:** none
+
+### Reconciliation
+
+- Against **contest.bronze:** row counts sum to the table's rows
+
+### Published
+
+Not published.
+
+## `contest.parse_rejects`
+
+**Layer:** meta · **Status:** active · **Changed in:** 1.0.0
+
+The QSO lines the parser couldn't read, with the reason: a view over contest.bronze. 785 lines.
+
+### Derived from
+
+- Tables: `contest.bronze`
+
+**Reproducible:** yes; it's a view
+
+### Writer
+
+ionis-core src/47-contest_parse_rejects.sql
+
+| Today | Repo | Input | Scheduled |
+|---|---|---|---|
+| `47-contest_parse_rejects.sql` | IONIS-AI/ionis-core | contest.bronze | no |
+
+### Consumers
+
+| Consumer | Use |
+|---|---|
+| parser maintenance | what the parser can't read yet |
+
+### Columns
+
+| Column | Type | Unit | Meaning | Values | Empty / zero means | Checked against source |
+|---|---|---|---|---|---|---|
+| `file_path` | String |  | the log file | present |  |  |
+| `line_no` | UInt32 |  | line in the file | positive |  |  |
+| `reason` | String |  | the reason category | present |  |  |
+| `detail` | String |  | the parser's full error | present |  |  |
+| `raw_line` | String |  | the line | a QSO line |  |  |
+| `contest` | LowCardinality(String) |  | canonical label | present |  |  |
+| `source` | LowCardinality(String) |  | archive directory | present |  |  |
+| `declared_year` | UInt16 |  | year the directory names | 2005 to now |  |  |
+
+### Freshness
+
+- **Expected lag:** none; computed when read
+- **Check:** none
+
+### Reconciliation
+
+- Against **contest.bronze:** every bronze row with a parse_error, and no other
+
+### Published
+
+Not published.
+
+## `contest.v_parse_rejects_by_reason`
+
+**Layer:** meta · **Status:** active · **Changed in:** 1.0.0
+
+contest.parse_rejects counted by reason and contest, with an example of each. A view.
+
+### Derived from
+
+- Tables: `contest.parse_rejects`
+
+**Reproducible:** yes; it's a view
+
+### Writer
+
+ionis-core src/47-contest_parse_rejects.sql
+
+| Today | Repo | Input | Scheduled |
+|---|---|---|---|
+| `47-contest_parse_rejects.sql` | IONIS-AI/ionis-core | contest.parse_rejects | no |
+
+### Consumers
+
+| Consumer | Use |
+|---|---|
+| parser maintenance | which failures to fix first |
+
+### Columns
+
+| Column | Type | Unit | Meaning | Values | Empty / zero means | Checked against source |
+|---|---|---|---|---|---|---|
+| `reason` | String |  | the reason category | present |  |  |
+| `contest` | LowCardinality(String) |  | canonical label | present |  |  |
+| `lines` | UInt64 |  | lines with this reason | positive |  |  |
+| `files` | UInt64 |  | files with this reason | 1 to lines |  |  |
+| `sample_line` | String |  | an example line | present |  |  |
+| `sample_detail` | String |  | an example error | present |  |  |
+
+### Freshness
+
+- **Expected lag:** none; computed when read
+- **Check:** none
+
+### Reconciliation
+
+- Against **contest.parse_rejects:** lines summed equal its rows
+
+### Published
+
+Not published.
+
+## `dxpedition.catalog`
+
+**Layer:** bronze · **Status:** active · **Changed in:** 1.0.0
+
+The DXpedition catalogue: 346 operations to rare DXCC entities, with callsign, entity, grid and operating window, compiled from the GDXF (German DX Foundation) list. It tells the RBN and contest builds which spots are DXpeditions and where they operated.
+
+### Derived from
+
+- **GDXF DXpedition list:** operations by callsign, entity and dates. Kept: the compiled catalogue.
+
+**Reproducible:** from the GDXF list, by the catalogue scripts
+
+### Writer
+
+ionis-core scripts/populate_dxpedition_catalog.sh, with derive_dxpedition_windows.py
+
+| Today | Repo | Input | Scheduled |
+|---|---|---|---|
+| `populate_dxpedition_catalog.sh` | IONIS-AI/ionis-core | GDXF list | no |
+
+### Consumers
+
+| Consumer | Use |
+|---|---|
+| rbn.dxpedition_paths build | which RBN spots are DXpeditions, and when |
+| validation.dxpedition_contest_paths build | the same, for contest logs |
+| service-intelligence | monitoring |
+
+### Storage
+
+MergeTree, partitioned by `none`, ordered by `(callsign, start_ts)`. 
+
+### Columns
+
+| Column | Type | Unit | Meaning | Values | Empty / zero means | Checked against source |
+|---|---|---|---|---|---|---|
+| `callsign` | String |  | DXpedition callsign, as the catalog records it | a single callsign |  |  |
+| `entity` | String |  | DXCC entity | present |  |  |
+| `grid` | String |  | entity-level grid square | a real grid square |  |  |
+| `year` | UInt16 |  | year of operation | 2005 to now |  |  |
+| `qsos` | UInt32 |  | QSOs GDXF reports | positive |  |  |
+| `start_ts` | DateTime |  | operation start | 2005 to now |  |  |
+| `end_ts` | DateTime |  | operation end | after start, within 200 days (VK9NK 2020 ran 174) |  |  |
+
+### Defects: ours (to fix)
+
+| Id | Defect | Rows | Detail | Fix |
+|---|---|--:|---|---|
+| OURS-1 | 49 entries aren't a single callsign | 49 | annotations or lists ('1A0C (2012)', '3D22, 3D2V', '5R8..'); the builds split on ', ' but annotated entries never match a spot | one callsign per row; notes in their own column |
+| OURS-2 | a wrong year | 1 | E51M: 2012, for an operation 2014-03-28 to 04-10 | correct it |
+| OURS-3 | grid is the entity's, not the operation's |  | one grid per DXCC entity; see rbn.dxpedition_signatures OURS-3 | the operating location where known, flagged where it's the entity's |
+
+### Freshness
+
+- **Expected lag:** none; updated by hand
+- **Check:** none
+
+### Reconciliation
+
+
+### Published
+
+Not published.
+
+## `dxpedition.catalog_backup_20260926T154821Z`
+
+**Layer:** bronze · **Status:** retired · **Changed in:** 1.0.0
+
+A hand backup of dxpedition.catalog taken 2026-09-26, identical to it, with no definition in the repository.
+
+**Open:** Drop it; the daily result export already backs up the catalogue.
+
+### Derived from
+
+- Tables: `dxpedition.catalog`
+
+**Reproducible:** yes; it's a copy
+
+### Writer
+
+none (retired)
+
+| Today | Repo | Input | Scheduled |
+|---|---|---|---|
+| `a hand copy` | none | dxpedition.catalog | no |
+
+### Consumers
+
+| Consumer | Use |
+|---|---|
+| none | only the backup export reads it |
+
+### Storage
+
+MergeTree, partitioned by `none`, ordered by `(callsign, start_ts)`. 
+
+### Columns
+
+| Column | Type | Unit | Meaning | Values | Empty / zero means | Checked against source |
+|---|---|---|---|---|---|---|
+| `callsign` | String |  | DXpedition callsign, as the catalog records it | a single callsign |  |  |
+| `entity` | String |  | DXCC entity | present |  |  |
+| `grid` | String |  | entity-level grid square | a real grid square |  |  |
+| `year` | UInt16 |  | year of operation | 2005 to now |  |  |
+| `qsos` | UInt32 |  | QSOs GDXF reports | positive |  |  |
+| `start_ts` | DateTime |  | operation start | 2005 to now |  |  |
+| `end_ts` | DateTime |  | operation end | after start, within 200 days (VK9NK 2020 ran 174) |  |  |
+
+### Defects: ours (to fix)
+
+| Id | Defect | Rows | Detail | Fix |
+|---|---|--:|---|---|
+| OURS-1 | a duplicate with no purpose |  | identical to dxpedition.catalog, carrying its defects | drop it |
+
+### Freshness
+
+- **Expected lag:** none (retired)
+- **Check:** none
+
+### Reconciliation
+
+- Against **dxpedition.catalog:** identical
+
+### Published
+
+Not published.
+
+## `pskr.bronze`
+
+**Layer:** bronze · **Status:** active · **Changed in:** 1.0.0
+
+PSK Reporter spots recorded by our former collector from 2026-02-10 to 2026-09-26, HF only, 8 of the feed's 13 fields. About 7.25 billion rows. Frozen on 2026-09-26, when pskr.capture_bronze replaced it. Its grids were damaged on the way in and can't be recovered (OURS-1).
+
+### Derived from
+
+- **PSK Reporter MQTT feed:** spots, through our former collector, which kept 8 of 13 fields and filtered the grids. Kept: the collector's own output files only; PSK Reporter's bytes were never kept.
+
+**Reproducible:** from the collector's files, which this table equals on every day and field; not from the feed
+
+### Writer
+
+none (frozen 2026-09-26; pskr-capture replaced it)
+
+| Today | Repo | Input | Scheduled |
+|---|---|---|---|
+| `pskr-collector and pskr-ingest (removed in ionis-apps 4.9.0)` | IONIS-AI/ionis-apps | PSK Reporter MQTT feed | no |
+
+### Consumers
+
+| Consumer | Use |
+|---|---|
+| ham-stats.com | PSK Reporter spot counts and activity figures |
+| pskr.signatures build | its input (February 2026 only) |
+| service-intelligence and the daily health check | monitoring |
+
+### Storage
+
+MergeTree, partitioned by `toYYYYMM(timestamp)`, ordered by `(band, timestamp, sender_grid, receiver_grid)`. 
+
+### Columns
+
+| Column | Type | Unit | Meaning | Values | Empty / zero means | Checked against source |
+|---|---|---|---|---|---|---|
+| `timestamp` | DateTime | UTC | spot time | 2026-02-10 to 2026-09-26 |  |  |
+| `sender_call` | String |  | transmitting station | present |  |  |
+| `sender_grid` | String |  | the sender's locator as the collector kept it | Maidenhead 4 or 6 | erased by our collector (OURS-1) or not sent; the two can't be told apart |  |
+| `receiver_call` | String |  | receiving station | present |  |  |
+| `receiver_grid` | String |  | the receiver's locator as the collector kept it | Maidenhead 4 or 6 | erased by our collector (OURS-1) or not sent |  |
+| `frequency` | UInt64 | Hz | received frequency | 1.8 to 30 MHz (the collector kept HF only) |  |  |
+| `band` | Int32 |  | IONIS band code | 102-111 |  |  |
+| `mode` | LowCardinality(String) |  | mode as PSK Reporter sends it | FT8, FT4, WSPR, CW, JS8 and others |  |  |
+| `snr` | Int16 | dB | SNR as the receiving software reports it: WSJT-X, JTDX and others measure differently, so it is noisier than WSPR's and never pooled with it | -50 to 50 |  |  |
+
+### Defects: ours (to fix)
+
+| Id | Defect | Rows | Detail | Fix |
+|---|---|--:|---|---|
+| OURS-1 | grids erased by our collector, unrecoverable | 6,746,970,499 | The collector's regex erased upper-case subsquares, 8- and 10-character locators and lower-case fields: sender empty on 5,747,597,992 rows, receiver on 4,942,541,019; 6.75 billion rows have no usable pair (2.81 billion lose one end). The feed's bytes were never kept, so this era cannot be redone. The rows exist; the grid pairs in them do not. | None for this era. A v2 may place a station from its grid in the capture era or another source, flagged as imputed, never as measured |
+| OURS-2 | 5 of the feed's 13 fields dropped |  | sequence number, DXCC entities, report and transmit times among them; lost for this era | none for this era; pskr.capture_bronze keeps all of them |
+| OURS-3 | a 7¼-hour gap on 2026-02-25 |  | the collector stopped mid-write at 13:51:45 and resumed at 21:06:45; about 10 million spots never recorded | none; a stated gap |
+| OURS-4 | HF only |  | the collector discarded every other band | none for this era |
+
+### Defects: source (garbage in, handled by curation)
+
+| Id | What arrives | Columns | Rows | Curation |
+|---|---|---|--:|---|
+| SOURCE-1 | reporters' clocks 74 at epoch zero, 11 dated 2023 to 2025 | timestamp | 85 | reject from silver |
+| SOURCE-2 | SNR outside ±50 | snr | 97,636 | reject from silver |
+
+### Freshness
+
+- **Expected lag:** none: frozen 2026-09-26
+- **Check:** none
+
+### Reconciliation
+
+- Against **the collector's files:** every day equals its files on every field
+- Against **pskr.ingest_log:** rows equal the logged row counts
+
+### Published
+
+| Figure | Where | Conforms to | Meaning | Query |
+|---|---|---|---|---|
+| PSK Reporter spot totals | ham-stats.com | — | rows in this table, which covers 2026-02-10 to 2026-09-26 only | `SELECT count() FROM pskr.bronze` |
+
+## `pskr.capture_bronze`
+
+**Layer:** bronze · **Status:** active · **Changed in:** 1.0.0
+
+Every line pskr-capture recorded from the PSK Reporter MQTT feed since 2026-09-26, one row per line, every payload field as sent, all bands, plus the capture's own event lines (connects, drops). About 2.6 billion rows and growing by about 34 million a day (2026-12). The table equals the files line by line, and the files are the feed's bytes.
+
+### Derived from
+
+- **PSK Reporter MQTT feed:** every message, written verbatim to hourly files with the receive time. Kept: every file unaltered.
+
+**Reproducible:** yes, from the capture files
+
+### Writer
+
+pskr-capture (files), then pskr-capture-ingest (this table)
+
+| Today | Repo | Input | Scheduled |
+|---|---|---|---|
+| `pskr-capture` | IONIS-AI/ionis-apps | PSK Reporter MQTT feed | yes |
+| `pskr-capture-ingest` | IONIS-AI/ionis-apps | the capture files | yes |
+
+### Consumers
+
+| Consumer | Use |
+|---|---|
+| none yet | pskr.silver will be built from it; only health checks read it today |
+
+### Storage
+
+MergeTree, partitioned by `toYYYYMM(rx)`, ordered by `(file_path, line_no)`. 
+
+### Columns
+
+| Column | Type | Unit | Meaning | Values | Empty / zero means | Checked against source |
+|---|---|---|---|---|---|---|
+| `file_path` | LowCardinality(String) |  | the capture file | YYYY/MM/DD/capture-HHMMSS.jsonl.gz |  |  |
+| `line_no` | UInt32 |  | line in the file | positive |  |  |
+| `rx` | Nullable(DateTime64(9, 'UTC')) |  | when pskr-capture received the line | 2026-09-26 to now |  |  |
+| `topic` | String |  | the MQTT topic | pskr/filter/v2/... on a message line | an event line |  |
+| `event` | LowCardinality(String) |  | the kind of capture event (connect, disconnect, dropped...) | a known event | a message line |  |
+| `event_detail` | String |  | the event's detail | only on event lines |  |  |
+| `event_count` | Nullable(UInt64) |  | messages lost when a buffer filled | only on dropped events |  |  |
+| `sq` | Nullable(UInt64) |  | PSK Reporter's sequence number | present on a message line |  |  |
+| `f` | Nullable(UInt64) | Hz | frequency | up to 300 GHz |  |  |
+| `md` | LowCardinality(String) |  | mode as sent | FT8, WSPR, FT4, CW, JS8 and others |  |  |
+| `rp` | Nullable(Int16) | dB | the report (SNR), as the receiving software measured it | -127 to 127 | NULL: sent as null |  |
+| `t` | Nullable(DateTime('UTC')) |  | report time | a real time | 1970-01-01: sent as 0 |  |
+| `t_tx` | Nullable(DateTime('UTC')) |  | transmission time | a real time |  |  |
+| `sc` | String |  | sender callsign as sent | present on a message line |  |  |
+| `sl` | String |  | sender locator as sent, 4 to 10 characters, any case | Maidenhead-shaped | not sent |  |
+| `rc` | String |  | receiver callsign as sent | present on a message line |  |  |
+| `rl` | String |  | receiver locator as sent | Maidenhead-shaped | not sent |  |
+| `sa` | Nullable(UInt16) |  | sender's ADIF DXCC entity | 1-522 |  |  |
+| `ra` | Nullable(UInt16) |  | receiver's ADIF DXCC entity | 1-522 |  |  |
+| `b` | LowCardinality(String) |  | band as sent | present on a message line |  |  |
+| `extra` | Map(String, String) |  | payload fields the table has no column for, so a field the feed adds is kept | only such fields |  |  |
+| `band_adif` | Nullable(Int32) |  | derived: IONIS band code from f | a code the band table defines |  |  |
+| `payload_text` | String |  | the payload as text when it isn't compact JSON | empty (every payload so far is JSON) |  |  |
+| `raw_line` | String |  | the whole line, kept when it can't be parsed | set exactly when parse_error is |  |  |
+| `parse_error` | String |  | why the line couldn't be read | empty (none so far) |  |  |
+| `ingested_at` | DateTime | UTC | when the line was loaded | after rx |  |  |
+
+### Defects: ours (to fix)
+
+| Id | Defect | Rows | Detail | Fix |
+|---|---|--:|---|---|
+| OURS-1 | a JSON null is also filed under extra | 106,201,478 | for 'rp':null or 'ra':null the column rightly holds NULL, but extra also gets the key, which hides any genuinely new field | the parser skips keys that have a column |
+| OURS-2 | a negative t_tx wraps to 2106 | 1 | the feed sent -15; an unsigned DateTime wrapped it | a signed time type, or NULL with the value kept in extra |
+| OURS-3 | ingested_at has no column comment |  |  | add it |
+
+### Defects: source (garbage in, handled by curation)
+
+| Id | What arrives | Columns | Rows | Curation |
+|---|---|---|--:|---|
+| SOURCE-1 | locators that aren't Maidenhead-shaped 205,037 sender, 153,622 receiver | sl, rl | 358,659 | position NULL in silver; the spot is kept |
+| SOURCE-2 | a report time sent as 0 | t | 1 | use rx; flag |
+
+### Freshness
+
+- **Expected lag:** about an hour (files close hourly)
+- **Check:** the newest rx is under 2 hours old
+
+### Reconciliation
+
+- Against **the capture files:** every file equals the table line by line
+- Against **pskr.capture_ingest_log:** rows per file equal the logged count
+
+### Published
+
+Not published yet; pskr.silver will feed the public figures.
+
+## `pskr.silver`
+
+**Layer:** silver · **Status:** planned · **Changed in:** 1.0.0
+
+Every PSK Reporter spot that's a real observation, one row per spot, cleaned and flagged but never aggregated, with what's known about it stated per era. Not built yet. A separate, noisier source than WSPR: never pooled with WSPR SNR.
+
+### Planned (not built yet)
+
+The fix package builds to this:
+
+- one row per spot; aggregation happens only in gold
+- era stated on every row: 'capture' (2026-09-26 on: every field as sent, all bands, full locators) or 'collector' (2026-02-10 to 09-26: HF only, 8 fields, grids partly erased)
+- what v2 can recover, by era. Capture: everything, from the files. Collector: callsigns, time, frequency, mode and SNR as recorded; an erased grid is lost and can only be imputed from the same station's capture-era or other measured position, flagged as imputed; the 5 dropped fields and the 2026-02-25 gap stay lost
+- rejected (not in silver, counted per class): clocks off by years or at epoch zero, SNR outside ±50, off every amateur band, unparsable lines, capture event lines
+- flagged (kept): position imputed, position missing, singleton, a repeat of the same spot
+- SNR labelled with its mode; the decoder isn't in the feed, so the mix is stated, not corrected
+- station identity kept on every row
+
+### Derived from
+
+- Tables: `pskr.capture_bronze`, `pskr.bronze`
+
+**Reproducible:** yes; rebuilt from the two bronze tables at any time
+
+### Writer
+
+one curation program, defined by the fix package
+
+### Consumers
+
+| Consumer | Use |
+|---|---|
+| PSKR signature build (v2) | its only input |
+| ham-stats.com | public PSK Reporter figures, instead of bronze |
+
+### Columns
+
+| Column | Type | Unit | Meaning | Values | Empty / zero means | Checked against source |
+|---|---|---|---|---|---|---|
+| `era` | Enum: capture, collector |  | which recording the row comes from | one of the two |  |  |
+| `timestamp` | DateTime | UTC | report time (rx where the report time is missing) | 2026-02-10 to now |  |  |
+| `sequence` | Nullable(UInt64) |  | PSK Reporter's sequence number | capture era only | NULL: collector era, not kept |  |
+| `sender_call` | String |  | transmitting station | present |  |  |
+| `receiver_call` | String |  | receiving station | present |  |  |
+| `sender_grid` | Nullable(FixedString(10)) |  | sender's locator | Maidenhead 4 to 10 | NULL: not known |  |
+| `receiver_grid` | Nullable(FixedString(10)) |  | receiver's locator | Maidenhead 4 to 10 | NULL: not known |  |
+| `grid_quality` | Enum: measured, imputed, missing |  | for the pair: measured as sent, imputed from another record of the station, or missing | one of the three |  |  |
+| `sender_dxcc` | Nullable(UInt16) |  | sender's ADIF DXCC entity | 1-522 | NULL: collector era |  |
+| `receiver_dxcc` | Nullable(UInt16) |  | receiver's ADIF DXCC entity | 1-522 | NULL: collector era |  |
+| `frequency_hz` | UInt64 | Hz | received frequency | inside an amateur band |  |  |
+| `band` | Int32 |  | IONIS band code | an amateur band |  |  |
+| `mode` | LowCardinality(String) |  | mode as sent | FT8, FT4, WSPR, CW, JS8 and others |  |  |
+| `snr` | Int8 | dB | SNR as the receiving software reported it; decoders differ | -50 to 50 |  |  |
+| `distance_km` | Nullable(UInt32) | km | distance between the locators | 0 to 20038 | NULL: a position missing |  |
+| `is_singleton` | Bool |  | only receiver of this sender in its cycle and band | true or false |  |  |
+
+### Freshness
+
+- **Expected lag:** as pskr.capture_bronze, plus the curation run
+- **Check:** silver's newest spot within a day of capture's
+
+### Reconciliation
+
+- Against **pskr.capture_bronze and pskr.bronze:** silver rows plus rejected rows (by class) equal the two bronze tables' message rows
+
+### Published
+
+Not published itself; ham-stats.com's PSK Reporter figures move here from bronze.
+
+## `pskr.signatures`
+
+**Layer:** gold · **Status:** active · **Changed in:** 1.0.0
+
+PSK Reporter propagation signatures for February 2026 only: every sender square, receiver square, HF band, UTC hour and month with at least 3 spots, reduced to the median SNR. About 8.4 million rows, built once on 2026-02-26. Published as the PSKR signatures dataset (v1.0).
+
+**Open:** It can't be rebuilt (the build script asks solar.silver for columns it doesn't have), and it covers one month. v2 replaces it (decided 2026-12-10, see planned).
+
+### Planned (not built yet)
+
+The fix package builds to this:
+
+- v2 has a PSK Reporter set (decided 2026-12-10), built from pskr.silver's capture era (every field as sent)
+- collector-era rows go in only where grid_quality is measured; imputed grids stay out of signatures (flagged in silver, usable for analysis, never presented as measured)
+- the set grows as the capture accumulates (about 34 million lines a day), so each release states its date range
+- kept a separate source: PSK Reporter SNR mixes WSJT-X, JTDX and other decoders and is never pooled with WSPR SNR without its own normalisation
+- per signature: distinct senders, distinct receivers, the top station's share, a coverage count
+- station identity carried through (hashed when published)
+- avg_sfi and avg_kp NULL, not 0, when no solar row matches; built on solar.silver
+- split by mode (FT8, FT4, WSPR, CW...), never one pool
+
+### Derived from
+
+- Tables: `pskr.bronze`, `solar.bronze (retired)`
+
+**Reproducible:** no; its solar input is retired and the build script is broken
+
+### Writer
+
+ionis-core scripts/populate_pskr_signatures.py, run by hand
+
+| Today | Repo | Input | Scheduled |
+|---|---|---|---|
+| `populate_pskr_signatures.py` | IONIS-AI/ionis-core | pskr.bronze, solar | no |
+
+### Consumers
+
+| Consumer | Use |
+|---|---|
+| PSKR signatures dataset | published as pskr-signatures (v1.0) |
+| validation.model_results | copied its solar values (see OURS-1) |
+
+### Storage
+
+MergeTree, partitioned by `none`, ordered by `(band, hour, tx_grid_4, rx_grid_4)`. 
+
+### Columns
+
+| Column | Type | Unit | Meaning | Values | Empty / zero means | Checked against source |
+|---|---|---|---|---|---|---|
+| `tx_grid_4` | FixedString(4) |  | sender's square | field A-R, square 0-9 |  |  |
+| `rx_grid_4` | FixedString(4) |  | receiver's square | field A-R, square 0-9 |  |  |
+| `band` | Int32 |  | IONIS band code | 102-111 |  |  |
+| `hour` | UInt8 | UTC | hour of day | 0-23 |  |  |
+| `month` | UInt8 |  | month | 2 (February 2026 only) |  |  |
+| `median_snr` | Float32 | dB | median SNR, all modes and decoders pooled | -50 to +50 |  |  |
+| `spot_count` | UInt32 |  | spots in the bucket | 3 or more |  |  |
+| `snr_std` | Float32 | dB | SNR standard deviation | 0 to 50 |  |  |
+| `reliability` | Float32 |  | fraction of spots above -20 dB | 0 to 1 |  |  |
+| `avg_sfi` | Float32 | solar flux units | mean flux from the former solar.bronze | 50 to 400 | 0: the join missed (OURS-1) |  |
+| `avg_kp` | Float32 |  | mean Kp from the former solar.bronze | 0 to 9 | 0 is also what a missed join gives (OURS-1) |  |
+| `avg_distance` | UInt32 | km | distance between the square centres | 1 to 20038 |  |  |
+| `avg_azimuth` | UInt16 | degrees | bearing between the square centres | 0 to 359 |  |  |
+
+### Defects: ours (to fix)
+
+| Id | Defect | Rows | Detail | Fix |
+|---|---|--:|---|---|
+| OURS-1 | missed solar joins stored as 0 | 3,490,233 | avg_kp is 0 on 3,490,233 rows (41.3%), evenly across the hours, against 2.3% of real Kp intervals that month. avg_sfi is 0 on 79,842 rows and 0 to 50 on 12,767 (zeros averaged with real readings). A missed join becomes 0 twice: in the stored zeros and in the build's own fallback. validation.model_results copied the values. | NULL, built on solar.silver |
+| OURS-2 | built only from spots with both grids |  | inherits pskr.bronze OURS-1: most spots had a grid erased, so the signatures cover the minority that kept both | build from the capture era |
+| OURS-3 | modes and decoders pooled |  | FT8, FT4, WSPR, CW and others, from WSJT-X, JTDX and other software, in one median | split by mode; state the decoder mix |
+| OURS-4 | the build script can't run |  | it asks solar.silver for date and observed_flux | rewrite against solar.silver |
+
+### Freshness
+
+- **Expected lag:** none: built once, 2026-02-26
+- **Check:** none
+
+### Reconciliation
+
+- Against **pskr.bronze:** spot_count summed per band equals February 2026's spots with both grids that pass the build's filters
+
+### Published
+
+| Figure | Where | Conforms to | Meaning | Query |
+|---|---|---|---|---|
+| pskr-signatures (v1.0) | SourceForge | none: v1.0 predates the spec | this table as built, February 2026 only, defects above included | `SELECT * FROM pskr.signatures` |
+
+## `pskr.capture_ingest_log`
+
+**Layer:** meta · **Status:** active · **Changed in:** 1.0.0
+
+The load log for pskr.capture_bronze, one row per capture file, so a file isn't loaded twice.
+
+### Derived from
+
+
+**Reproducible:** no; it recorded loads as they happened
+
+### Writer
+
+pskr-capture-ingest
+
+| Today | Repo | Input | Scheduled |
+|---|---|---|---|
+| `pskr-capture-ingest` | IONIS-AI/ionis-apps | the capture files | yes |
+
+### Consumers
+
+| Consumer | Use |
+|---|---|
+| pskr-capture-ingest | skips files already loaded |
+
+### Storage
+
+ReplacingMergeTree, partitioned by `none`, ordered by `(file_path)`. 
+
+### Columns
+
+| Column | Type | Unit | Meaning | Values | Empty / zero means | Checked against source |
+|---|---|---|---|---|---|---|
+| `file_path` | String |  | the capture file | YYYY/MM/DD/capture-HHMMSS.jsonl.gz |  |  |
+| `file_size` | UInt64 | bytes | its size when loaded | positive |  |  |
+| `row_count` | UInt64 |  | lines loaded | positive |  |  |
+| `skipped_rows` | UInt64 |  | lines not loaded | 0 (none so far) |  |  |
+| `loaded_at` | DateTime | UTC | when it was loaded | not in the future |  |  |
+| `elapsed_ms` | UInt32 | ms | how long the load took | under 10 minutes |  |  |
+| `hostname` | LowCardinality(String) |  | the loading machine | present |  |  |
+
+### Freshness
+
+- **Expected lag:** as pskr.capture_bronze
+- **Check:** none
+
+### Reconciliation
+
+- Against **pskr.capture_bronze:** row counts sum to the table's rows
+
+### Published
+
+Not published.
+
+## `pskr.ingest_log`
+
+**Layer:** meta · **Status:** active · **Changed in:** 1.0.0
+
+The load log for pskr.bronze, one row per collector file. Frozen with pskr.bronze on 2026-09-26.
+
+### Derived from
+
+
+**Reproducible:** no; it recorded loads as they happened
+
+### Writer
+
+none (retired)
+
+| Today | Repo | Input | Scheduled |
+|---|---|---|---|
+| `pskr-ingest (removed in ionis-apps 4.9.0)` | IONIS-AI/ionis-apps | the collector files | no |
+
+### Consumers
+
+| Consumer | Use |
+|---|---|
+| service-intelligence | monitoring |
+
+### Storage
+
+ReplacingMergeTree, partitioned by `none`, ordered by `(file_path)`. 
+
+### Columns
+
+| Column | Type | Unit | Meaning | Values | Empty / zero means | Checked against source |
+|---|---|---|---|---|---|---|
+| `file_path` | String |  | the collector file | YYYY/MM/DD/spots-HHMMSS.jsonl.gz |  |  |
+| `file_size` | UInt64 | bytes | its size when loaded | positive |  |  |
+| `row_count` | UInt64 |  | rows loaded | positive |  |  |
+| `loaded_at` | DateTime | UTC | when it was loaded | not after 2026-09-26 |  |  |
+| `elapsed_ms` | UInt32 | ms | how long the load took | under 10 minutes |  |  |
+| `hostname` | LowCardinality(String) |  | the loading machine | present |  |  |
+
+### Freshness
+
+- **Expected lag:** none: frozen
+- **Check:** none
+
+### Reconciliation
+
+- Against **pskr.bronze:** row counts sum to the table's rows
+
+### Published
+
+Not published.
+
+## `rbn.bronze`
+
+**Layer:** bronze · **Status:** active · **Changed in:** 1.0.0
+
+Every Reverse Beacon Network spot, one row per line of RBN's daily archive files, as RBN sent it: CW, RTTY and PSK signals decoded by skimmers worldwide, with the SNR each skimmer measured. About 2.44 billion rows, 2009-02-21 to yesterday.
+
+### Derived from
+
+- **Reverse Beacon Network daily archive:** one zip per UTC day, a CSV of that day's spots. Kept: every file unaltered.
+
+**Reproducible:** yes, from the daily files; every source date equals this table on every column but frequency (audit, 2026-12-10)
+
+### Writer
+
+ionis-apps rbn-download then rbn-ingest, daily
+
+| Today | Repo | Input | Scheduled |
+|---|---|---|---|
+| `rbn-download` | IONIS-AI/ionis-apps | RBN daily archive | yes |
+| `rbn-ingest` | IONIS-AI/ionis-apps | the downloaded daily files | yes |
+
+### Consumers
+
+| Consumer | Use |
+|---|---|
+| ham-stats.com | RBN spot counts and activity figures |
+| RBN signature builds | the input to rbn.signatures and rbn.dxpedition_paths |
+| service-intelligence and the daily health check | load monitoring |
+
+### Storage
+
+MergeTree, partitioned by `toYYYYMM(timestamp)`, ordered by `(timestamp, band, dx_call)`. 
+
+### Columns
+
+| Column | Type | Unit | Meaning | Values | Empty / zero means | Checked against source |
+|---|---|---|---|---|---|---|
+| `timestamp` | DateTime | UTC | spot time | 2009-02-21 to now |  |  |
+| `de_call` | String |  | the skimmer's callsign as RBN sends it | present |  |  |
+| `de_pfx` | String |  | the skimmer's DXCC prefix | present |  |  |
+| `de_cont` | FixedString(2) |  | the skimmer's continent | AF, AN, AS, EU, NA, OC or SA |  |  |
+| `frequency` | UInt32 | kHz | spot frequency in whole kHz; RBN sends tenths, which are dropped (OURS-1) | 135 kHz to 2.4 GHz |  |  |
+| `band` | Int32 |  | IONIS band code, computed from the full-precision frequency | an amateur band |  |  |
+| `dx_call` | String |  | the spotted station's callsign as RBN sends it | a callsign shape |  |  |
+| `dx_pfx` | String |  | the spotted station's DXCC prefix | present |  |  |
+| `dx_cont` | FixedString(2) |  | the spotted station's continent | AF, AN, AS, EU, NA, OC or SA |  |  |
+| `spot_type` | LowCardinality(String) |  | what the skimmer heard | CQ, BEACON, DX or NCDXF B |  |  |
+| `snr` | Int16 | dB | SNR as the skimmer measures it; not comparable with WSPR's SNR in 2500 Hz | -50 to 100 |  |  |
+| `speed` | UInt16 |  | CW words per minute or RTTY baud | 0 to 100 | 0: absent, or negative in the source (OURS-3) |  |
+| `tx_mode` | LowCardinality(String) |  | the mode as RBN sends it | CW, RTTY, PSK31 and others | empty before 2011: RBN sent no mode |  |
+
+### Defects: ours (to fix)
+
+| Id | Defect | Rows | Detail | Fix |
+|---|---|--:|---|---|
+| OURS-1 | frequency drops RBN's tenth of a kHz | 1,586,796,704 | RBN sends 0.1 kHz (7032.9); the loader truncates to whole kHz on purpose, recorded only in a code comment. 67% of spots lose a tenth. band is unaffected. Anything matching RBN spots to contest QSO frequencies loses the skimmer's real resolution. Recoverable from the raw files. | store frequency in Hz (or tenths of a kHz) |
+| OURS-2 | 2026-01-01 to 02-18 loaded more than once | 58,078,732 | 2026-01-01 to 02-12 is held three times, 02-13 to 02-18 twice. The load log keeps one row per file and each reload replaced the previous record, so the log can't show it happened. | delete the extra copies; the loader refuses a file already loaded unless the old rows are removed first |
+| OURS-3 | a negative speed is stored as 0 |  | the source value is lost | keep it as sent (signed), or NULL |
+| OURS-4 | the DDL calls the truncated frequency "RBN native" |  | RBN's native form has tenths | correct the comment with OURS-1 |
+
+### Defects: source (garbage in, handled by curation)
+
+| Id | What arrives | Columns | Rows | Curation |
+|---|---|---|--:|---|
+| SOURCE-1 | padded junk callsigns from one skimmer e.g. 'US8AR <' | dx_call | 86,683 | reject from silver |
+| SOURCE-2 | SNR outside -50 to 100 | snr | 38,419 | reject from silver |
+| SOURCE-3 | speed above 100 | speed | 37,353 | flag in silver; the spot may be real |
+| SOURCE-4 | off-band frequencies | band, frequency | 115,256 | reject from silver |
+| SOURCE-5 | days RBN never published 11 dates: 2009-10-20 to 23, 2010-06-12, 06-14, 2010-07-01 to 03, 2015-01-05 to 06 |  |  | none; a gap in the record, stated |
+| SOURCE-6 | spots RBN repeats within a day the same time, skimmer, station, frequency and SNR more than once |  |  | flag as a repeat in silver |
+
+### Freshness
+
+- **Expected lag:** 1 day (RBN publishes each day's file the next day)
+- **Check:** the newest spot is from yesterday
+
+### Reconciliation
+
+- Against **the daily files:** every source date equals this table on every column but frequency
+- Against **rbn.ingest_log:** rows per day equal the logged row count for that day's file
+
+### Published
+
+| Figure | Where | Conforms to | Meaning | Query |
+|---|---|---|---|---|
+| RBN spot totals (ham-stats.com) | ham-stats.com | — | rows in this table, duplicates (OURS-2) included until fixed | `SELECT count() FROM rbn.bronze` |
+
+## `rbn.dxpedition_paths`
+
+**Layer:** silver · **Status:** active · **Changed in:** 1.0.0
+
+RBN spots of DXpedition callsigns inside their operating windows, one row per spot, with the entity's grid and the skimmer's grid attached. About 3.9 million rows. Built by matching rbn.bronze against the DXpedition catalogue.
+
+### Derived from
+
+- Tables: `rbn.bronze`, `dxpedition.catalog`, `wspr.callsign_grid`
+
+**Reproducible:** yes, from those tables (the solar step that follows is broken; see rbn.dxpedition_signatures)
+
+### Writer
+
+ionis-core scripts/populate_dxpedition_paths.sh (its first step), run by hand
+
+| Today | Repo | Input | Scheduled |
+|---|---|---|---|
+| `populate_dxpedition_paths.sh` | IONIS-AI/ionis-core | rbn.bronze, dxpedition.catalog, wspr.callsign_grid | no |
+
+### Consumers
+
+| Consumer | Use |
+|---|---|
+| rbn.dxpedition_signatures | its only input |
+| service-intelligence | monitoring |
+
+### Storage
+
+MergeTree, partitioned by `toYYYYMM(timestamp)`, ordered by `(timestamp, band, dx_call)`. 
+
+### Columns
+
+| Column | Type | Unit | Meaning | Values | Empty / zero means | Checked against source |
+|---|---|---|---|---|---|---|
+| `timestamp` | DateTime | UTC | spot time | inside the DXpedition's window |  |  |
+| `dx_call` | String |  | the DXpedition callsign | one the catalogue lists |  |  |
+| `dx_entity` | String |  | its DXCC entity | one the catalogue lists |  |  |
+| `dx_grid` | String |  | the entity's grid from the catalogue, not the station's own | Maidenhead 4 or 6 |  |  |
+| `skimmer_call` | String |  | the skimmer | present |  |  |
+| `skimmer_grid` | String |  | the skimmer's square, from wspr.callsign_grid | Maidenhead 4 |  |  |
+| `band` | Int32 |  | IONIS band code | 102-111 |  |  |
+| `frequency` | UInt32 | kHz | frequency in whole kHz, as rbn.bronze | 1800 to 30000 |  |  |
+| `snr` | Int16 | dB | skimmer SNR | -50 to 100 |  |  |
+| `tx_mode` | LowCardinality(String) |  | mode as RBN sends it | a mode RBN sends |  |  |
+| `source_type` | LowCardinality(String) |  | marks the rows as derived | rbn-dxpedition-synthesis |  |  |
+
+### Defects: ours (to fix)
+
+| Id | Defect | Rows | Detail | Fix |
+|---|---|--:|---|---|
+| OURS-1 | no HF or SNR filter | 436 | 213 rows off HF, 179 frequencies outside 1.8-30 MHz, 44 SNRs outside -50 to 100: bronze's garbage passes through | build from rbn.silver |
+| OURS-2 | skimmer squares come from wspr.callsign_grid |  | inheriting its contest-log grids (wspr.callsign_grid OURS-1) | measured positions only |
+| OURS-3 | no guard against rbn.bronze's triple load |  | built with no date limit; no row falls in 2026-01-01 to 02-18 today, but a rebuild after a DXpedition in a duplicated window would count it up to three times (rbn.bronze OURS-2) | fix rbn.bronze OURS-2; build from silver |
+
+### Freshness
+
+- **Expected lag:** none; rebuilt by hand
+- **Check:** none
+
+### Reconciliation
+
+- Against **rbn.bronze:** every row matches a bronze spot of a catalogued callsign inside its window
+
+### Published
+
+Not published itself; its signatures are.
+
+## `rbn.silver`
+
+**Layer:** silver · **Status:** planned · **Changed in:** 1.0.0
+
+Every RBN spot that's a real observation, one row per spot, cleaned and flagged but never aggregated: the input to every RBN signature. Not built yet.
+
+### Planned (not built yet)
+
+The fix package builds to this:
+
+- one row per spot; aggregation happens only in gold
+- rejected (not in silver, counted per class): junk callsigns, SNR outside -50 to 100, off-band frequencies, rows from the 2026-01 to 02 duplicate loads
+- flagged (kept): same square (groundwave), speed above 100, a spot RBN repeated
+- frequency at RBN's full 0.1 kHz resolution, from the raw files
+- station identity kept on every row; positions only where measured, with the source of each
+- SNR kept as RBN's own measure, labelled so it is never pooled with WSPR or PSK Reporter SNR without its own normalisation
+- no opportunity rows: RBN records only decodes, so reliability is not computable from it
+
+### Derived from
+
+- Tables: `rbn.bronze`
+
+**Reproducible:** yes; rebuilt from bronze at any time
+
+### Writer
+
+one curation program, defined by the fix package, from bronze only
+
+### Consumers
+
+| Consumer | Use |
+|---|---|
+| RBN signature builds (v2) | the only input to rbn.signatures and the DXpedition paths |
+| IONIS model training (V28) | spot-level skimmer SNR |
+
+### Columns
+
+| Column | Type | Unit | Meaning | Values | Empty / zero means | Checked against source |
+|---|---|---|---|---|---|---|
+| `timestamp` | DateTime | UTC | spot time | 2009-02-21 to now |  |  |
+| `skimmer_call` | String |  | the skimmer | a real callsign's structure |  |  |
+| `dx_call` | String |  | the spotted station | a real callsign's structure |  |  |
+| `skimmer_grid` | Nullable(FixedString(6)) |  | the skimmer's position | Maidenhead 4 or 6 | NULL: no measured position |  |
+| `dx_grid` | Nullable(FixedString(6)) |  | the station's position | Maidenhead 4 or 6 | NULL: no measured position |  |
+| `grid_source` | Enum: wspr, contest_log, catalogue_entity, none |  | where the positions came from | one of the four |  |  |
+| `band` | Int32 |  | IONIS band code | an amateur band |  |  |
+| `frequency_hz` | UInt64 | Hz | frequency at RBN's 0.1 kHz resolution | inside the band |  |  |
+| `mode` | LowCardinality(String) |  | mode as RBN sends it | CW, RTTY, PSK31 and others; empty before 2011 |  |  |
+| `spot_type` | LowCardinality(String) |  | what the skimmer heard | CQ, BEACON, DX or NCDXF B |  |  |
+| `snr` | Int16 | dB | skimmer SNR, RBN's own measure | -50 to 100 |  |  |
+| `speed` | Nullable(Int16) |  | CW wpm or RTTY baud, as sent | any | NULL: absent |  |
+| `distance_km` | Nullable(UInt32) | km | great-circle distance between the positions | 0 to 20038 |  |  |
+| `is_same_square` | Bool |  | both stations in the same 4-character square (groundwave) | true or false |  |  |
+| `is_repeat` | Bool |  | RBN sent the same spot more than once | true or false |  |  |
+
+### Freshness
+
+- **Expected lag:** as rbn.bronze, plus the curation run
+- **Check:** silver's newest spot within a day of bronze's
+
+### Reconciliation
+
+- Against **rbn.bronze:** silver rows plus rejected rows (by class) equal bronze rows
+
+### Published
+
+Not published itself.
+
+## `rbn.dxpedition_signatures`
+
+**Layer:** gold · **Status:** active · **Changed in:** 1.0.0
+
+Signatures of DXpedition paths: the RBN spots in rbn.dxpedition_paths, reduced the same way as rbn.signatures, with a floor of 5 spots. About 260,000 rows from rare and remote entities that WSPR barely covers. The V22 model's RBN input, and published as the DXpedition signatures dataset (v1.0).
+
+**Open:** as rbn.signatures, the build script can't run against solar.silver
+
+### Planned (not built yet)
+
+The fix package builds to this:
+
+- built from rbn.silver, never from bronze
+- same-square cells (groundwave) flagged, not dropped (decided 2026-12-10)
+- per signature: distinct transmitters, distinct skimmers, the top station's share, a coverage count
+- station identity carried through (hashed when published)
+- station squares from measured positions only; contest-log grids and invented subsquares never used (wspr.callsign_grid OURS-1)
+- avg_sfi NULL, not 0, when no solar row matches; built on solar.silver's burst-screened flux
+- RBN SNR kept as its own measure, never pooled with WSPR SNR without its own normalisation
+- reliability dropped or replaced: RBN has no not-heard record
+
+### Derived from
+
+- Tables: `rbn.dxpedition_paths`, `solar.bronze (retired)`
+
+**Reproducible:** no; its solar input is retired and the build script is broken
+
+### Writer
+
+ionis-core scripts/populate_dxpedition_paths.sh (its second step), run by hand
+
+| Today | Repo | Input | Scheduled |
+|---|---|---|---|
+| `populate_dxpedition_paths.sh` | IONIS-AI/ionis-core | rbn.dxpedition_paths, solar | no |
+
+### Consumers
+
+| Consumer | Use |
+|---|---|
+| IONIS model training | the RBN input of V22 (upsampled) |
+| DXpedition signatures dataset | published as dxpedition-signatures (v1.0) |
+| ham-stats.com | signature counts by band |
+
+### Storage
+
+MergeTree, partitioned by `none`, ordered by `(band, hour, tx_grid_4, rx_grid_4)`. 
+
+### Columns
+
+| Column | Type | Unit | Meaning | Values | Empty / zero means | Checked against source |
+|---|---|---|---|---|---|---|
+| `tx_grid_4` | FixedString(4) |  | the spotted station's square, from wspr.callsign_grid | field A-R, square 0-9 |  |  |
+| `rx_grid_4` | FixedString(4) |  | the skimmer's square, from wspr.callsign_grid | field A-R, square 0-9 |  |  |
+| `band` | Int32 |  | IONIS band code | 102-111 (160 m to 10 m) |  |  |
+| `hour` | UInt8 | UTC | hour of day | 0-23 |  |  |
+| `month` | UInt8 |  | month of year | 1-12 |  |  |
+| `median_snr` | Float32 | dB | median skimmer SNR (RBN's measure, not WSPR's) | -20 to 80 |  |  |
+| `spot_count` | UInt32 |  | spots in the bucket | 5 or more |  |  |
+| `snr_std` | Float32 | dB | SNR standard deviation | 0 to 50 |  |  |
+| `reliability` | Float32 |  | always 1: RBN records only decodes, so there is no not-heard count | 1 |  |  |
+| `avg_sfi` | Float32 | solar flux units | mean raw DRAO 10.7 cm flux per 3-hour slot, from the former solar.bronze | 50 to 400 | 0: the solar join missed (OURS) |  |
+| `avg_kp` | Float32 |  | mean planetary Kp | 0 to 9 |  |  |
+| `avg_distance` | UInt32 | km | mean distance between the two square centres | 0 to 20038 | 0: both stations in the same square |  |
+| `avg_azimuth` | UInt16 | degrees | bearing between the two square centres | 0 to 359 |  |  |
+
+### Defects: ours (to fix)
+
+| Id | Defect | Rows | Detail | Fix |
+|---|---|--:|---|---|
+| OURS-1 | a missed solar join becomes avg_sfi 0 | 10 |  | NULL, built on solar.silver |
+| OURS-2 | avg_distance beyond the possible | 93 | outside 1 to 20,038 km | compute from the square centres; reject an invalid square |
+| OURS-3 | the DXpedition's square is the entity's, not the station's |  | one grid per DXCC entity from the catalogue; for a large entity the real position may be squares away | the operating location where the catalogue knows it, flagged where it's the entity's |
+
+### Defects: source (garbage in, handled by curation)
+
+| Id | What arrives | Columns | Rows | Curation |
+|---|---|---|--:|---|
+| SOURCE-1 | avg_sfi outside 50-400 | avg_sfi | 139 | v2 uses solar.silver's curated flux |
+
+### Freshness
+
+- **Expected lag:** none; rebuilt for each release
+- **Check:** none
+
+### Reconciliation
+
+- Against **rbn.dxpedition_paths:** spot_count summed per band equals the paths that pass the build's filters
+
+### Published
+
+| Figure | Where | Conforms to | Meaning | Query |
+|---|---|---|---|---|
+| dxpedition-signatures (v1.0) | Hugging Face, SourceForge | none: v1.0 predates the spec | this table as built for v1.0, defects above included | `SELECT * FROM rbn.dxpedition_signatures` |
+
+## `rbn.signatures`
+
+**Layer:** gold · **Status:** active · **Changed in:** 1.0.0
+
+RBN propagation signatures: every transmitter square, skimmer square, HF band, UTC hour and month with at least 3 CW, RTTY or PSK31 spots from 2009 to 2025, reduced to the median skimmer SNR and the solar conditions. About 67.3 million rows. Published as the RBN signatures dataset (v1.0); earlier model versions trained on it (V22 did not).
+
+**Open:** The build script was repointed to solar.silver but still asks for columns silver doesn't have, so it fails at its first check and the table can't be rebuilt as it stands.
+
+### Planned (not built yet)
+
+The fix package builds to this:
+
+- built from rbn.silver, never from bronze
+- same-square cells (groundwave) flagged, not dropped (decided 2026-12-10)
+- per signature: distinct transmitters, distinct skimmers, the top station's share, a coverage count
+- station identity carried through (hashed when published)
+- station squares from measured positions only; contest-log grids and invented subsquares never used (wspr.callsign_grid OURS-1)
+- avg_sfi NULL, not 0, when no solar row matches; built on solar.silver's burst-screened flux
+- RBN SNR kept as its own measure, never pooled with WSPR SNR without its own normalisation
+- reliability dropped or replaced: RBN has no not-heard record
+
+### Derived from
+
+- Tables: `rbn.bronze`, `wspr.callsign_grid`, `solar.bronze (retired)`
+
+**Reproducible:** no; its solar input is retired and the build script is broken (open)
+
+### Writer
+
+ionis-core scripts/populate_rbn_signatures.sh, run by hand for each release
+
+| Today | Repo | Input | Scheduled |
+|---|---|---|---|
+| `populate_rbn_signatures.sh` | IONIS-AI/ionis-core | rbn.bronze, wspr.callsign_grid, solar | no |
+
+### Consumers
+
+| Consumer | Use |
+|---|---|
+| RBN signatures dataset | published as rbn-signatures (v1.0) |
+| ham-stats.com | signature counts by band |
+| IONIS model training | earlier versions (the 'RBN full' sample); not V22 |
+
+### Storage
+
+MergeTree, partitioned by `none`, ordered by `(band, hour, tx_grid_4, rx_grid_4)`. 
+
+### Columns
+
+| Column | Type | Unit | Meaning | Values | Empty / zero means | Checked against source |
+|---|---|---|---|---|---|---|
+| `tx_grid_4` | FixedString(4) |  | the spotted station's square, from wspr.callsign_grid | field A-R, square 0-9 |  |  |
+| `rx_grid_4` | FixedString(4) |  | the skimmer's square, from wspr.callsign_grid | field A-R, square 0-9 |  |  |
+| `band` | Int32 |  | IONIS band code | 102-111 (160 m to 10 m) |  |  |
+| `hour` | UInt8 | UTC | hour of day | 0-23 |  |  |
+| `month` | UInt8 |  | month of year | 1-12 |  |  |
+| `median_snr` | Float32 | dB | median skimmer SNR (RBN's measure, not WSPR's) | -20 to 80 |  |  |
+| `spot_count` | UInt32 |  | spots in the bucket | 3 or more |  |  |
+| `snr_std` | Float32 | dB | SNR standard deviation | 0 to 50 |  |  |
+| `reliability` | Float32 |  | always 1: RBN records only decodes, so there is no not-heard count | 1 |  |  |
+| `avg_sfi` | Float32 | solar flux units | mean raw DRAO 10.7 cm flux per 3-hour slot, from the former solar.bronze | 50 to 400 | 0: the solar join missed (OURS) |  |
+| `avg_kp` | Float32 |  | mean planetary Kp | 0 to 9 |  |  |
+| `avg_distance` | UInt32 | km | mean distance between the two square centres | 0 to 20038 | 0: both stations in the same square |  |
+| `avg_azimuth` | UInt16 | degrees | bearing between the two square centres | 0 to 359 |  |  |
+
+### Defects: ours (to fix)
+
+| Id | Defect | Rows | Detail | Fix |
+|---|---|--:|---|---|
+| OURS-1 | a missed solar join becomes avg_sfi 0 | 14,179 |  | NULL, built on solar.silver |
+| OURS-2 | no distance floor and no record of why | 145,003 | cells with both stations in the same square; WSPR's build drops paths under 500 km. Decided 2026-12-10: flag, don't drop | a same-square flag in v2 |
+| OURS-3 | station squares come from wspr.callsign_grid |  | so they inherit its contest-log grids and invented 'MM' subsquares (wspr.callsign_grid OURS-1); stations with no WSPR or contest grid are left out | measured positions only; say how many spots are dropped for want of a square |
+| OURS-4 | the build script can't run |  | it asks solar.silver for date and observed_flux, which silver doesn't have | rewrite against solar.silver |
+| OURS-5 | 2026-01 to 02 triple load is outside the build |  | the build stops at 2026-01-01, so rbn.bronze OURS-2 doesn't reach it; a rebuild past that date must wait for the fix | fix rbn.bronze OURS-2 first |
+
+### Defects: source (garbage in, handled by curation)
+
+| Id | What arrives | Columns | Rows | Curation |
+|---|---|---|--:|---|
+| SOURCE-1 | avg_sfi outside 50-400 (up to 938.6) raw DRAO burst readings, as in wspr.signatures_v2_terrestrial SOURCE-1 | avg_sfi | 37,025 | v2 uses solar.silver's curated flux |
+
+### Freshness
+
+- **Expected lag:** none; rebuilt for each release
+- **Check:** none
+
+### Reconciliation
+
+- Against **rbn.bronze:** spot_count summed per band equals the bronze spots that pass the build's filters and have both squares
+
+### Published
+
+| Figure | Where | Conforms to | Meaning | Query |
+|---|---|---|---|---|
+| rbn-signatures (v1.0) | SourceForge | none: v1.0 predates the spec | this table as built for v1.0, defects above included | `SELECT * FROM rbn.signatures` |
+
+## `rbn.ingest_log`
+
+**Layer:** meta · **Status:** active · **Changed in:** 1.0.0
+
+The load log for rbn.bronze, one row per daily file loaded, so a file isn't loaded twice.
+
+### Derived from
+
+
+**Reproducible:** no; it records loads as they happen
+
+### Writer
+
+rbn-ingest
+
+| Today | Repo | Input | Scheduled |
+|---|---|---|---|
+| `rbn-ingest` | IONIS-AI/ionis-apps | the daily files | yes |
+
+### Consumers
+
+| Consumer | Use |
+|---|---|
+| rbn-ingest | skips files already loaded |
+| service-intelligence | load monitoring |
+
+### Storage
+
+ReplacingMergeTree, partitioned by `none`, ordered by `(file_path)`. 
+
+### Columns
+
+| Column | Type | Unit | Meaning | Values | Empty / zero means | Checked against source |
+|---|---|---|---|---|---|---|
+| `file_path` | String |  | the daily file | YYYY/YYYYMMDD.zip |  |  |
+| `file_size` | UInt64 | bytes | its size when loaded | positive |  |  |
+| `row_count` | UInt64 |  | rows loaded | 0 or more | 0: primed, recorded as loaded without a load (files loaded before the log existed) |  |
+| `loaded_at` | DateTime | UTC | when it was loaded | not in the future |  |  |
+| `elapsed_ms` | UInt32 | ms | how long the load took | under 10 minutes |  |  |
+| `hostname` | LowCardinality(String) |  | the loading machine | present |  |  |
+
+### Defects: ours (to fix)
+
+| Id | Defect | Rows | Detail | Fix |
+|---|---|--:|---|---|
+| OURS-1 | a reload replaces the record of the earlier load |  | one row per file, so the triple load of 2026-01 to 02 (rbn.bronze OURS-2) left no trace | one row per load, or refuse a reload |
+| OURS-2 | primed rows carry no row count | 6,147 | every primed date's rows are in bronze and equal the file, so nothing is missing; the log just can't reconcile them | back-fill the counts from bronze |
+
+### Freshness
+
+- **Expected lag:** as rbn.bronze
+- **Check:** none
+
+### Reconciliation
+
+
+### Published
+
+Not published.
+
+## `solar.dscovr`
+
+**Layer:** bronze · **Status:** active · **Changed in:** 1.0.0
+
+NOAA SWPC's real-time solar wind, one row per minute: the interplanetary magnetic field and the plasma speed, density and temperature, from whichever spacecraft at L1 is active (DSCOVR, ACE or SOLAR-1). About 340,000 rows. Published as the DSCOVR dataset (v1.0).
+
+### Derived from
+
+- **NOAA SWPC real-time solar wind feeds:** the 1-minute JSON feeds, polled. Kept: not kept; only the rows.
+
+**Reproducible:** no; the feed's responses aren't kept and it covers only recent days
+
+### Writer
+
+ionis-apps dscovr-ingest
+
+| Today | Repo | Input | Scheduled |
+|---|---|---|---|
+| `dscovr-ingest` | IONIS-AI/ionis-apps | SWPC real-time feeds | yes |
+
+### Consumers
+
+| Consumer | Use |
+|---|---|
+| ham-stats.com | the solar-wind panel |
+| DSCOVR dataset | published as dscovr (v1.0) |
+| service-intelligence and the daily health check | monitoring |
+
+### Storage
+
+ReplacingMergeTree(updated_at), partitioned by `none`, ordered by `(date, time)`. one row per minute survives a merge, the latest updated_at. Read with FINAL.
+
+### Columns
+
+| Column | Type | Unit | Meaning | Values | Empty / zero means | Checked against source |
+|---|---|---|---|---|---|---|
+| `date` | Date32 |  | date part of time | equals toDate(time) |  |  |
+| `time` | DateTime | UTC | minute, UTC | on a whole minute |  |  |
+| `bz_gsm` | Nullable(Float32) | nT | IMF component, nT | within ±200 nT | NULL: missing since 2026-09-24; 0 before (OURS-1) |  |
+| `bt` | Nullable(Float32) | nT | IMF magnitude, nT | 0-200 nT | NULL: missing since 2026-09-24; 0 before (OURS-1) |  |
+| `bx_gsm` | Nullable(Float32) | nT | IMF component, nT | within ±200 nT | NULL: missing since 2026-09-24; 0 before (OURS-1) |  |
+| `by_gsm` | Nullable(Float32) | nT | IMF component, nT | within ±200 nT | NULL: missing since 2026-09-24; 0 before (OURS-1) |  |
+| `speed` | Nullable(Float32) | km/s | solar wind bulk speed, km/s | 200 to 2000 | NULL: missing since 2026-09-24; 0 before (OURS-1) |  |
+| `density` | Nullable(Float32) | per cm³ | proton density, cm^-3 | 0 to 200 |  |  |
+| `temperature` | Nullable(Float32) | K | proton temperature, K | 1e3 to 1e8 |  |  |
+| `source_file` | LowCardinality(String) |  | feed and spacecraft | a known feed |  |  |
+| `updated_at` | DateTime |  | ReplacingMergeTree version key | not before the minute it describes |  |  |
+
+### Defects: ours (to fix)
+
+| Id | Defect | Rows | Detail | Fix |
+|---|---|--:|---|---|
+| OURS-1 | 0 stored for missing before 2026-09-24 | 7,392 | bz 5,732, bt 5,426, bx 5,617, by 5,616, speed 7,392; a 0 can't be told from a real zero component | NULL where the feed sent no value; rewrite the old rows from the NCEI archive where it covers them |
+| OURS-2 | 66 days with no solar wind |  | 2026-07-01 to 2026-09-04: the old feed's last row is 2026-06-30, the new feed's first 2026-09-05, and the NCEI archive ends 2026-06-29; no table holds them | fill from NCEI when it publishes them; until then a stated gap |
+| OURS-3 | the feed's responses aren't kept |  | nothing to rebuild a row from | keep each poll as a raw file |
+
+### Defects: source (garbage in, handled by curation)
+
+| Id | What arrives | Columns | Rows | Curation |
+|---|---|---|--:|---|
+| SOURCE-1 | two spacecraft for one minute before a merge both rows exist; one is kept, by updated_at |  | 12,832 | read with FINAL; record which spacecraft |
+
+### Freshness
+
+- **Expected lag:** a few minutes
+- **Check:** the newest minute is under 15 minutes old
+
+### Reconciliation
+
+- Against **solar.dscovr_m1m_bronze and dscovr_f1m_bronze:** where they overlap, minute values agree within the real-time feed's precision (not yet checked)
+
+### Published
+
+| Figure | Where | Conforms to | Meaning | Query |
+|---|---|---|---|---|
+| dscovr (v1.0) | SourceForge | none: v1.0 predates the spec | this table as exported, 0 for missing before 2026-09-24 | `SELECT * FROM solar.dscovr FINAL` |
+| solar-wind panel | ham-stats.com | — | the latest minutes | `SELECT * FROM solar.dscovr FINAL ORDER BY time DESC LIMIT 60` |
+
+## `solar.dscovr_f1m_bronze`
+
+**Layer:** bronze · **Status:** active · **Changed in:** 1.0.0
+
+NOAA NCEI's DSCOVR Faraday cup (solar wind plasma: proton speed, density, temperature), 1-minute averages: every record of every daily file from 2016-07-26 to 2026-06-29, when the archive ends. About 5.25 million rows.
+
+### Derived from
+
+- **NOAA NCEI DSCOVR archive:** one netCDF file per day. Kept: every file unaltered.
+
+**Reproducible:** yes, from the files
+
+### Writer
+
+ionis-apps dscovr-archive-download then dscovr-archive-ingest
+
+| Today | Repo | Input | Scheduled |
+|---|---|---|---|
+| `dscovr-archive-download` | IONIS-AI/ionis-apps | NCEI DSCOVR archive | no |
+| `dscovr-archive-ingest` | IONIS-AI/ionis-apps | the downloaded files | no |
+
+### Consumers
+
+| Consumer | Use |
+|---|---|
+| the daily health check | presence |
+| none else yet | the long solar-wind record for training and analysis |
+
+### Storage
+
+MergeTree, partitioned by `toYear(observed_at)`, ordered by `(file_path, record_no)`. 
+
+### Columns
+
+| Column | Type | Unit | Meaning | Values | Empty / zero means | Checked against source |
+|---|---|---|---|---|---|---|
+| `observed_at` | DateTime64(3, 'UTC') | UTC | start of the 1-minute average, UTC | on a whole minute |  |  |
+| `sample_count` | Int16 |  | samples averaged into the minute; 0 means no measurement | 0-72 |  |  |
+| `proton_vx_gse` | Nullable(Float32) |  | proton bulk velocity component, km/s (NULL = source missing_value -99999) | within ±2000 km/s |  |  |
+| `proton_vy_gse` | Nullable(Float32) |  | proton bulk velocity component, km/s (NULL = source missing_value -99999) | within ±2000 km/s |  |  |
+| `proton_vz_gse` | Nullable(Float32) |  | proton bulk velocity component, km/s (NULL = source missing_value -99999) | within ±2000 km/s |  |  |
+| `proton_vx_gsm` | Nullable(Float32) |  | proton bulk velocity component, km/s (NULL = source missing_value -99999) | within ±2000 km/s |  |  |
+| `proton_vy_gsm` | Nullable(Float32) |  | proton bulk velocity component, km/s (NULL = source missing_value -99999) | within ±2000 km/s |  |  |
+| `proton_vz_gsm` | Nullable(Float32) |  | proton bulk velocity component, km/s (NULL = source missing_value -99999) | within ±2000 km/s |  |  |
+| `proton_speed` | Nullable(Float32) |  | proton bulk speed, km/s | 200-2000 km/s |  |  |
+| `proton_density` | Nullable(Float32) |  | proton density, cm^-3 | 0-200 |  |  |
+| `proton_temperature` | Nullable(Float32) |  | proton temperature, K | 1e3-1e8 K |  |  |
+| `alpha_vx_gse` | Nullable(Float32) |  | alpha-particle moment; NOAA publishes the f1m alpha block as missing (-99999) in every file | NULL, as the source sends it (files 2017, 2021, 2025 checked: every value -99999) |  |  |
+| `alpha_vy_gse` | Nullable(Float32) |  | alpha-particle moment; NOAA publishes the f1m alpha block as missing (-99999) in every file | NULL, as the source sends it (files 2017, 2021, 2025 checked: every value -99999) |  |  |
+| `alpha_vz_gse` | Nullable(Float32) |  | alpha-particle moment; NOAA publishes the f1m alpha block as missing (-99999) in every file | NULL, as the source sends it (files 2017, 2021, 2025 checked: every value -99999) |  |  |
+| `alpha_vx_gsm` | Nullable(Float32) |  | alpha-particle moment; NOAA publishes the f1m alpha block as missing (-99999) in every file | NULL, as the source sends it (files 2017, 2021, 2025 checked: every value -99999) |  |  |
+| `alpha_vy_gsm` | Nullable(Float32) |  | alpha-particle moment; NOAA publishes the f1m alpha block as missing (-99999) in every file | NULL, as the source sends it (files 2017, 2021, 2025 checked: every value -99999) |  |  |
+| `alpha_vz_gsm` | Nullable(Float32) |  | alpha-particle moment; NOAA publishes the f1m alpha block as missing (-99999) in every file | NULL, as the source sends it (files 2017, 2021, 2025 checked: every value -99999) |  |  |
+| `alpha_speed` | Nullable(Float32) |  | alpha-particle moment; NOAA publishes the f1m alpha block as missing (-99999) in every file | NULL, as the source sends it (files 2017, 2021, 2025 checked: every value -99999) |  |  |
+| `alpha_density` | Nullable(Float32) |  | alpha-particle moment; NOAA publishes the f1m alpha block as missing (-99999) in every file | NULL, as the source sends it (files 2017, 2021, 2025 checked: every value -99999) |  |  |
+| `alpha_temperature` | Nullable(Float32) |  | alpha-particle moment; NOAA publishes the f1m alpha block as missing (-99999) in every file | NULL, as the source sends it (files 2017, 2021, 2025 checked: every value -99999) |  |  |
+| `overall_quality` | Int8 |  | NOAA sample quality 0 normal, 1 suspect, 2 bad (as sent) | 0, 1 or 2 |  |  |
+| `flags` | Map(LowCardinality(String), Int8) |  | every *_flag variable in the file, by name | not empty |  |  |
+| `file_path` | String |  | source file, relative to the archive mirror | an f1m daily file |  |  |
+| `record_no` | UInt32 |  | record index in the file | 0-1439 |  |  |
+| `ingested_at` | DateTime |  | load time | not in the future |  |  |
+
+### Defects: ours (to fix)
+
+| Id | Defect | Rows | Detail | Fix |
+|---|---|--:|---|---|
+| OURS-1 | not scheduled |  | loaded once (2026-09-24); a day NCEI adds or reprocesses doesn't reach the table | run the download and ingest on a schedule |
+
+### Defects: source (garbage in, handled by curation)
+
+| Id | What arrives | Columns | Rows | Curation |
+|---|---|---|--:|---|
+| SOURCE-1 | one day in two processing versions 69 days published twice; bronze keeps both |  | 99,360 | take the latest version |
+| SOURCE-2 | days with no file 46 in 2025-08/09, when DSCOVR was out of service |  | 51 | none; a stated gap |
+| SOURCE-3 | the alpha-particle block is always missing NOAA publishes it as -99999 in every file (2017, 2021, 2025 checked); stored as NULL | alpha_vx_gse, alpha_vy_gse, alpha_vz_gse, alpha_vx_gsm, alpha_vy_gsm, alpha_vz_gsm, alpha_speed, alpha_density, alpha_temperature |  | none; the columns stay NULL |
+
+### Freshness
+
+- **Expected lag:** none: the archive ends 2026-06-29
+- **Check:** every file NCEI lists is loaded
+
+### Reconciliation
+
+- Against **the NCEI file list:** every listed file loaded, 1,440 rows each
+- Against **solar.ingest_log:** rows per file equal the logged count
+
+### Published
+
+Not published itself.
+
+## `solar.dscovr_m1m_bronze`
+
+**Layer:** bronze · **Status:** active · **Changed in:** 1.0.0
+
+NOAA NCEI's DSCOVR magnetometer (interplanetary magnetic field), 1-minute averages: every record of every daily file from 2016-07-26 to 2026-06-29, when the archive ends. About 5.25 million rows.
+
+### Derived from
+
+- **NOAA NCEI DSCOVR archive:** one netCDF file per day. Kept: every file unaltered.
+
+**Reproducible:** yes, from the files
+
+### Writer
+
+ionis-apps dscovr-archive-download then dscovr-archive-ingest
+
+| Today | Repo | Input | Scheduled |
+|---|---|---|---|
+| `dscovr-archive-download` | IONIS-AI/ionis-apps | NCEI DSCOVR archive | no |
+| `dscovr-archive-ingest` | IONIS-AI/ionis-apps | the downloaded files | no |
+
+### Consumers
+
+| Consumer | Use |
+|---|---|
+| the daily health check | presence |
+| none else yet | the long solar-wind record for training and analysis |
+
+### Storage
+
+MergeTree, partitioned by `toYear(observed_at)`, ordered by `(file_path, record_no)`. 
+
+### Columns
+
+| Column | Type | Unit | Meaning | Values | Empty / zero means | Checked against source |
+|---|---|---|---|---|---|---|
+| `observed_at` | DateTime64(3, 'UTC') | UTC | start of the 1-minute average, UTC | on a whole minute |  |  |
+| `sample_count` | Int16 |  | samples averaged into the minute (50 Hz instrument); 0 means no measurement | 0-3750 |  |  |
+| `measurement_mode` | Int8 |  | range selection mode, 0 auto, 1 manual | 0 or 1 |  |  |
+| `measurement_range` | Int8 |  | measurement range step | 0-7 |  |  |
+| `bt` | Nullable(Float32) |  | IMF magnitude, nT | 0-200 nT |  |  |
+| `bx_gse` | Nullable(Float32) |  | IMF component, nT (NULL = source missing_value -99999) | within ±200 nT |  |  |
+| `by_gse` | Nullable(Float32) |  | IMF component, nT (NULL = source missing_value -99999) | within ±200 nT |  |  |
+| `bz_gse` | Nullable(Float32) |  | IMF component, nT (NULL = source missing_value -99999) | within ±200 nT |  |  |
+| `theta_gse` | Nullable(Float32) |  | IMF latitude angle, degrees | -90..90 |  |  |
+| `phi_gse` | Nullable(Float32) |  | IMF longitude angle, degrees | 0..360 |  |  |
+| `bx_gsm` | Nullable(Float32) |  | IMF component, nT (NULL = source missing_value -99999) | within ±200 nT |  |  |
+| `by_gsm` | Nullable(Float32) |  | IMF component, nT (NULL = source missing_value -99999) | within ±200 nT |  |  |
+| `bz_gsm` | Nullable(Float32) |  | IMF component, nT (NULL = source missing_value -99999) | within ±200 nT |  |  |
+| `theta_gsm` | Nullable(Float32) |  | IMF latitude angle, degrees | -90..90 |  |  |
+| `phi_gsm` | Nullable(Float32) |  | IMF longitude angle, degrees | 0..360 |  |  |
+| `overall_quality` | Int8 |  | NOAA sample quality 0 normal, 1 suspect, 2 bad (as sent) | 0, 1 or 2 |  |  |
+| `flags` | Map(LowCardinality(String), Int8) |  | every *_flag variable in the file, by name | not empty |  |  |
+| `file_path` | String |  | source file, relative to the archive mirror | an m1m daily file |  |  |
+| `record_no` | UInt32 |  | record index in the file | 0-1439 |  |  |
+| `ingested_at` | DateTime |  | load time | not in the future |  |  |
+
+### Defects: ours (to fix)
+
+| Id | Defect | Rows | Detail | Fix |
+|---|---|--:|---|---|
+| OURS-1 | not scheduled |  | loaded once (2026-09-24); a day NCEI adds or reprocesses doesn't reach the table | run the download and ingest on a schedule |
+
+### Defects: source (garbage in, handled by curation)
+
+| Id | What arrives | Columns | Rows | Curation |
+|---|---|---|--:|---|
+| SOURCE-1 | one day in two processing versions 69 days published twice; bronze keeps both |  | 100,800 | take the latest version |
+| SOURCE-2 | days with no file 46 in 2025-08/09, when DSCOVR was out of service |  | 51 | none; a stated gap |
+
+### Freshness
+
+- **Expected lag:** none: the archive ends 2026-06-29
+- **Check:** every file NCEI lists is loaded
+
+### Reconciliation
+
+- Against **the NCEI file list:** every listed file loaded, 1,440 rows each
+- Against **solar.ingest_log:** rows per file equal the logged count
+
+### Published
+
+Not published itself.
+
+## `solar.goes_xrs_1m_bronze`
+
+**Layer:** bronze · **Status:** active · **Changed in:** 1.0.0
+
+NOAA NCEI's GOES-16 to 19 X-ray Sensor 1-minute science averages: every record of every daily file, all satellites and both published processing versions. About 20 million rows. The flare record (X-ray flux) for solar.silver.
+
+### Derived from
+
+- **NOAA NCEI GOES-R XRS 1-minute science files:** one netCDF file per satellite per day. Kept: every file unaltered.
+
+**Reproducible:** yes, from the files
+
+### Writer
+
+ionis-apps goes-xrs-download then goes-xrs-ingest, daily
+
+| Today | Repo | Input | Scheduled |
+|---|---|---|---|
+| `goes-xrs-download` | IONIS-AI/ionis-apps | NCEI GOES XRS archive | yes |
+| `goes-xrs-ingest` | IONIS-AI/ionis-apps | the downloaded files | yes |
+
+### Consumers
+
+| Consumer | Use |
+|---|---|
+| solar.silver build (planned) | the X-ray peak per interval, replacing the retired xray_bronze |
+| the daily health check | freshness |
+
+### Storage
+
+MergeTree, partitioned by `toYear(observed_at)`, ordered by `(file_path, record_no)`. 
+
+### Columns
+
+| Column | Type | Unit | Meaning | Values | Empty / zero means | Checked against source |
+|---|---|---|---|---|---|---|
+| `satellite` | LowCardinality(String) |  | GOES spacecraft, from the file name | g16-g19 |  |  |
+| `observed_at` | Nullable(DateTime64(3, 'UTC')) |  | record start, UTC | present |  |  |
+| `xrsa_flux` | Nullable(Float32) |  | X-ray flux, W/m2 (NULL = source _FillValue) | 1e-9 to 1e-2 W/m2 |  |  |
+| `xrsa_flux_observed` | Nullable(Float32) |  | X-ray flux, W/m2 (NULL = source _FillValue) | 1e-9 to 1e-2 W/m2 |  |  |
+| `xrsa_flux_electrons` | Nullable(Float32) |  | estimated electron contamination, W/m2 | 0 to 1e-4 W/m2 |  |  |
+| `xrsb_flux` | Nullable(Float32) |  | X-ray flux, W/m2 (NULL = source _FillValue) | 1e-9 to 1e-2 W/m2 |  |  |
+| `xrsb_flux_observed` | Nullable(Float32) |  | X-ray flux, W/m2 (NULL = source _FillValue) | 1e-9 to 1e-2 W/m2 |  |  |
+| `xrsb_flux_electrons` | Nullable(Float32) |  | estimated electron contamination, W/m2 | 0 to 1e-4 W/m2 |  |  |
+| `xrsa_flag` | Nullable(UInt8) |  | quality flag bits for the channel | a published bit pattern (< 256) |  |  |
+| `xrsb_flag` | Nullable(UInt8) |  | quality flag bits for the channel | a published bit pattern (< 256) |  |  |
+| `xrsa_num` | Nullable(UInt8) |  | measurements averaged into the minute | 0-60 |  |  |
+| `xrsb_num` | Nullable(UInt8) |  | measurements averaged into the minute | 0-60 |  |  |
+| `time` | Nullable(Float64) |  | record start, seconds since 2000-01-01 12:00 UTC (leap seconds neglected) | present |  |  |
+| `xrsa_flag_excluded` | Nullable(UInt16) |  | quality flag bits | a published bit pattern (< 1024) |  |  |
+| `xrsb_flag_excluded` | Nullable(UInt16) |  | quality flag bits | a published bit pattern (< 1024) |  |  |
+| `au_factor` | Nullable(Float32) |  | 1-AU normalisation factor | 0.96-1.04 |  |  |
+| `corrected_current_xrsb2` | Array(Nullable(Float32)) |  | corrected currents of the four XRS-B2 quadrant diodes, A | four values |  |  |
+| `roll_angle` | Nullable(Float32) |  | spacecraft roll, degrees | at most 360 |  |  |
+| `xrsa1_flux` | Nullable(Float32) |  | X-ray flux, W/m2 (NULL = source _FillValue) | 1e-9 to 1e-2 W/m2 |  |  |
+| `xrsa1_flux_observed` | Nullable(Float32) |  | X-ray flux, W/m2 (NULL = source _FillValue) | 1e-9 to 1e-2 W/m2 |  |  |
+| `xrsa1_flux_electrons` | Nullable(Float32) |  | estimated electron contamination, W/m2 | 0 to 1e-4 W/m2 |  |  |
+| `xrsa2_flux` | Nullable(Float32) |  | X-ray flux, W/m2 (NULL = source _FillValue) | 1e-9 to 1e-2 W/m2 |  |  |
+| `xrsa2_flux_observed` | Nullable(Float32) |  | X-ray flux, W/m2 (NULL = source _FillValue) | 1e-9 to 1e-2 W/m2 |  |  |
+| `xrsa2_flux_electrons` | Nullable(Float32) |  | estimated electron contamination for the secondary diode; the source sends 0 in every record | 0, as the source sends it (g17 2020-07-20 checked) |  |  |
+| `xrsb1_flux` | Nullable(Float32) |  | X-ray flux, W/m2 (NULL = source _FillValue) | 1e-9 to 1e-2 W/m2 |  |  |
+| `xrsb1_flux_observed` | Nullable(Float32) |  | X-ray flux, W/m2 (NULL = source _FillValue) | 1e-9 to 1e-2 W/m2 |  |  |
+| `xrsb1_flux_electrons` | Nullable(Float32) |  | estimated electron contamination, W/m2 | 0 to 1e-4 W/m2 |  |  |
+| `xrsb2_flux` | Nullable(Float32) |  | X-ray flux, W/m2 (NULL = source _FillValue) | 1e-9 to 1e-2 W/m2 |  |  |
+| `xrsb2_flux_observed` | Nullable(Float32) |  | X-ray flux, W/m2 (NULL = source _FillValue) | 1e-9 to 1e-2 W/m2 |  |  |
+| `xrsb2_flux_electrons` | Nullable(Float32) |  | estimated electron contamination for the secondary diode; the source sends 0 in every record | 0, as the source sends it (g17 2020-07-20 checked) |  |  |
+| `xrs_primary_chan` | Nullable(UInt8) |  | primary XRS channel (NULL = source _FillValue 0) | 5-10 |  |  |
+| `xrsa1_flag` | Nullable(UInt16) |  | quality flag bits | a published bit pattern (< 1024) |  |  |
+| `xrsa2_flag` | Nullable(UInt16) |  | quality flag bits | a published bit pattern (< 1024) |  |  |
+| `xrsb1_flag` | Nullable(UInt16) |  | quality flag bits | a published bit pattern (< 1024) |  |  |
+| `xrsb2_flag` | Nullable(UInt16) |  | quality flag bits | a published bit pattern (< 1024) |  |  |
+| `xrsa1_num` | Nullable(UInt8) |  | measurements averaged into the minute | 0-60 |  |  |
+| `xrsa2_num` | Nullable(UInt8) |  | measurements averaged into the minute | 0-60 |  |  |
+| `xrsb1_num` | Nullable(UInt8) |  | measurements averaged into the minute | 0-60 |  |  |
+| `xrsb2_num` | Nullable(UInt8) |  | measurements averaged into the minute | 0-60 |  |  |
+| `xrsa1_flag_excluded` | Nullable(UInt16) |  | quality flag bits | a published bit pattern (< 1024) |  |  |
+| `xrsa2_flag_excluded` | Nullable(UInt16) |  | quality flag bits | a published bit pattern (< 1024) |  |  |
+| `xrsb1_flag_excluded` | Nullable(UInt16) |  | quality flag bits | a published bit pattern (< 1024) |  |  |
+| `xrsb2_flag_excluded` | Nullable(UInt16) |  | quality flag bits | a published bit pattern (< 1024) |  |  |
+| `yaw_flip_flag` | Nullable(UInt8) |  | spacecraft inverted (yaw flip) 0, 1 or 2 in transition | 0-2 |  |  |
+| `electron_correction_flag` | Nullable(UInt16) |  | electron contamination correction flag bits | a published bit pattern (< 1024) |  |  |
+| `file_path` | String |  | source file, relative to the solar data dir | an XRS 1-minute daily file |  |  |
+| `record_no` | UInt32 |  | record index in the file | 0-1439 |  |  |
+| `ingested_at` | DateTime |  | load time | not in the future |  |  |
+
+### Defects: source (garbage in, handled by curation)
+
+| Id | What arrives | Columns | Rows | Curation |
+|---|---|---|--:|---|
+| SOURCE-1 | the same satellite-minute in two processing versions NCEI publishes most days as v2-2-1 and v2-2-2; bronze keeps both |  | 9,848,160 | a consumer takes the latest version and one satellite per minute (the primary) |
+| SOURCE-2 | roll_angle placeholders GOES-17's 2020-07-20 file writes -999 and -940.06 instead of its declared fill value -9999 | roll_angle | 1,440 | read as missing |
+
+### Freshness
+
+- **Expected lag:** about 2 days (NCEI's processing)
+- **Check:** the newest minute is within 4 days
+
+### Reconciliation
+
+- Against **the files:** every file on disk is loaded; no satellite-day missing inside each satellite's span
+- Against **solar.ingest_log:** rows per file equal the logged count
+
+### Published
+
+Not published itself.
+
+## `solar.kp_bronze`
+
+**Layer:** bronze · **Status:** active · **Changed in:** 1.0.0
+
+Every line of GFZ Potsdam's Kp and ap file, one row per 3-hour interval since 1932, with the flag saying whether the value is definitive or provisional. About 277,000 rows. Rebuilt as an exact copy of the file on each run, so GFZ's provisional-to-definitive updates reach it.
+
+### Derived from
+
+- **GFZ Potsdam Kp and ap since 1932:** the whole file. Kept: the downloaded file.
+
+**Reproducible:** yes, from the file; every value equals its raw line
+
+### Writer
+
+ionis-apps solar-kp-download then solar-kp-ingest, daily
+
+| Today | Repo | Input | Scheduled |
+|---|---|---|---|
+| `solar-kp-download` | IONIS-AI/ionis-apps | GFZ Kp file | yes |
+| `solar-kp-ingest` | IONIS-AI/ionis-apps | the downloaded file | yes |
+
+### Consumers
+
+| Consumer | Use |
+|---|---|
+| solar.silver build | Kp and ap per interval |
+| the daily health check | freshness |
+
+### Storage
+
+MergeTree, partitioned by `none`, ordered by `(source_file, line_no)`. 
+
+### Columns
+
+| Column | Type | Unit | Meaning | Values | Empty / zero means | Checked against source |
+|---|---|---|---|---|---|---|
+| `observed_at` | Nullable(DateTime64(0, 'UTC')) | UTC | start of the 3-hour interval, UTC | on the 3-hour grid |  |  |
+| `hour_mid` | Nullable(Float32) |  | hh._m, interval midpoint hour | as sent |  |  |
+| `days` | Nullable(Float64) |  | days since 1932-01-01 | as sent |  |  |
+| `days_mid` | Nullable(Float64) |  | days_m | as sent |  |  |
+| `kp` | Nullable(Float32) |  | Kp, real-valued; NULL where GFZ publishes -1 | 0-9 | NULL: GFZ publishes -1 (not yet available) |  |
+| `ap` | Nullable(UInt16) |  | ap; NULL where GFZ publishes -1 | as sent | NULL: GFZ publishes -1 |  |
+| `definitive` | Nullable(UInt8) |  | D: 1 definitive, 0 provisional | as sent |  |  |
+| `line_no` | UInt32 |  | line in the file | after the 30 comment lines |  |  |
+| `raw_line` | String |  | the line as the file holds it | ten fields |  |  |
+| `parse_error` | String |  | why the line could not be read | empty (no line has failed) |  |  |
+| `source_file` | LowCardinality(String) |  | source file name | gfz_kp_ap_since_1932.txt |  |  |
+| `ingested_at` | DateTime |  | load time | not in the future |  |  |
+
+### Freshness
+
+- **Expected lag:** 1 day
+- **Check:** the newest interval is within a day
+
+### Reconciliation
+
+- Against **the GFZ file:** every data line loaded, and every value equals its raw line
+
+### Published
+
+Not published itself.
+
+## `solar.sfi_bronze`
+
+**Layer:** bronze · **Status:** active · **Changed in:** 1.0.0
+
+Every line of DRAO Penticton's 10.7 cm solar flux table, as published: usually three readings a day (17, 20 and 23 UT), from 2004-10-28. About 24,000 rows. Rebuilt as an exact copy of the file on each run, so a correction DRAO makes reaches it.
+
+### Derived from
+
+- **DRAO Penticton flux table:** the whole table, one line per reading. Kept: the downloaded file.
+
+**Reproducible:** yes, from the file; every parsed value equals its raw line
+
+### Writer
+
+ionis-apps solar-sfi-download then solar-sfi-ingest, daily
+
+| Today | Repo | Input | Scheduled |
+|---|---|---|---|
+| `solar-sfi-download` | IONIS-AI/ionis-apps | DRAO flux table | yes |
+| `solar-sfi-ingest` | IONIS-AI/ionis-apps | the downloaded file | yes |
+
+### Consumers
+
+| Consumer | Use |
+|---|---|
+| solar.silver build | the daily flux |
+| the daily health check | freshness |
+
+### Storage
+
+MergeTree, partitioned by `none`, ordered by `(source_file, line_no)`. 
+
+### Columns
+
+| Column | Type | Unit | Meaning | Values | Empty / zero means | Checked against source |
+|---|---|---|---|---|---|---|
+| `observed_at` | Nullable(DateTime) | UTC | fluxdate + fluxtime, UTC as the file gives it | 2004-10-28 to now |  |  |
+| `julian` | Nullable(Float64) |  | fluxjulian | as sent |  |  |
+| `carrington` | Nullable(Float64) |  | fluxcarrington | as sent |  |  |
+| `observed_flux` | Nullable(Float32) | solar flux units | measured 10.7 cm flux, sfu | 50 to 400 on a quiet reading; bursts above 400 are real (SOURCE-1) |  |  |
+| `adjusted_flux` | Nullable(Float32) | solar flux units | fluxadjflux | as sent |  |  |
+| `ursi_flux` | Nullable(Float32) | solar flux units | fluxursi | as sent |  |  |
+| `line_no` | UInt32 |  | line in the file | after the two header lines |  |  |
+| `raw_line` | String |  | the line as the file holds it | seven fields |  |  |
+| `parse_error` | String |  | why the line could not be read | empty (no line has failed) |  |  |
+| `source_file` | LowCardinality(String) |  | source file name | penticton_fluxtable.txt |  |  |
+| `ingested_at` | DateTime |  | load time | not in the future |  |  |
+
+### Defects: source (garbage in, handled by curation)
+
+| Id | What arrives | Columns | Rows | Curation |
+|---|---|---|--:|---|
+| SOURCE-1 | radio bursts among the readings readings above 400 sfu (up to 1645.2), real measurements of a burst, not the quiet-Sun flux | observed_flux | 10 | silver takes the day's median and flags the burst |
+| SOURCE-2 | two readings for one day-hour as published, e.g. 2019-09-17 23 UT: 66.8 and 1645.2 |  | 50 | both kept; the daily median handles them |
+
+### Freshness
+
+- **Expected lag:** 1 day
+- **Check:** the newest reading is from yesterday or today
+
+### Reconciliation
+
+- Against **the DRAO file:** every line loaded, and every parsed value equals its raw line
+
+### Published
+
+Not published itself; the flux reaches the public through solar.silver and the signatures.
+
+## `solar.ssn_bronze`
+
+**Layer:** bronze · **Status:** active · **Changed in:** 1.0.0
+
+Every line of SIDC's (Royal Observatory of Belgium) daily total sunspot number file since 1818, with its uncertainty, observation count and definitive flag. About 76,000 rows. Rebuilt as an exact copy each run.
+
+### Derived from
+
+- **SIDC daily total sunspot number:** the whole file. Kept: the downloaded file.
+
+**Reproducible:** yes, from the file; every value equals its raw line
+
+### Writer
+
+ionis-apps solar-ssn-download then solar-ssn-ingest, daily
+
+| Today | Repo | Input | Scheduled |
+|---|---|---|---|
+| `solar-ssn-download` | IONIS-AI/ionis-apps | SIDC file | yes |
+| `solar-ssn-ingest` | IONIS-AI/ionis-apps | the downloaded file | yes |
+
+### Consumers
+
+| Consumer | Use |
+|---|---|
+| solar.silver build | the daily sunspot number |
+| the daily health check | freshness |
+
+### Storage
+
+MergeTree, partitioned by `none`, ordered by `(source_file, line_no)`. 
+
+### Columns
+
+| Column | Type | Unit | Meaning | Values | Empty / zero means | Checked against source |
+|---|---|---|---|---|---|---|
+| `observed_on` | Nullable(Date32) |  | Year;Month;Day | as sent |  |  |
+| `decimal_year` | Nullable(Float64) |  | DecimalDate | as sent |  |  |
+| `ssn` | Nullable(Int16) |  | daily total sunspot number; NULL where the source gives -1 | 0-600 | NULL: SIDC gives -1 (no value) |  |
+| `ssn_stddev` | Nullable(Float32) |  | SNerror; NULL where -1 | as sent | NULL: SIDC gives -1 |  |
+| `observations` | Nullable(UInt16) |  | Nobs | as sent |  |  |
+| `definitive` | Nullable(UInt8) |  | 1 definitive, 0 provisional | as sent |  |  |
+| `line_no` | UInt32 |  | line in the file | positive |  |  |
+| `raw_line` | String |  | the line as the file holds it | eight fields |  |  |
+| `parse_error` | String |  | why the line could not be read | empty (no line has failed) |  |  |
+| `source_file` | LowCardinality(String) |  | source file name | sidc_ssn_daily.csv |  |  |
+| `ingested_at` | DateTime |  | load time | not in the future |  |  |
+
+### Freshness
+
+- **Expected lag:** 1 to 2 days
+- **Check:** the newest day is within 3 days
+
+### Reconciliation
+
+- Against **the SIDC file:** every line loaded, and every value equals its raw line
+
+### Published
+
+Not published itself.
+
+## `solar.silver`
+
+**Layer:** silver · **Status:** active · **Changed in:** 1.0.0
+
+The curated solar record, one row per 3-hour Kp interval since 1932: Kp, ap, the day's 10.7 cm flux and sunspot number, and the interval's X-ray peak. The table every signature joins for its solar conditions. About 277,000 rows, stale since 2026-09-21.
+
+**Open:** It can't be rebuilt (its X-ray input was retired) and nothing reads it yet: the signature builds that should are broken. The published solar-indices dataset (v1.0, SourceForge) was exported from the former solar.bronze, not from this table; v2 publishes from here.
+
+### Planned (not built yet)
+
+The fix package builds to this:
+
+- the daily flux is the burst-screened median of the day's DRAO readings, never the mean; a burst flag where a reading exceeds 1.5 × the day's median
+- the X-ray peak from solar.goes_xrs_1m_bronze: latest processing version, primary satellite
+- NULL, never 0, for anything missing
+- built daily, so it is never more than 2 days behind
+- a definitive or provisional flag per value, from GFZ and SIDC
+
+### Derived from
+
+- Tables: `solar.kp_bronze`, `solar.sfi_bronze`, `solar.ssn_bronze`, `solar.xray_bronze (retired)`
+
+**Reproducible:** no; its X-ray input is retired
+
+### Writer
+
+ionis-core scripts/populate_solar_silver.sh, scheduled daily
+
+| Today | Repo | Input | Scheduled |
+|---|---|---|---|
+| `populate_solar_silver.sh` | IONIS-AI/ionis-core | solar.kp_bronze, sfi_bronze, ssn_bronze, the retired xray_bronze | no |
+
+### Consumers
+
+| Consumer | Use |
+|---|---|
+| none | nothing reads it; the signature builds that join it are broken |
+
+### Storage
+
+ReplacingMergeTree, partitioned by `decade of observed_at`, ordered by `(observed_at)`. 
+
+### Columns
+
+| Column | Type | Unit | Meaning | Values | Empty / zero means | Checked against source |
+|---|---|---|---|---|---|---|
+| `observed_at` | DateTime64(0) | UTC | start of the 3-hour Kp interval, UTC | on the 3-hour grid |  |  |
+| `kp` | Nullable(Float32) |  | planetary Kp, real-valued, 0-9 in thirds | 0-9 |  |  |
+| `ap` | Nullable(UInt16) |  | linear equivalent of Kp (GFZ table) | 0-400 |  |  |
+| `sfi_observed` | Nullable(Float32) | solar flux units | the day's 10.7 cm flux at DRAO; today the MEAN of the day's readings, bursts included (OURS-2) | within the physical daily range (50-400 sfu) |  |  |
+| `sfi_adjusted` | Nullable(Float32) | solar flux units | the day's 10.7 cm flux normalised to 1 AU, sfu | within 50-400 sfu |  |  |
+| `ssn` | Nullable(Int16) |  | daily total sunspot number (SIDC) | 0-600 |  |  |
+| `xray_short_max` | Nullable(Float64) | W/m² | 0.05-0.4 nm X-ray peak in the interval, W/m2 | positive and below 1e-2 |  |  |
+| `xray_long_max` | Nullable(Float64) | W/m² | 0.1-0.8 nm X-ray peak in the interval (flare class), W/m2 | positive and below 1e-2 |  |  |
+| `built_at` | DateTime |  | when the row was built | not in the future |  |  |
+
+### Defects: ours (to fix)
+
+| Id | Defect | Rows | Detail | Fix |
+|---|---|--:|---|---|
+| OURS-1 | stale and can't be rebuilt |  | newest interval 2026-09-21; the build needs solar.xray_bronze, retired on 2026-09-25 | build from goes_xrs_1m_bronze, daily |
+| OURS-2 | the daily flux averages radio bursts in | 69 | 69 days differ from the median of their readings by more than 5%, and 16 rows exceed 400 sfu. 2019-09-17, at solar minimum, stores 593.6, the mean of 68.1, 67.5 and a 1645.2 burst. The reference is the daily median, not the 20 UT reading, which can itself be the burst (2011-03-07: 938.6 at 20 UT). | the burst-screened daily median with a burst flag (planned); a V28 input requirement |
+| OURS-3 | one of two readings for an hour kept |  | built before sfi_bronze kept both lines of a day-hour (50 such) | the daily median over every reading |
+
+### Freshness
+
+- **Expected lag:** 1 day
+- **Check:** the newest interval is within 2 days
+
+### Reconciliation
+
+- Against **solar.kp_bronze:** one row per Kp interval, Kp and ap equal
+- Against **solar.sfi_bronze:** each day's flux equals the median of its readings
+
+### Published
+
+Not published directly today (see open).
+
+## `solar.iri_lookup`
+
+**Layer:** gold · **Status:** active · **Changed in:** 1.0.0
+
+IRI-2020 model ionosphere, precomputed: the F2 critical frequency and peak height and the E-layer critical frequency for every 4-character grid square in the signature tables, each UTC hour, month and solar-flux bucket. About 319 million rows. A model output, not an observation. Published as the IRI atlas (v1.0).
+
+### Derived from
+
+- **IRI-2020 model:** the model, run for each grid, hour, month and flux bucket. Kept: the model version used.
+- Tables: `the grid squares in the signature tables`
+
+**Reproducible:** not from the repository as it stands: the script defaults to 10-sfu buckets, the table holds 5 (OURS-2)
+
+### Writer
+
+ionis-core scripts/populate_iri_lookup.py, run by hand
+
+| Today | Repo | Input | Scheduled |
+|---|---|---|---|
+| `populate_iri_lookup.py` | IONIS-AI/ionis-core | signature grids, IRI-2020 | no |
+
+### Consumers
+
+| Consumer | Use |
+|---|---|
+| ham-stats.com | ionosphere figures by grid |
+| IRI atlas dataset | published as iri-atlas (v1.0), via an exported array file |
+
+### Storage
+
+ReplacingMergeTree, partitioned by `none`, ordered by `(grid_4, hour, month, sfi_bucket)`. 
+
+### Columns
+
+| Column | Type | Unit | Meaning | Values | Empty / zero means | Checked against source |
+|---|---|---|---|---|---|---|
+| `grid_4` | FixedString(4) |  | Maidenhead field and square | a real grid square |  |  |
+| `hour` | UInt8 | UTC | UTC hour | 0-23 |  |  |
+| `month` | UInt8 |  | month | 1-12 |  |  |
+| `sfi_bucket` | UInt16 | solar flux units | bucket centre, 70 to 240 in steps of 5 (the column comment says 10) | 70-240, a multiple of 5 |  |  |
+| `foF2` | Float32 | MHz | F2 critical frequency, MHz | 0.1-30 MHz |  |  |
+| `hmF2` | Float32 | km | F2 peak height, km | 150-700 km |  |  |
+| `foE` | Float32 | MHz | E-layer critical frequency, MHz | 0.3-5 MHz |  |  |
+| `updated_at` | DateTime |  | when the row was computed | not in the future |  |  |
+
+### Defects: ours (to fix)
+
+| Id | Defect | Rows | Detail | Fix |
+|---|---|--:|---|---|
+| OURS-1 | 38 grid squares that don't exist | 383,040 | e.g. GV37, DW04, MZ27, taken from signature tables whose invalid grids passed curation; 13 lie past the pole and give NaN for foF2 and hmF2 (63,648 rows) | valid squares only |
+| OURS-2 | can't be reproduced from the repository |  | the script defaults to steps of 10; the table holds 35 buckets in steps of 5; the column comment says 10 | the script's default matches the table, and the comment is corrected |
+| OURS-3 | 708 valid squares missing |  | it covers the squares seen in signatures, not all 32,400 | every valid square |
+
+### Freshness
+
+- **Expected lag:** none; recomputed by hand
+- **Check:** none
+
+### Reconciliation
+
+
+### Published
+
+| Figure | Where | Conforms to | Meaning | Query |
+|---|---|---|---|---|
+| iri-atlas (v1.0) | SourceForge | none: v1.0 predates the spec | this table's values, exported to an array file | `SELECT * FROM solar.iri_lookup` |
+| ionosphere figures by grid | ham-stats.com | — | IRI-2020 model values, not observations | `SELECT foF2, hmF2, foE FROM solar.iri_lookup WHERE grid_4 = ? AND hour = ? AND month = ? AND sfi_bucket = ?` |
+
+## `solar.ingest_log`
+
+**Layer:** meta · **Status:** active · **Changed in:** 1.0.0
+
+The load log for the DSCOVR archive and GOES X-ray tables, one row per file loaded.
+
+### Derived from
+
+
+**Reproducible:** no; it records loads as they happen
+
+### Writer
+
+dscovr-archive-ingest and goes-xrs-ingest
+
+| Today | Repo | Input | Scheduled |
+|---|---|---|---|
+| `dscovr-archive-ingest` | IONIS-AI/ionis-apps | DSCOVR archive files | no |
+| `goes-xrs-ingest` | IONIS-AI/ionis-apps | GOES XRS files | yes |
+
+### Consumers
+
+| Consumer | Use |
+|---|---|
+| the two ingesters | skip files already loaded |
+
+### Storage
+
+ReplacingMergeTree, partitioned by `none`, ordered by `(file_path)`. 
+
+### Columns
+
+| Column | Type | Unit | Meaning | Values | Empty / zero means | Checked against source |
+|---|---|---|---|---|---|---|
+| `file_path` | String |  | source file, relative to the solar data dir | a DSCOVR or GOES archive file |  |  |
+| `file_size` | UInt64 |  | bytes at load time | positive |  |  |
+| `row_count` | UInt64 |  | rows loaded from the file | 1440 (one day of minutes) |  |  |
+| `skipped_rows` | UInt64 |  | records not loaded; 0 by design | zero |  |  |
+| `loaded_at` | DateTime |  | load time, UTC | not in the future |  |  |
+| `elapsed_ms` | UInt32 |  | processing time | under 10 minutes |  |  |
+| `hostname` | LowCardinality(String) |  | host that loaded the file | present |  |  |
+
+### Freshness
+
+- **Expected lag:** as the tables it logs
+- **Check:** none
+
+### Reconciliation
+
+- Against **solar.dscovr_f1m_bronze, dscovr_m1m_bronze and goes_xrs_1m_bronze:** every logged file's row count equals its rows in the table
+
+### Published
+
+Not published.
+
+## `training.epochs`
+
+**Layer:** meta · **Status:** retired · **Changed in:** 1.0.0
+
+The per-epoch trace of each legacy training run (913 rows), frozen with training.runs.
+
+### Derived from
+
+
+**Reproducible:** no; it recorded runs as they happened
+
+### Writer
+
+none (retired)
+
+| Today | Repo | Input | Scheduled |
+|---|---|---|---|
+| `each version's trainer` | IONIS-AI/ionis-training | a training run | no |
+
+### Consumers
+
+| Consumer | Use |
+|---|---|
+| none | only the backup export reads it |
+
+### Storage
+
+MergeTree, partitioned by `none`, ordered by `(run_id, epoch)`. 
+
+### Columns
+
+| Column | Type | Unit | Meaning | Values | Empty / zero means | Checked against source |
+|---|---|---|---|---|---|---|
+| `run_id` | UUID |  | run | a run in training.runs |  |  |
+| `epoch` | UInt16 |  | epoch number | at least 1 |  |  |
+| `train_loss` | Float32 |  | training loss | finite and positive |  |  |
+| `val_loss` | Float32 |  | validation loss | finite and positive |  |  |
+| `val_rmse` | Float32 |  | validation RMSE | finite and positive |  |  |
+| `val_pearson` | Float32 |  | validation Pearson | -1..1 |  |  |
+| `sfi_benefit` | Float32 |  | SFI sidecar benefit | not negative |  |  |
+| `storm_cost` | Float32 |  | Kp sidecar storm cost | not negative |  |  |
+| `epoch_seconds` | Float32 |  | epoch wall time | positive |  |  |
+| `is_best` | UInt8 |  | 1 if lowest val_loss so far | 0 or 1 |  |  |
+| `recorded_at` | DateTime |  | insert time | not in the future |  |  |
+
+### Defects: ours (to fix)
+
+| Id | Defect | Rows | Detail | Fix |
+|---|---|--:|---|---|
+| OURS-1 | epochs with no run | 200 | two runs' epochs have no training.runs row | none; recorded, not repaired |
+
+### Freshness
+
+- **Expected lag:** none: frozen
+- **Check:** none
+
+### Reconciliation
+
+- Against **training.runs:** every run_id has a run (200 epochs don't)
+
+### Published
+
+Not published.
+
+## `training.runs`
+
+**Layer:** meta · **Status:** retired · **Changed in:** 1.0.0
+
+One row per training run up to the February 2026 runs (22 runs), with configuration, data range and results. Legacy: each version's trainer inserted directly. The current training pipeline records each run as a folder of files and writes no table, so this one is frozen.
+
+### Derived from
+
+
+**Reproducible:** no; it recorded runs as they happened
+
+### Writer
+
+none (retired; the pipeline records runs as files)
+
+| Today | Repo | Input | Scheduled |
+|---|---|---|---|
+| `each version's trainer (e.g. versions/v23/train_v23.py)` | IONIS-AI/ionis-training | a training run | no |
+
+### Consumers
+
+| Consumer | Use |
+|---|---|
+| none | only the backup export reads it |
+
+### Storage
+
+ReplacingMergeTree, partitioned by `none`, ordered by `(run_id)`. 
+
+### Columns
+
+| Column | Type | Unit | Meaning | Values | Empty / zero means | Checked against source |
+|---|---|---|---|---|---|---|
+| `run_id` | UUID |  | run identifier | not nil |  |  |
+| `version` | LowCardinality(String) |  | model version | present |  |  |
+| `variant` | String |  | run variant | lower-case words (may be empty) |  |  |
+| `status` | LowCardinality(String) |  | running | one of the three |  |  |
+| `hostname` | LowCardinality(String) |  | training host | present |  |  |
+| `git_sha` | String |  | commit trained from | recorded |  |  |
+| `started_at` | DateTime |  | start | not in the future |  |  |
+| `completed_at` | Nullable(DateTime) |  | end | present exactly when completed |  |  |
+| `wall_seconds` | Nullable(UInt32) |  | wall-clock seconds | present when completed |  |  |
+| `config_json` | String |  | the run's config file | recorded (not empty or {}) |  |  |
+| `dnn_dim` | UInt8 |  | trunk input dimension | positive |  |  |
+| `hidden_dim` | UInt16 |  | hidden dimension | positive |  |  |
+| `input_dim` | UInt8 |  | total input dimension | at least dnn_dim |  |  |
+| `training_epochs` | UInt16 |  | configured epochs | positive |  |  |
+| `batch_size` | UInt32 |  | batch size | positive |  |  |
+| `trunk_lr` | Float64 |  | trunk learning rate | in (0, 1) |  |  |
+| `sidecar_lr` | Float64 |  | sidecar learning rate | in (0, 1) |  |  |
+| `wspr_sample` | UInt32 |  | WSPR rows sampled | positive |  |  |
+| `rbn_full_sample` | UInt32 |  | RBN rows sampled (0 = disabled) | at most 1e9 |  |  |
+| `rbn_dx_upsample` | UInt16 |  | DXpedition upsample factor | at least 1 |  |  |
+| `contest_upsample` | UInt16 |  | contest upsample factor | at least 1 |  |  |
+| `total_train_rows` | UInt32 |  | training rows after split | positive when completed |  |  |
+| `total_val_rows` | UInt32 |  | validation rows | positive when completed |  |  |
+| `data_date_min` | Nullable(Date) |  | earliest training date | recorded when completed |  |  |
+| `data_date_max` | Nullable(Date) |  | latest training date | recorded when completed |  |  |
+| `features` | Array(String) |  | ordered feature list | not empty |  |  |
+| `val_rmse` | Nullable(Float32) |  | best validation RMSE | present when completed, positive |  |  |
+| `val_pearson` | Nullable(Float32) |  | best validation Pearson | -1..1 |  |  |
+| `sfi_benefit` | Nullable(Float32) |  | SFI sidecar benefit | not negative |  |  |
+| `storm_cost` | Nullable(Float32) |  | Kp sidecar storm cost | not negative |  |  |
+| `best_epoch` | Nullable(UInt16) |  | epoch with the lowest validation loss | within the configured epochs |  |  |
+| `tst_900_score` | String |  | TST-900 result, n/m | empty or n/m |  |  |
+| `tst_901_delta` | Nullable(Float32) |  | 10 m day/night SNR delta | within ±30 dB |  |  |
+| `notes` | String |  | free-form notes | under 10,000 characters |  |  |
+| `updated_at` | DateTime |  | version key | not before started_at |  |  |
+
+### Defects: ours (to fix)
+
+| Id | Defect | Rows | Detail | Fix |
+|---|---|--:|---|---|
+| OURS-1 | gaps in the record |  | git_sha for 1 of 22 runs; config_json empty for 4; data dates missing on 5 completed runs; 6 runs still marked running from 2026-02-23/24; one completed v26 row with zeros for epochs, learning rates and samples | none; recorded, not repaired (frozen). The pipeline's run folders replace it |
+
+### Freshness
+
+- **Expected lag:** none: frozen
+- **Check:** none
+
+### Reconciliation
+
+
+### Published
+
+Not published.
+
+## `validation.dxpedition_contest_paths`
+
+**Layer:** gold · **Status:** active · **Changed in:** 1.0.0
+
+Contest QSOs with a DXpedition: each contest station's logged contact with a catalogued DXpedition during its operating window. About 81,500 rows. Proven paths from rare entities, held out to check the model against a source it didn't train on.
+
+### Derived from
+
+- Tables: `contest.bronze`, `dxpedition.catalog`, `wspr.callsign_grid`
+
+**Reproducible:** yes, from those tables
+
+### Writer
+
+ionis-core scripts/populate_dxpedition_contest_paths.sh, run by hand
+
+| Today | Repo | Input | Scheduled |
+|---|---|---|---|
+| `populate_dxpedition_contest_paths.sh` | IONIS-AI/ionis-core | contest.bronze, dxpedition.catalog, wspr.callsign_grid | no |
+
+### Consumers
+
+| Consumer | Use |
+|---|---|
+| model validation | cross-source checks on rare paths |
+
+### Storage
+
+ReplacingMergeTree, partitioned by `none`, ordered by `(dxe_callsign, ctr_callsign, band, timestamp)`. 
+
+### Columns
+
+| Column | Type | Unit | Meaning | Values | Empty / zero means | Checked against source |
+|---|---|---|---|---|---|---|
+| `dxe_callsign` | String |  | DXpedition callsign (GDXF catalog) | callsign shape |  |  |
+| `dxe_entity` | String |  | DXCC entity name | present |  |  |
+| `dxe_grid` | FixedString(4) |  | DXpedition grid square (catalog) | a real grid square |  |  |
+| `ctr_callsign` | String |  | contester callsign | callsign shape |  |  |
+| `ctr_grid` | FixedString(4) |  | contester grid square (wspr.callsign_grid) | a real grid square |  |  |
+| `band` | Int32 |  | IONIS band code | 102-111 |  |  |
+| `timestamp` | DateTime |  | observation time | 2005 to now |  |  |
+| `hour_utc` | UInt8 |  | hour of timestamp | equals toHour(timestamp) |  |  |
+| `month` | UInt8 |  | month of timestamp | equals toMonth(timestamp) |  |  |
+| `day_of_year` | UInt16 |  | day of year of timestamp | equals toDayOfYear(timestamp) |  |  |
+| `contest` | LowCardinality(String) |  | contest id | present |  |  |
+| `mode` | LowCardinality(String) |  | CW | one of the four |  |  |
+| `sfi` | Float32 |  | daily SFI | 50-400 sfu |  |  |
+| `kp` | Float32 |  | daily mean Kp | 0-9 |  |  |
+| `distance_km` | Float32 |  | great-circle distance | 1-20038 km |  |  |
+| `updated_at` | DateTime |  | build time | not in the future |  |  |
+
+### Defects: ours (to fix)
+
+| Id | Defect | Rows | Detail | Fix |
+|---|---|--:|---|---|
+| OURS-1 | one row off HF | 1 | band code 5 | build from contest.silver |
+| OURS-2 | two rows with no contest | 2 |  | build from contest.silver |
+| OURS-3 | positions from wspr.callsign_grid and the entity's grid |  | inherits wspr.callsign_grid OURS-1 and dxpedition.catalog OURS-3 | measured positions, with grid_source |
+
+### Freshness
+
+- **Expected lag:** none; rebuilt by hand
+- **Check:** none
+
+### Reconciliation
+
+- Against **contest.bronze:** every row matches a logged QSO with a catalogued callsign inside its window
+
+### Published
+
+Not published.
+
+## `validation.model_results`
+
+**Layer:** gold · **Status:** active · **Changed in:** 1.0.0
+
+A model's predicted SNR against the observed SNR for every signature path it was scored on, with the path's solar conditions. About 33.5 million rows from the February 2026 scoring runs, PSK Reporter signatures scored twice (source pskr_sig and pskr_sig_no_override, 16.7 million each).
+
+### Derived from
+
+- Tables: `pskr.signatures`, `the scored model`
+
+**Reproducible:** only with the same model and pskr.signatures as built in February 2026
+
+### Writer
+
+ionis-training tools/score_model.py
+
+| Today | Repo | Input | Scheduled |
+|---|---|---|---|
+| `score_model.py` | IONIS-AI/ionis-training | a trained model, pskr.signatures | no |
+
+### Consumers
+
+| Consumer | Use |
+|---|---|
+| model evaluation | error by band, hour, path and source |
+
+### Storage
+
+MergeTree, partitioned by `none`, ordered by `(source, band, hour, tx_grid_4, rx_grid_4)`. 
+
+### Columns
+
+| Column | Type | Unit | Meaning | Values | Empty / zero means | Checked against source |
+|---|---|---|---|---|---|---|
+| `run_id` | UUID |  | scoring run | not nil |  |  |
+| `run_timestamp` | DateTime |  | when the run scored | not in the future |  |  |
+| `model_version` | LowCardinality(String) |  | model identifier | vNN |  |  |
+| `source` | LowCardinality(String) |  | ground-truth source | a named source |  |  |
+| `profile` | LowCardinality(String) |  | station profile for the link budget | present |  |  |
+| `tx_grid_4` | FixedString(4) |  | transmitter grid square | a real grid square |  |  |
+| `rx_grid_4` | FixedString(4) |  | receiver grid square | a real grid square |  |  |
+| `band` | Int32 |  | IONIS band code | 102-111 |  |  |
+| `hour` | UInt8 |  | UTC hour | 0-23 |  |  |
+| `month` | UInt8 |  | month | 1-12 |  |  |
+| `distance_km` | UInt32 |  | great-circle distance | 1-20038 km |  |  |
+| `azimuth` | UInt16 |  | bearing | 0-359 |  |  |
+| `actual_snr` | Float32 |  | observed SNR | within ±50 dB |  |  |
+| `actual_mode` | LowCardinality(String) |  | observed mode | a mode in validation.mode_thresholds |  |  |
+| `predicted_snr` | Float32 |  | model prediction | finite, within ±60 dB |  |  |
+| `snr_error` | Float32 |  | predicted_snr - actual_snr | equals predicted - actual |  |  |
+| `ft8_viable` | UInt8 |  | 1 if the predicted SNR clears the mode's threshold (validation.mode_thresholds) | 0 or 1 |  |  |
+| `cw_viable` | UInt8 |  | 1 if the predicted SNR clears the mode's threshold (validation.mode_thresholds) | 0 or 1 |  |  |
+| `rtty_viable` | UInt8 |  | 1 if the predicted SNR clears the mode's threshold (validation.mode_thresholds) | 0 or 1 |  |  |
+| `ssb_viable` | UInt8 |  | 1 if the predicted SNR clears the mode's threshold (validation.mode_thresholds) | 0 or 1 |  |  |
+| `mode_hit` | UInt8 |  | 1 if the model predicted viable for the actual mode | 0 or 1 |  |  |
+| `avg_sfi` | Float32 |  | SFI of the scored bucket, carried from the signature table | within 50-400 sfu |  |  |
+| `avg_kp` | Float32 |  | Kp of the scored bucket, carried from the signature table | 0-9 |  |  |
+
+### Defects: ours (to fix)
+
+| Id | Defect | Rows | Detail | Fix |
+|---|---|--:|---|---|
+| OURS-1 | fake zeros copied from pskr.signatures |  | avg_kp 0 on 41.7% of rows against 2.3% of real intervals that month; avg_sfi below 50 on 51,068 rows (down to 3.4, zeros averaged with readings). See pskr.signatures OURS-1 | score against signatures built with NULL for missed joins |
+
+### Freshness
+
+- **Expected lag:** none; written by scoring runs
+- **Check:** none
+
+### Reconciliation
+
+- Against **pskr.signatures:** one row per scored signature
+
+### Published
+
+Not published.
+
+## `validation.quality_test_paths`
+
+**Layer:** gold · **Status:** active · **Changed in:** 1.0.0
+
+100,000 held-out WSPR signature buckets, the ground truth for comparing IONIS with VOACAP (Step K). Each carries the path, band, hour, month, observed SNR and solar conditions.
+
+### Derived from
+
+- Tables: `wspr.signatures_v2_terrestrial`
+
+**Reproducible:** from the signatures it was sampled from, with the script's seed
+
+### Writer
+
+ionis-core scripts/populate_quality_test_paths.sh
+
+| Today | Repo | Input | Scheduled |
+|---|---|---|---|
+| `populate_quality_test_paths.sh` | IONIS-AI/ionis-core | WSPR signatures | no |
+
+### Consumers
+
+| Consumer | Use |
+|---|---|
+| the VOACAP comparison (Step K) | its ground truth |
+
+### Storage
+
+MergeTree, partitioned by `none`, ordered by `(path_id)`. 
+
+### Columns
+
+| Column | Type | Unit | Meaning | Values | Empty / zero means | Checked against source |
+|---|---|---|---|---|---|---|
+| `path_id` | UInt32 |  | sequential id | 1-100000 |  |  |
+| `tx_grid_4` | String |  | transmitter grid square | a real grid square |  |  |
+| `rx_grid_4` | String |  | receiver grid square | a real grid square |  |  |
+| `tx_lat` | Float32 |  | latitude of the grid-square centre | within ±90 |  |  |
+| `tx_lon` | Float32 |  | longitude of the grid-square centre | within ±180 |  |  |
+| `rx_lat` | Float32 |  | latitude of the grid-square centre | within ±90 |  |  |
+| `rx_lon` | Float32 |  | longitude of the grid-square centre | within ±180 |  |  |
+| `band` | Int32 |  | IONIS band code | 102-111 |  |  |
+| `freq_mhz` | Float32 |  | VOACAP frequency for the band | 1.8-30 MHz |  |  |
+| `hour` | UInt8 |  | UTC hour | 0-23 |  |  |
+| `month` | UInt8 |  | month | 1-12 |  |  |
+| `spot_count` | UInt32 |  | spots in the bucket | at least 5 |  |  |
+| `median_snr` | Float32 |  | observed median SNR | within ±50 dB |  |  |
+| `snr_std` | Float32 |  | SNR standard deviation | 0-50 |  |  |
+| `reliability` | Float32 |  | fraction of spots above -20 dB | 0-1 |  |  |
+| `avg_sfi` | Float32 |  | SFI of the bucket | a solar row was found (0 means the join missed) |  |  |
+| `avg_kp` | Float32 |  | Kp of the bucket | 0-9 |  |  |
+| `avg_distance` | UInt32 |  | mean path length | 500-20038 |  |  |
+| `ssn` | Float32 |  | derived sunspot number, max(0, (avg_sfi - 63.7) / 0.727) | equals the formula |  |  |
+
+### Defects: ours (to fix)
+
+| Id | Defect | Rows | Detail | Fix |
+|---|---|--:|---|---|
+| OURS-1 | a missed solar join as avg_sfi 0 | 2,978 | 2,974 also have avg_kp 0 | resample from v2 signatures, which carry NULL |
+| OURS-2 | burst-averaged flux | 7,488 | outside 50-400 (see solar.silver OURS-2) | resample from v2 signatures |
+| OURS-3 | three invalid grid squares | 3 | coordinates past ±90/±180 | resample from v2 signatures |
+
+### Freshness
+
+- **Expected lag:** none; fixed sample
+- **Check:** 100,000 rows
+
+### Reconciliation
+
+
+### Published
+
+Not published.
+
+## `validation.quality_test_voacap`
+
+**Layer:** gold · **Status:** active · **Changed in:** 1.0.0
+
+VOACAP (Method 30) predictions for the 100,000 quality_test_paths: the VOACAP side of the Step K comparison. Empty: the results were lost (OURS-1).
+
+**Open:** Re-run it; the inputs survive. Results now go to files as well as the table.
+
+### Derived from
+
+- Tables: `validation.quality_test_paths`
+
+**Reproducible:** yes: the inputs, VOACAP and its coefficients survive
+
+### Writer
+
+ionis-training scripts, writing a result file as well as the table
+
+| Today | Repo | Input | Scheduled |
+|---|---|---|---|
+| `voacap_quality_test.py` | IONIS-AI/ionis-training | validation.quality_test_paths, VOACAP | no |
+
+### Consumers
+
+| Consumer | Use |
+|---|---|
+| the IONIS-versus-VOACAP comparison | the result the site quoted |
+
+### Storage
+
+MergeTree, partitioned by `none`, ordered by `(path_id)`. 
+
+### Columns
+
+| Column | Type | Unit | Meaning | Values | Empty / zero means | Checked against source |
+|---|---|---|---|---|---|---|
+| `path_id` | UInt32 |  | matches quality_test_paths.path_id | a path in quality_test_paths |  |  |
+| `voacap_snr` | Float32 |  | VOACAP predicted SNR | finite, within ±100 dB |  |  |
+| `voacap_rel` | Float32 |  | circuit reliability | 0-1 |  |  |
+| `voacap_mufday` | Float32 |  | MUF-day fraction | 0-1 |  |  |
+
+### Defects: ours (to fix)
+
+| Id | Defect | Rows | Detail | Fix |
+|---|---|--:|---|---|
+| OURS-1 | the results are lost |  | they existed (the site quoted the Step K comparison) but were written only to this table, with no file copy and no snapshot before 2026-03-15; the table held 0 rows by 2026-09-22. When or how is not known. The project's data dictionary calls it 'never populated', which is wrong. Result tables have been exported daily since 2026-12-09 | re-run; write a result file beside the table |
+
+### Freshness
+
+- **Expected lag:** none; written by a study run
+- **Check:** holds the study's rows
+
+### Reconciliation
+
+
+### Published
+
+Not published.
+
+## `validation.step_i_paths`
+
+**Layer:** gold · **Status:** active · **Changed in:** 1.0.0
+
+Step I: IONIS V12 predictions for contest QSO paths, the recall head-to-head with VOACAP. Empty: the results were lost (OURS-1).
+
+**Open:** Re-run it; the inputs survive. Results now go to files as well as the table.
+
+### Derived from
+
+- Tables: `contest.bronze`
+
+**Reproducible:** yes: the inputs, VOACAP and its coefficients survive
+
+### Writer
+
+ionis-training scripts, writing a result file as well as the table
+
+| Today | Repo | Input | Scheduled |
+|---|---|---|---|
+| `score_model.py` | IONIS-AI/ionis-training | contest QSO paths, the V12 model | no |
+
+### Consumers
+
+| Consumer | Use |
+|---|---|
+| the IONIS-versus-VOACAP comparison | the result the site quoted |
+
+### Storage
+
+MergeTree, partitioned by `none`, ordered by `(year, month, mode)`. 
+
+### Columns
+
+| Column | Type | Unit | Meaning | Values | Empty / zero means | Checked against source |
+|---|---|---|---|---|---|---|
+| `tx_lat` | Float32 |  | latitude | within ±90 |  |  |
+| `tx_lon` | Float32 |  | longitude | within ±180 |  |  |
+| `rx_lat` | Float32 |  | latitude | within ±90 |  |  |
+| `rx_lon` | Float32 |  | longitude | within ±180 |  |  |
+| `freq_mhz` | Float32 |  | frequency | 1.8-30 |  |  |
+| `year` | UInt16 |  | QSO year | 2005 to now |  |  |
+| `month` | UInt8 |  | QSO month | 1-12 |  |  |
+| `hour_utc` | UInt8 |  | QSO hour | 0-23 |  |  |
+| `ssn` | Float32 |  | smoothed sunspot number | 0-400 |  |  |
+| `mode` | LowCardinality(String) |  | contest mode | CW, PH, RY or DG |  |  |
+| `ionis_snr` | Float32 |  | IONIS V12 predicted SNR | finite, within ±100 dB |  |  |
+| `threshold` | Float32 |  | mode band-open threshold | -40 to +20 |  |  |
+| `band_open` | UInt8 |  | 1 if ionis_snr >= threshold | equals the comparison |  |  |
+
+### Defects: ours (to fix)
+
+| Id | Defect | Rows | Detail | Fix |
+|---|---|--:|---|---|
+| OURS-1 | the results are lost |  | they existed (the site quoted the Step K comparison) but were written only to this table, with no file copy and no snapshot before 2026-03-15; the table held 0 rows by 2026-09-22. When or how is not known. The project's data dictionary calls it 'never populated', which is wrong. Result tables have been exported daily since 2026-12-09 | re-run; write a result file beside the table |
+
+### Freshness
+
+- **Expected lag:** none; written by a study run
+- **Check:** holds the study's rows
+
+### Reconciliation
+
+
+### Published
+
+Not published.
+
+## `validation.step_i_voacap`
+
+**Layer:** gold · **Status:** active · **Changed in:** 1.0.0
+
+Step I: VOACAP predictions for the same contest QSO paths. Empty: the results were lost (OURS-1).
+
+**Open:** Re-run it; the inputs survive. Results now go to files as well as the table.
+
+### Derived from
+
+- Tables: `contest.bronze`
+
+**Reproducible:** yes: the inputs, VOACAP and its coefficients survive
+
+### Writer
+
+ionis-training scripts, writing a result file as well as the table
+
+| Today | Repo | Input | Scheduled |
+|---|---|---|---|
+| `voacap_batch_runner.py` | IONIS-AI/ionis-training | contest QSO paths, VOACAP | no |
+
+### Consumers
+
+| Consumer | Use |
+|---|---|
+| the IONIS-versus-VOACAP comparison | the result the site quoted |
+
+### Storage
+
+MergeTree, partitioned by `none`, ordered by `(year, month, mode)`. 
+
+### Columns
+
+| Column | Type | Unit | Meaning | Values | Empty / zero means | Checked against source |
+|---|---|---|---|---|---|---|
+| `tx_lat` | Float32 |  | latitude | within ±90 |  |  |
+| `tx_lon` | Float32 |  | longitude | within ±180 |  |  |
+| `rx_lat` | Float32 |  | latitude | within ±90 |  |  |
+| `rx_lon` | Float32 |  | longitude | within ±180 |  |  |
+| `freq_mhz` | Float32 |  | frequency | 1.8-30 |  |  |
+| `year` | UInt16 |  | QSO year | 2005 to now |  |  |
+| `month` | UInt8 |  | QSO month | 1-12 |  |  |
+| `hour_utc` | UInt8 |  | QSO hour | 0-23 |  |  |
+| `ssn` | Float32 |  | smoothed sunspot number | 0-400 |  |  |
+| `mode` | LowCardinality(String) |  | contest mode | CW, PH, RY or DG |  |  |
+| `voacap_snr` | Float32 |  | VOACAP Method 30 SNR | finite, within ±100 dB |  |  |
+| `voacap_rel` | Float32 |  | circuit reliability | 0-1 |  |  |
+| `voacap_mufday` | Float32 |  | MUF-day fraction | 0-1 |  |  |
+| `threshold` | Float32 |  | mode band-open threshold | -40 to +20 |  |  |
+| `voacap_band_open` | UInt8 |  | 1 if voacap_snr >= threshold | equals the comparison |  |  |
+
+### Defects: ours (to fix)
+
+| Id | Defect | Rows | Detail | Fix |
+|---|---|--:|---|---|
+| OURS-1 | the results are lost |  | they existed (the site quoted the Step K comparison) but were written only to this table, with no file copy and no snapshot before 2026-03-15; the table held 0 rows by 2026-09-22. When or how is not known. The project's data dictionary calls it 'never populated', which is wrong. Result tables have been exported daily since 2026-12-09 | re-run; write a result file beside the table |
+
+### Freshness
+
+- **Expected lag:** none; written by a study run
+- **Check:** holds the study's rows
+
+### Reconciliation
+
+
+### Published
+
+Not published.
+
+## `validation.mode_thresholds`
+
+**Layer:** meta · **Status:** active · **Changed in:** 1.0.0
+
+The SNR each of 15 modes needs to be usable (FT8, CW, SSB...): the reference for turning a predicted SNR into 'workable or not'.
+
+### Derived from
+
+
+**Reproducible:** yes; seeded by ionis-core src/27-mode_thresholds.sql
+
+### Writer
+
+the seed in src/27-mode_thresholds.sql, applied once
+
+| Today | Repo | Input | Scheduled |
+|---|---|---|---|
+| `27-mode_thresholds.sql` | IONIS-AI/ionis-core | fixed values | no |
+
+### Consumers
+
+| Consumer | Use |
+|---|---|
+| model validation and scoring | mode viability |
+
+### Storage
+
+MergeTree, partitioned by `none`, ordered by `(mode)`. 
+
+### Columns
+
+| Column | Type | Unit | Meaning | Values | Empty / zero means | Checked against source |
+|---|---|---|---|---|---|---|
+| `mode` | String |  | ADIF mode name | present |  |  |
+| `family` | LowCardinality(String) |  | threshold family | digital, cw, rtty or phone |  |  |
+| `threshold_db` | Float32 |  | minimum SNR for a viable decode | -40 to +20 |  |  |
+| `description` | String |  | human description | present |  |  |
+
+### Defects: ours (to fix)
+
+| Id | Defect | Rows | Detail | Fix |
+|---|---|--:|---|---|
+| OURS-1 | each mode three times | 30 | the DDL seeds rows into a MergeTree and has been applied three times: 45 rows for 15 modes | a ReplacingMergeTree on mode, or seed only when empty; delete the extra rows |
+
+### Freshness
+
+- **Expected lag:** none; fixed values
+- **Check:** one row per mode
+
+### Reconciliation
+
+
+### Published
+
+Not published.
+
+## `validation.sfi_audit_runs`
+
+**Layer:** meta · **Status:** active · **Changed in:** 1.0.0
+
+The record of the 7 solar-flux clamp audit runs (2026-02-23 to 24): one row per training run under audit, with its recipe, clamp bounds, results and the measured SFI benefit and Kp cost. The record of how the clamp floor was decided.
+
+### Derived from
+
+
+**Reproducible:** no; created by hand during the investigation and kept as history. Its DDL is now ionis-core src/39-validation_sfi_audit.sql
+
+### Writer
+
+none: an audit history, appended by hand during the 2026-02 investigation
+
+| Today | Repo | Input | Scheduled |
+|---|---|---|---|
+| `the AUDIT-03 experiments (by hand)` | IONIS-AI/ionis-training | the audited training runs | no |
+
+### Consumers
+
+| Consumer | Use |
+|---|---|
+| model validation history | what was audited and when |
+
+### Storage
+
+MergeTree, partitioned by `none`, ordered by `(audit_id, run_timestamp)`. 
+
+### Columns
+
+| Column | Type | Unit | Meaning | Values | Empty / zero means | Checked against source |
+|---|---|---|---|---|---|---|
+| `audit_id` | String |  | audit run id | present |  |  |
+| `run_timestamp` | DateTime |  | run time | not in the future |  |  |
+| `description` | String |  | description | present |  |  |
+| `recipe` | String |  | training recipe | present |  |  |
+| `dnn_dim` | UInt8 |  | trunk input dimension | positive |  |  |
+| `iri_buckets` | UInt8 |  | 0 none, 18 ten-unit, 35 five-unit | 0, 18 or 35 |  |  |
+| `clamp_min` | Float32 |  | sidecar clamp bound | 0-10 |  |  |
+| `clamp_max` | Float32 |  | sidecar clamp bound | 0-10 |  |  |
+| `epochs` | UInt16 |  | epochs run | positive |  |  |
+| `best_rmse` | Float32 |  | best RMSE | positive |  |  |
+| `best_pearson` | Float32 |  | best Pearson | -1..1 |  |  |
+| `final_sfi_benefit` | Float32 |  | SFI benefit | not negative |  |  |
+| `final_kp_cost` | Float32 |  | Kp cost | not negative |  |  |
+| `sun_fc1_min` | Float32 |  | sidecar clamp bound | 0-10 |  |  |
+| `sun_fc1_max` | Float32 |  | sidecar clamp bound | 0-10 |  |  |
+| `sun_fc2_min` | Float32 |  | sidecar clamp bound | 0-10 |  |  |
+| `sun_fc2_max` | Float32 |  | sidecar clamp bound | 0-10 |  |  |
+| `storm_fc1_min` | Float32 |  | sidecar clamp bound | 0-10 |  |  |
+| `storm_fc1_max` | Float32 |  | sidecar clamp bound | 0-10 |  |  |
+| `storm_fc2_min` | Float32 |  | sidecar clamp bound | 0-10 |  |  |
+| `storm_fc2_max` | Float32 |  | sidecar clamp bound | 0-10 |  |  |
+| `tst900_passed` | UInt8 |  | TST-900 tests passed | at most the total |  |  |
+| `tst900_total` | UInt8 |  | TST-900 tests run | 0-20 |  |  |
+| `training_minutes` | Float32 |  | training time | not negative |  |  |
+| `notes` | String |  | notes | present |  |  |
+
+### Freshness
+
+- **Expected lag:** none; written per audit
+- **Check:** none
+
+### Reconciliation
+
+
+### Published
+
+Not published.
+
+## `validation.tst900_results`
+
+**Layer:** meta · **Status:** active · **Changed in:** 1.0.0
+
+Per-test outcomes of the TST-900 physics gate for those audit runs (43 rows), joined on audit_id.
+
+### Derived from
+
+
+**Reproducible:** no; created by hand during the investigation and kept as history. Its DDL is now ionis-core src/39-validation_sfi_audit.sql
+
+### Writer
+
+none: an audit history, appended by hand during the 2026-02 investigation
+
+| Today | Repo | Input | Scheduled |
+|---|---|---|---|
+| `the AUDIT-03 experiments (by hand)` | IONIS-AI/ionis-training | the audited training runs | no |
+
+### Consumers
+
+| Consumer | Use |
+|---|---|
+| model validation history | gate results per test |
+
+### Storage
+
+MergeTree, partitioned by `none`, ordered by `(audit_id, test_id)`. 
+
+### Columns
+
+| Column | Type | Unit | Meaning | Values | Empty / zero means | Checked against source |
+|---|---|---|---|---|---|---|
+| `audit_id` | String |  | audit run | a run in sfi_audit_runs |  |  |
+| `run_timestamp` | DateTime |  | run time | not in the future |  |  |
+| `test_id` | String |  | a TST-900 test id: TST-9nn, a lettered variant (TST-901b, defined in ionis-validate tests/test_tst900_band_time.py), or a named gate (ACID, the V26 gate in ionis-training versions/v26-alpha/tests/test_tst900_band_time.py) | TST-9nn, TST-9nn plus a letter, or ACID |  |  |
+| `test_name` | String |  | test name | present |  |  |
+| `passed` | UInt8 |  | 1 passed | 0 or 1 |  |  |
+| `measured_value` | Float32 |  | measured value | finite |  |  |
+| `threshold` | Float32 |  | pass threshold | finite |  |  |
+| `notes` | String |  | notes | present |  |  |
+
+### Freshness
+
+- **Expected lag:** none; written per gate run
+- **Check:** none
+
+### Reconciliation
+
+
+### Published
+
+Not published.
 
 ## `wspr.bronze`
 
-**Layer:** bronze · **Status:** active
+**Layer:** bronze · **Status:** active · **Changed in:** 1.0.0
 
 Every WSPR spot published by WSPRnet since March 2008: one row per spot, as the source reported it. About 13.24 billion rows. Bronze keeps the source's values, garbage included. Curated layers reject or correct; bronze never does.
 
@@ -94,7 +3185,7 @@ MergeTree, partitioned by `toYYYYMM(timestamp)`, ordered by `(timestamp, band, c
 
 | Id | What arrives | Columns | Rows | Curation |
 |---|---|---|--:|---|
-| SOURCE-1 | minutes 0-9 under-reported since 2023-10-16 Months where minutes 0-9 hold less than 0.150 of the spots (about 0.166 is normal): 2023-10 to 2025-05 except 2025-01, with 2025-02 and 2025-05 partly affected. WSPRnet's export keeps few minute 0-9 spots, and wspr.live is depleted the same way. It's permanent upstream; the backfill has recovered every id wspr.live still holds for those minutes. |  | 19 months | time-of-day work uses wspr.bronze_uniform (minutes 10-59) |
+| SOURCE-1 | minutes 0-9 under-reported since 2023-10-16 Months where minutes 0-9 hold less than 0.150 of the spots (about 0.166 is normal): 2023-10 to 2025-05 except 2025-01, with 2025-02 and 2025-05 partly affected. WSPRnet's export keeps few minute 0-9 spots, and wspr.live is depleted the same way. It's permanent upstream; the backfill has recovered every id wspr.live still holds for those minutes. |  | 19 months | time-of-day work uses wspr.bronze_uniform (minutes 10-59). WsprDaemon's own uploads restore about half the minute 0-9 spots for WsprDaemon receivers (about 195 million in the depleted months); they go into a separate table tagged with their source, never into bronze |
 | SOURCE-2 | receiver name isn't a callsign | reporter | 56,309,434 | reject from silver |
 | SOURCE-3 | transmitter name isn't a callsign | callsign | 1,550 | reject from silver |
 | SOURCE-4 | invalid Maidenhead locator | reporter_grid, grid | 213,161 | reject from silver |
@@ -108,7 +3199,7 @@ MergeTree, partitioned by `toYYYYMM(timestamp)`, ordered by `(timestamp, band, c
 | SOURCE-12 | timestamp off the mode's minute grid | timestamp | 2,616,963 | reject from silver |
 | SOURCE-13 | version not reported | version | 1,802,880,170 | none needed; empty means not reported |
 | SOURCE-14 | re-uploads under a new id (2026-05 only) |  | 60,578 | flag as a re-upload in silver; the deduplicated view keeps one row per (reporter, callsign, timestamp, frequency, snr) |
-| SOURCE-15 | balloon and telemetry transmitters, not stations (2025, HF, distance 500 km or more) Telemetry from balloons and other trackers uses transmitter "callsigns" starting with Q, 0 or 1 that encode data, not a station. The existing balloon lists catch about 0.02% of them. The 1,550 in SOURCE-3 don't cover these. | callsign | 12,152,177 | reject callsigns starting with Q or 0; reject those starting with 1 unless they have the structure of a real callsign (1A is a DXCC entity); also reject the known balloon lists (velocity by day, type-2 telemetry) |
+| SOURCE-15 | balloon and telemetry transmitters, not stations (2008-03 to 2026-12-10, HF, 500 km or more; rising fast: 12,152,177 in 2025 and 18,831,779 in 2026 so far) Telemetry from balloons and other trackers uses transmitter "callsigns" starting with Q, 0 or 1 that encode data, not a station. The existing balloon lists catch about 0.02% of them. The 1,550 in SOURCE-3 don't cover these. | callsign | 47,597,461 | reject callsigns starting with Q or 0; reject those starting with 1 unless they have the structure of a real callsign (1A is a DXCC entity); also reject the known balloon lists (velocity by day, type-2 telemetry) |
 | SOURCE-16 | singletons, possible false decodes (not yet measured) A transmission heard by only one receiver in its cycle and band may be a false decode, or a genuine rare opening. | callsign, reporter |  | flag, never reject: a `singleton` flag in silver (distinct receivers per transmitter, cycle and band), so genuine rare openings survive |
 
 ### Freshness
@@ -125,3 +3216,996 @@ MergeTree, partitioned by `toYYYYMM(timestamp)`, ordered by `(timestamp, band, c
 ### Published
 
 Bronze itself isn't published. ham-stats.com reads it directly today for its WSPR totals; the spec's rule is that a public figure comes from a curated table, so those figures move to silver or gold in the fix package.
+
+## `wspr.bronze_uniform`
+
+**Layer:** bronze · **Status:** active · **Changed in:** 1.0.0
+
+wspr.bronze without minutes 0-9 of each hour: a view, for time-of-day work. Since 2023-10-16 WSPRnet has under-reported minutes 0-9 (wspr.bronze SOURCE-1), so a share-by-minute or share-by-hour figure from bronze is biased; this view is uniform across the whole record.
+
+### Derived from
+
+- Tables: `wspr.bronze`
+
+**Reproducible:** yes; it's a view
+
+### Writer
+
+ionis-core src/38-wspr_bronze_uniform.sql (the view's definition)
+
+| Today | Repo | Input | Scheduled |
+|---|---|---|---|
+| `38-wspr_bronze_uniform.sql` | IONIS-AI/ionis-core | wspr.bronze | no |
+
+### Consumers
+
+| Consumer | Use |
+|---|---|
+| none yet | meant for time-of-day analysis; nothing reads it today |
+
+### Columns
+
+| Column | Type | Unit | Meaning | Values | Empty / zero means | Checked against source |
+|---|---|---|---|---|---|---|
+| `all of wspr.bronze's` | as wspr.bronze |  | as wspr.bronze | as wspr.bronze, with toMinute(timestamp) >= 10 |  |  |
+
+### Defects: ours (to fix)
+
+| Id | Defect | Rows | Detail | Fix |
+|---|---|--:|---|---|
+| OURS-1 | inherits wspr.bronze's defects |  | the same rows minus minutes 0-9: frequency in whole MHz on 11,386,609,584 rows, and so on | as wspr.bronze |
+
+### Defects: source (garbage in, handled by curation)
+
+| Id | What arrives | Columns | Rows | Curation |
+|---|---|---|--:|---|
+| SOURCE-1 | inherits wspr.bronze's source classes |  |  | as wspr.bronze |
+
+### Freshness
+
+- **Expected lag:** as wspr.bronze
+- **Check:** as wspr.bronze
+
+### Reconciliation
+
+- Against **wspr.bronze:** holds no minute 0-9 row; every other bronze row is in it
+
+### Published
+
+Not published.
+
+## `wspr.wsprdaemon_raw`
+
+**Layer:** bronze · **Status:** active · **Changed in:** 1.0.0
+
+WSPR spots from WsprDaemon receivers' own uploads, minutes 0-9 only, for the months WSPRnet under-reported (2023-10 to 2025-05). They restore about half of what WSPRnet's export lost, for WsprDaemon receivers. Kept separate from wspr.bronze and tagged with their source, never merged into it. About 22 million rows so far, from 557 of the 609 planned days.
+
+### Derived from
+
+- **WsprDaemon spot database:** one Parquet file per UTC day, minutes 0-9. Kept: every file unaltered; each loaded day equals its file on 13 columns.
+
+**Reproducible:** yes, from the daily files
+
+### Writer
+
+The WsprDaemon backfill, merged into ionis-apps, downloading to files first and loading from them (as it does today). The download resumes after the current milestone.
+
+| Today | Repo | Input | Scheduled |
+|---|---|---|---|
+| `wsprdaemon-backfill.sh` | IONIS-AI/ionis-apps (branch not yet merged) | WsprDaemon daily files | no |
+
+### Consumers
+
+| Consumer | Use |
+|---|---|
+| none yet | meant to restore minute 0-9 coverage in curated WSPR data |
+
+### Storage
+
+MergeTree, partitioned by `toYYYYMM(time)`, ordered by `(time, rx_sign, tx_sign)`. 
+
+### Columns
+
+| Column | Type | Unit | Meaning | Values | Empty / zero means | Checked against source |
+|---|---|---|---|---|---|---|
+| `time` | DateTime | UTC | start of the transmission window | minutes 0-9, on a whole minute |  |  |
+| `band` | Int16 | metres | WsprDaemon's band | 2200 to 2 | 9999 or 0: not a band WsprDaemon names |  |
+| `rx_sign` | LowCardinality(String) |  | receiver's callsign | present |  |  |
+| `rx_lat` | Float32 | degrees | receiver latitude | -90 to +90 | -999: unknown (WsprDaemon's placeholder) |  |
+| `rx_lon` | Float32 | degrees | receiver longitude | -180 to +180 | -999: unknown |  |
+| `rx_loc` | LowCardinality(String) |  | receiver's Maidenhead locator | 4 or 6 characters |  |  |
+| `tx_sign` | LowCardinality(String) |  | transmitter's callsign | present |  |  |
+| `tx_lat` | Float32 | degrees | transmitter latitude | -90 to +90 | -999: unknown |  |
+| `tx_lon` | Float32 | degrees | transmitter longitude | -180 to +180 | -999: unknown |  |
+| `tx_loc` | LowCardinality(String) |  | transmitter's Maidenhead locator | 4 or 6 characters |  |  |
+| `distance` | Int32 | km | short-path great-circle distance | 0 to 20038 | -999: unknown |  |
+| `azimuth` | Int16 | degrees | short-path bearing | 0 to 360 | -999: unknown |  |
+| `rx_azimuth` | Int16 | degrees | short-path bearing | 0 to 360 | -999: unknown |  |
+| `frequency` | UInt64 | Hz | received frequency | frequency_mhz in Hz |  |  |
+| `power` | Int8 | dBm | transmitter power | 0 to 60 |  |  |
+| `snr` | Int8 | dB | signal-to-noise ratio | -50 to +50 |  |  |
+| `drift` | Int8 | Hz per minute | drift as decoded | -4 to +4 |  |  |
+| `version` | LowCardinality(Nullable(String)) |  | decoder version | NULL, as WsprDaemon serves it |  |  |
+| `code` | Int8 |  | the mode, coded as WSPRnet codes it | -1, 0, 1, 2, 3, 4, 5, 8 |  |  |
+| `frequency_mhz` | Float64 | MHz | received frequency | 0.1 to 1300 |  |  |
+| `rx_id` | LowCardinality(String) |  | WsprDaemon's receiver id | present |  |  |
+| `v_lat` | Float32 | degrees | WsprDaemon's vertex latitude | -90 to +90 | -999: unknown |  |
+| `v_lon` | Float32 | degrees | WsprDaemon's vertex longitude | -180 to +180 | -999: unknown |  |
+| `c2_noise` | Float32 | dBm | noise level from the C2 file | -200 to 0 | -999: not measured |  |
+| `sync_quality` | UInt16 |  | decoder sync quality | 0 to 10000 |  |  |
+| `dt` | Float32 | seconds | time offset | -10 to +10 |  |  |
+| `decode_cycles` | UInt32 |  | decoder cycles | under 100000 |  |  |
+| `jitter` | Int16 | Hz | frequency jitter | -100 to +100 |  |  |
+| `rms_noise` | Float32 | dBm | RMS noise level | -200 to 0 | -999: not measured |  |
+| `blocksize` | UInt16 |  | decoder block size | 0 to 4 |  |  |
+| `metric` | Int32 |  | decoder metric | -1000 to 100000 |  |  |
+| `osd_decode` | UInt8 |  | 1 if decoded by ordered-statistics decoding | 0 or 1 |  |  |
+| `nhardmin` | UInt16 |  | hard errors in the decode | 0 to 200 |  |  |
+| `ipass` | UInt8 |  | decoder pass | 0 to 3 |  |  |
+| `proxy_upload` | UInt8 |  | 1 if uploaded by proxy | 0 or 1 |  |  |
+| `ov_count` | UInt32 |  | ADC overload count | under 1e9 |  |  |
+| `rx_status` | LowCardinality(String) |  | receiver status | present |  |  |
+| `band_m` | Int16 | metres | band (a duplicate of band) | equals band |  |  |
+| `id` | UInt64 |  | none: WsprDaemon's files have no id, so it is always 0 | 0 (see OURS-1) |  |  |
+| `ingested_at` | DateTime |  | WsprDaemon's own ingest time, as served (always 1970-01-01) | 1970-01-01 (see OURS-1) |  |  |
+| `fetched_day` | Date |  | the UTC day of the spots | 2023-10-01 to 2025-05-31 |  |  |
+| `source` | LowCardinality(String) |  | where the row came from | wsprdaemon |  |  |
+
+### Defects: ours (to fix)
+
+| Id | Defect | Rows | Detail | Fix |
+|---|---|--:|---|---|
+| OURS-1 | two columns carry nothing | 21,979,802 | id is always 0 (the files have no id) and ingested_at is WsprDaemon's 1970-01-01, so the table records no load time of its own | drop id; record a real load time |
+| OURS-2 | the loader isn't merged |  | wsprdaemon-backfill.sh is on an unmerged ionis-apps branch | merge it |
+
+### Defects: source (garbage in, handled by curation)
+
+| Id | What arrives | Columns | Rows | Curation |
+|---|---|---|--:|---|
+| SOURCE-1 | unknown positions | rx_lat, rx_lon, tx_lat, tx_lon, v_lat, v_lon, distance, azimuth, rx_azimuth | 501,161 | read -999 as unknown; silver recomputes position from the locators |
+| SOURCE-2 | noise not measured | c2_noise, rms_noise | 21,477 | read -999 as unknown |
+| SOURCE-3 | transmitter locator not valid | tx_loc | 501,154 | reject from silver |
+| SOURCE-4 | not a band WsprDaemon names | band | 7,200 | reject from silver |
+| SOURCE-5 | power outside 0-60 or SNR outside ±50 | power, snr | 651 | reject from silver |
+| SOURCE-6 | the same spot from more than one upload same time, receiver, transmitter and band |  | 8,487,909 | flag as a re-upload in silver; the deduplicated view keeps one |
+
+### Freshness
+
+- **Expected lag:** none; a fixed range, 2023-10 to 2025-05
+- **Check:** 557 of 609 planned days loaded
+
+### Reconciliation
+
+- Against **the daily files:** every loaded day equals its file on 13 columns
+
+### Published
+
+Not published.
+
+## `wspr.balloon_callsigns_v2`
+
+**Layer:** silver · **Status:** active · **Changed in:** 1.0.0
+
+Transmitters flagged as balloons or telemetry, so the signature build can leave them out. Two kinds: a callsign heard from 45 or more different grid squares in one day (it's moving), and type-2 telemetry callsigns that never appear as a station. 1,495 rows.
+
+**Open:** These lists catch about 0.02% of the telemetry in wspr.bronze (SOURCE-15). Silver's prefix rule replaces them as the main filter; whether the lists are kept beside it is decided with silver.
+
+### Derived from
+
+- Tables: `wspr.bronze`, `wspr.callsign_grid`
+
+**Reproducible:** yes, from wspr.bronze and wspr.callsign_grid
+
+### Writer
+
+ionis-core scripts/populate_balloon_callsigns.sh
+
+| Today | Repo | Input | Scheduled |
+|---|---|---|---|
+| `populate_balloon_callsigns.sh` | IONIS-AI/ionis-core | wspr.bronze, wspr.callsign_grid | no |
+
+### Consumers
+
+| Consumer | Use |
+|---|---|
+| WSPR signature build | excludes these transmitters from wspr.signatures_v2_terrestrial |
+| balloon callsign dataset | published as the v1.0 balloon callsign list |
+
+### Storage
+
+MergeTree, partitioned by `none`, ordered by `(callsign, flag_date)`. 
+
+### Columns
+
+| Column | Type | Unit | Meaning | Values | Empty / zero means | Checked against source |
+|---|---|---|---|---|---|---|
+| `callsign` | String |  | the flagged transmitter | upper case, no blanks |  |  |
+| `flag_reason` | LowCardinality(String) |  | why it's flagged | velocity_day (45 or more squares in a day) or type2_telemetry (never seen as a station) |  |  |
+| `flag_date` | Date |  | the day it moved (velocity_day); 1970-01-01 for type2_telemetry, which applies on every day | a date |  |  |
+| `daily_grids` | UInt16 |  | distinct 4-character squares that day | 45 or more for velocity_day; 0 for type2_telemetry |  |  |
+| `total_spots` | UInt64 |  | spots behind the flag | positive |  |  |
+
+### Defects: source (garbage in, handled by curation)
+
+| Id | What arrives | Columns | Rows | Curation |
+|---|---|---|--:|---|
+| SOURCE-1 | moving transmitters (balloons) | callsign | 1,495 | this table is the curation: the flagged transmitters are excluded from the signatures |
+
+### Freshness
+
+- **Expected lag:** none; rebuilt before each signature build
+- **Check:** the signature build refuses fewer than 100 rows
+
+### Reconciliation
+
+
+### Published
+
+| Figure | Where | Conforms to | Meaning | Query |
+|---|---|---|---|---|
+| balloon callsign list (v1.0 tools) | SourceForge | none: v1.0 predates the spec | this table as built for v1.0, both flag kinds | `SELECT * FROM wspr.balloon_callsigns_v2` |
+
+## `wspr.callsign_grid`
+
+**Layer:** silver · **Status:** active · **Changed in:** 1.0.0
+
+Each callsign's usual Maidenhead locator: the most common grid it reported on WSPR, as transmitter or receiver. It places RBN skimmers and contest stations, whose own data carry no grid. About 3.68 million callsigns.
+
+### Derived from
+
+- Tables: `wspr.bronze`
+
+**Reproducible:** yes for the WSPR rows; not for the contest-log rows (OURS-1)
+
+### Writer
+
+ionis-core scripts/populate_callsign_grid.sh, from wspr.bronze only
+
+| Today | Repo | Input | Scheduled |
+|---|---|---|---|
+| `populate_callsign_grid.sh` | IONIS-AI/ionis-core | wspr.bronze | no |
+| `contest-ingest --enrich` | IONIS-AI/ionis-apps | GRID-LOCATOR lines in contest logs | no |
+
+### Consumers
+
+| Consumer | Use |
+|---|---|
+| contest ingest | places contest stations by callsign |
+| RBN and contest signature builds | places skimmers and stations by callsign |
+| wspr.balloon_callsigns_v2 | finds type-2 telemetry callsigns (never seen as a station) |
+
+### Storage
+
+ReplacingMergeTree(last_seen), partitioned by `none`, ordered by `(callsign)`. one row per callsign survives a merge, the one with the latest last_seen. Read with FINAL.
+
+### Columns
+
+| Column | Type | Unit | Meaning | Values | Empty / zero means | Checked against source |
+|---|---|---|---|---|---|---|
+| `callsign` | String |  | the station | upper case, no blanks |  |  |
+| `grid` | FixedString(6) |  | its most common 6-character locator | Maidenhead 4 or 6 |  |  |
+| `grid_4` | FixedString(4) |  | its field and square | the first 4 characters of grid |  |  |
+| `spot_count` | UInt32 |  | WSPR spots behind the grid | positive |  |  |
+| `last_seen` | Date |  | its latest spot | 2008-03 to today |  |  |
+
+### Defects: ours (to fix)
+
+| Id | Defect | Rows | Detail | Fix |
+|---|---|--:|---|---|
+| OURS-1 | a second writer replaces measured rows with contest-log rows | 23,680 | contest-ingest --enrich inserts a grid from a contest log's header with spot_count 0 and last_seen set to the day it ran (2026-02-08). The table keeps the row with the latest last_seen, so these replace the WSPR-measured grid for any callsign last heard on WSPR before that day. It also pads a 4-character grid with "MM", inventing a subsquare: 1,372 rows. | one writer; enrichment never overwrites a measured row. Contest-log grids go to their own table, as a separate source |
+| OURS-2 | garbage from bronze reaches a curated table | 328 | invalid grids (326) and lower-case callsigns (2) | build from silver |
+
+### Freshness
+
+- **Expected lag:** none; rebuilt by hand
+- **Check:** none yet
+
+### Reconciliation
+
+
+### Published
+
+Not published.
+
+## `wspr.silver`
+
+**Layer:** silver · **Status:** planned · **Changed in:** 1.0.0
+
+Every WSPR spot that's a real observation, one row per spot, cleaned and flagged but never aggregated: the curated layer every WSPR signature and figure is built from. Not built yet. Rows that aren't real spots (telemetry, impossible values) are rejected and counted; rows that could be real but are unusual (singletons, long path, re-uploads) are kept and flagged.
+
+### Planned (not built yet)
+
+The fix package builds to this:
+
+- one row per spot; aggregation happens only in gold
+- rejected (not in silver, counted per class): telemetry callsigns (Q, 0, or 1 without a real callsign's structure, plus the balloon lists), invalid locators, SNR outside -50..+50, power outside 0..60, drift outside -4..+4, out of every amateur band, off the mode's minute grid
+- flagged (kept): singleton, long-path class (60, 40, 30 and 17 m), re-upload, minute 0-9 in the depleted months (coverage unknown)
+- transmit power and station identity kept on every row
+- mode decoded from the source's code, with a flag where it's ambiguous (FST4W-120 and -900 sent as 1 before 2023-01-16)
+- distance and bearing recomputed from the locators, short path, with the long-path class beside them
+- frequency in Hz from the raw files (wspr.bronze OURS-1 fixed upstream)
+- room for opportunity rows: receiver listening and transmitter active but not decoded, with a trial state of decoded, not decoded or unknown, filled later from WsprDaemon noise records
+- a source tag: WSPRnet archive, wspr.live, or WsprDaemon
+
+### Derived from
+
+- Tables: `wspr.bronze`, `wspr.wsprdaemon_raw`, `wspr.balloon_callsigns_v2`
+
+**Reproducible:** yes; silver is rebuilt from bronze and the WsprDaemon table at any time
+
+### Writer
+
+one curation program, defined by the fix package, from bronze only
+
+### Consumers
+
+| Consumer | Use |
+|---|---|
+| WSPR signature build (v2) | the only input to wspr.signatures_v2 |
+| IONIS model training (V28) | spot-level rows for narrow time buckets and opportunity counts |
+| ham-stats.com | public WSPR figures, instead of bronze |
+
+### Columns
+
+| Column | Type | Unit | Meaning | Values | Empty / zero means | Checked against source |
+|---|---|---|---|---|---|---|
+| `spot_id` | UInt64 |  | the source's spot id (WSPRnet's; WsprDaemon rows get one derived from the spot) | unique per spot |  |  |
+| `source` | Enum: wsprnet, wspr_live, wsprdaemon |  | where the spot came from | one of the three |  |  |
+| `trial_state` | Enum: decoded, not_decoded, unknown |  | decoded for a spot; the other two for opportunity rows (planned) | one of the three |  |  |
+| `timestamp` | DateTime | UTC | start of the transmission window | on the mode's minute grid |  |  |
+| `mode` | Enum: WSPR-2, WSPR-15, FST4W-120, FST4W-300, FST4W-900, FST4W-1800 |  | the mode | one of the six |  |  |
+| `mode_ambiguous` | Bool |  | true before 2023-01-16 when the source sent 1, which also covered FST4W-120 and -900 | true or false |  |  |
+| `tx_call` | String |  | transmitting station | a real callsign's structure |  |  |
+| `rx_call` | String |  | receiving station (receiver suffix kept) | a real callsign's structure |  |  |
+| `tx_grid` | FixedString(6) |  | transmitter locator | Maidenhead 4 or 6 |  |  |
+| `rx_grid` | FixedString(6) |  | receiver locator | Maidenhead 4 or 6 |  |  |
+| `band` | Int32 |  | IONIS band code | an amateur band |  |  |
+| `frequency_hz` | UInt64 | Hz | received frequency | inside the band |  |  |
+| `snr` | Nullable(Int8) | dB in 2500 Hz | signal-to-noise ratio | -50 to +50 | NULL on an opportunity row (not decoded) |  |
+| `power_dbm` | Int8 | dBm | transmit power as the WSPR message encodes it | 0 to 60 |  |  |
+| `drift` | Int8 | Hz per minute | drift as decoded | -4 to +4 |  |  |
+| `distance_km` | UInt32 | km | short-path great-circle distance between the locators | 0 to 20038 |  |  |
+| `azimuth` | UInt16 | degrees | short-path bearing | 0 to 359 |  |  |
+| `path_class` | Enum: same_square, short, long_possible |  | how the spot may have travelled. long_possible follows VK7JJ's heuristic: short path longer than about 4,000 km, the path's midpoint within about 3 hours of local noon, on 60, 40, 30 or 17 m. It is a classification, not proof that the signal took the long path | one of the three |  |  |
+| `is_singleton` | Bool |  | only receiver of this transmitter in its cycle and band | true or false |  |  |
+| `is_reupload` | Bool |  | repeats an earlier spot (receiver, transmitter, time, frequency, SNR) under a new id | true or false |  |  |
+| `coverage_unknown` | Bool |  | minutes 0-9 in a month WSPRnet under-reported | true or false |  |  |
+
+### Freshness
+
+- **Expected lag:** as wspr.bronze, plus the curation run
+- **Check:** silver's newest spot within a day of bronze's
+
+### Reconciliation
+
+- Against **wspr.bronze:** silver rows plus rejected rows (by class) equal bronze rows
+
+### Published
+
+Not published itself; ham-stats.com's WSPR figures move here from bronze.
+
+## `wspr.gold_continuous`
+
+**Layer:** gold · **Status:** retired · **Changed in:** 1.0.0
+
+A 10-million-spot WSPR training sample from an earlier model phase, drawn from wspr.bronze with inverse-frequency weighting over sunspot number and latitude. Kept so the models trained on it stay reproducible; nothing current reads it.
+
+### Derived from
+
+- Tables: `wspr.bronze`, `solar.bronze (retired)`
+
+**Reproducible:** no; its solar input is retired
+
+### Writer
+
+none (retired)
+
+| Today | Repo | Input | Scheduled |
+|---|---|---|---|
+| `populate_continuous.sh` | IONIS-AI/ionis-core | wspr.bronze, the former solar.bronze | no |
+
+### Consumers
+
+| Consumer | Use |
+|---|---|
+| none | earlier model phases; nothing has read it since 2026-09 |
+
+### Storage
+
+MergeTree, partitioned by `none`, ordered by `(band, cityHash64(tx_grid, rx_grid))`. 
+
+### Columns
+
+| Column | Type | Unit | Meaning | Values | Empty / zero means | Checked against source |
+|---|---|---|---|---|---|---|
+| `snr` | Int8 | dB | SNR of the spot | -50 to +50 |  |  |
+| `distance` | UInt32 | km | short-path distance | 1 to 20038 |  |  |
+| `band` | Int32 |  | IONIS band code | 102-111 |  |  |
+| `hour` | UInt8 | UTC | hour of day | 0-23 |  |  |
+| `month` | UInt8 |  | month | 1-12 |  |  |
+| `azimuth` | UInt16 | degrees | short-path bearing | 0 to 360 |  |  |
+| `tx_grid` | String |  | transmitter's Maidenhead locator | 4 or 6 characters |  |  |
+| `rx_grid` | String |  | receiver's Maidenhead locator | 4 or 6 characters |  |  |
+| `ssn` | Float32 |  | sunspot number | 0 to 600 |  |  |
+| `sfi` | Float32 | solar flux units | 10.7 cm solar flux | 50 to 400 | 0 means the solar join missed |  |
+| `kp` | Float32 |  | planetary Kp | 0 to 9 |  |  |
+| `midpoint_lat` | Float32 | degrees | mean latitude of the two grid centres | -90 to +90 |  |  |
+| `sampling_weight` | Float32 |  | 1 / sqrt(density(ssn, latitude)) | finite and positive |  |  |
+| `sfi_dist_interact` | Float32 |  | sfi × log10(distance) | as the formula |  |  |
+
+### Defects: ours (to fix)
+
+| Id | Defect | Rows | Detail | Fix |
+|---|---|--:|---|---|
+| OURS-1 | invalid grids passed into the sample | 3,232 | and from them midpoint_lat beyond ±90 (833 rows) | none; retired |
+| OURS-2 | a missed solar join becomes sfi 0 | 47,910 |  | none; retired |
+
+### Defects: source (garbage in, handled by curation)
+
+| Id | What arrives | Columns | Rows | Curation |
+|---|---|---|--:|---|
+| SOURCE-1 | sfi outside 50-400 | sfi | 10,922 | none; retired |
+
+### Freshness
+
+- **Expected lag:** none (retired)
+- **Check:** none
+
+### Reconciliation
+
+
+### Published
+
+Not published.
+
+## `wspr.gold_stratified`
+
+**Layer:** gold · **Status:** retired · **Changed in:** 1.0.0
+
+A 10-million-spot WSPR training sample from an earlier model phase, drawn from wspr.bronze, 2 million spots from each sunspot-number quintile. Kept so the models trained on it stay reproducible; nothing current reads it.
+
+### Derived from
+
+- Tables: `wspr.bronze`, `solar.bronze (retired)`
+
+**Reproducible:** no; its solar input is retired
+
+### Writer
+
+none (retired)
+
+| Today | Repo | Input | Scheduled |
+|---|---|---|---|
+| `populate_stratified.sh` | IONIS-AI/ionis-core | wspr.bronze, the former solar.bronze | no |
+
+### Consumers
+
+| Consumer | Use |
+|---|---|
+| none | earlier model phases; nothing has read it since 2026-09 |
+
+### Storage
+
+MergeTree, partitioned by `none`, ordered by `(ssn_quintile, band, cityHash64(tx_grid, rx_grid))`. 
+
+### Columns
+
+| Column | Type | Unit | Meaning | Values | Empty / zero means | Checked against source |
+|---|---|---|---|---|---|---|
+| `snr` | Int8 | dB | SNR of the spot | -50 to +50 |  |  |
+| `distance` | UInt32 | km | short-path distance | 1 to 20038 |  |  |
+| `band` | Int32 |  | IONIS band code | 102-111 |  |  |
+| `hour` | UInt8 | UTC | hour of day | 0-23 |  |  |
+| `month` | UInt8 |  | month | 1-12 |  |  |
+| `azimuth` | UInt16 | degrees | short-path bearing | 0 to 360 |  |  |
+| `tx_grid` | String |  | transmitter's Maidenhead locator | 4 or 6 characters |  |  |
+| `rx_grid` | String |  | receiver's Maidenhead locator | 4 or 6 characters |  |  |
+| `ssn` | Float32 |  | sunspot number | 0 to 600 |  |  |
+| `sfi` | Float32 | solar flux units | 10.7 cm solar flux | 50 to 400 | 0 means the solar join missed |  |
+| `kp` | Float32 |  | planetary Kp | 0 to 9 |  |  |
+| `ssn_quintile` | UInt8 |  | sunspot-number quintile the spot was drawn from | 1-5 |  |  |
+
+### Defects: ours (to fix)
+
+| Id | Defect | Rows | Detail | Fix |
+|---|---|--:|---|---|
+| OURS-1 | invalid grids passed into the sample | 190 |  | none; retired |
+| OURS-2 | a missed solar join becomes sfi 0 | 24,665 |  | none; retired |
+
+### Defects: source (garbage in, handled by curation)
+
+| Id | What arrives | Columns | Rows | Curation |
+|---|---|---|--:|---|
+| SOURCE-1 | sfi outside 50-400 | sfi | 2,559 | none; retired |
+
+### Freshness
+
+- **Expected lag:** none (retired)
+- **Check:** none
+
+### Reconciliation
+
+
+### Published
+
+Not published.
+
+## `wspr.gold_v6`
+
+**Layer:** gold · **Status:** retired · **Changed in:** 1.0.0
+
+wspr.gold_continuous plus a Kp penalty term, the training sample of an earlier model phase (phase 6). Kept so the models trained on it stay reproducible; nothing current reads it.
+
+### Derived from
+
+- Tables: `wspr.bronze`, `solar.bronze (retired)`
+
+**Reproducible:** no; its solar input is retired
+
+### Writer
+
+none (retired)
+
+| Today | Repo | Input | Scheduled |
+|---|---|---|---|
+| `populate_v6_clean.sh` | IONIS-AI/ionis-core | wspr.bronze, the former solar.bronze | no |
+
+### Consumers
+
+| Consumer | Use |
+|---|---|
+| none | earlier model phases; nothing has read it since 2026-09 |
+
+### Storage
+
+MergeTree, partitioned by `none`, ordered by `(band, cityHash64(tx_grid, rx_grid))`. 
+
+### Columns
+
+| Column | Type | Unit | Meaning | Values | Empty / zero means | Checked against source |
+|---|---|---|---|---|---|---|
+| `snr` | Int8 | dB | SNR of the spot | -50 to +50 |  |  |
+| `distance` | UInt32 | km | short-path distance | 1 to 20038 |  |  |
+| `band` | Int32 |  | IONIS band code | 102-111 |  |  |
+| `hour` | UInt8 | UTC | hour of day | 0-23 |  |  |
+| `month` | UInt8 |  | month | 1-12 |  |  |
+| `azimuth` | UInt16 | degrees | short-path bearing | 0 to 360 |  |  |
+| `tx_grid` | String |  | transmitter's Maidenhead locator | 4 or 6 characters |  |  |
+| `rx_grid` | String |  | receiver's Maidenhead locator | 4 or 6 characters |  |  |
+| `ssn` | Float32 |  | sunspot number | 0 to 600 |  |  |
+| `sfi` | Float32 | solar flux units | 10.7 cm solar flux | 50 to 400 | 0 means the solar join missed |  |
+| `kp` | Float32 |  | planetary Kp | 0 to 9 |  |  |
+| `midpoint_lat` | Float32 | degrees | mean latitude of the two grid centres | -90 to +90 |  |  |
+| `sampling_weight` | Float32 |  | 1 / sqrt(density(ssn, latitude)) | finite and positive |  |  |
+| `sfi_dist_interact` | Float32 |  | sfi × log10(distance) | as the formula |  |  |
+| `kp_penalty` | Float32 |  | 1 - kp / 9 | as the formula |  |  |
+
+### Defects: ours (to fix)
+
+| Id | Defect | Rows | Detail | Fix |
+|---|---|--:|---|---|
+| OURS-1 | invalid grids passed into the sample | 3,232 | and from them midpoint_lat beyond ±90 (833 rows) | none; retired |
+| OURS-2 | a missed solar join becomes sfi 0 | 47,910 |  | none; retired |
+
+### Defects: source (garbage in, handled by curation)
+
+| Id | What arrives | Columns | Rows | Curation |
+|---|---|---|--:|---|
+| SOURCE-1 | sfi outside 50-400 | sfi | 10,922 | none; retired |
+
+### Freshness
+
+- **Expected lag:** none (retired)
+- **Check:** none
+
+### Reconciliation
+
+
+### Published
+
+Not published.
+
+## `wspr.live_conditions`
+
+**Layer:** gold · **Status:** active · **Changed in:** 1.0.0
+
+Current space-weather conditions for the public site, one row every 15 minutes: Kp, ap, solar flux, X-ray flux and a one-line summary. About 8,800 rows since 2026-09.
+
+### Derived from
+
+- **NOAA SWPC:** Kp, ap, 10.7 cm flux and GOES X-ray flux, fetched each run. Kept: not kept; only this row.
+
+**Reproducible:** no; the fetched values aren't kept
+
+### Writer
+
+ionis-apps scripts/solar-live-update.sh
+
+| Today | Repo | Input | Scheduled |
+|---|---|---|---|
+| `solar-live-update.sh` | IONIS-AI/ionis-apps | NOAA SWPC | yes |
+
+### Consumers
+
+| Consumer | Use |
+|---|---|
+| ham-stats.com | the current-conditions panel |
+
+### Storage
+
+MergeTree, partitioned by `none`, ordered by `(updated_at)`. 
+
+### Columns
+
+| Column | Type | Unit | Meaning | Values | Empty / zero means | Checked against source |
+|---|---|---|---|---|---|---|
+| `kp_index` | Float32 |  | planetary Kp | 0 to 9 |  |  |
+| `ap_index` | Float32 |  | planetary ap | 0 to 400 |  |  |
+| `solar_flux` | Float32 | solar flux units | 10.7 cm solar flux | 50 to 400 |  |  |
+| `xray_short` | Float64 | W/m² | GOES 0.05-0.4 nm X-ray flux | positive |  |  |
+| `xray_long` | Float64 | W/m² | GOES 0.1-0.8 nm X-ray flux | positive |  |  |
+| `conditions` | String |  | one-line summary for the site | present |  |  |
+| `sfi_observed_at` | DateTime | UTC | when the flux was observed | not after updated_at |  |  |
+| `kp_observed_at` | DateTime | UTC | when Kp was observed | not after updated_at |  |  |
+| `updated_at` | DateTime | UTC | when the row was written | not in the future |  |  |
+
+### Defects: ours (to fix)
+
+| Id | Defect | Rows | Detail | Fix |
+|---|---|--:|---|---|
+| OURS-1 | a failed X-ray fetch is stored as 0 | 250 | 2026-09-10 to 2026-12-09 | NULL, and the site shows it as unavailable |
+| OURS-2 | the fetched values aren't kept |  | nothing to rebuild a row from or check it against | keep each fetch as a raw file |
+
+### Freshness
+
+- **Expected lag:** 15 minutes
+- **Check:** the newest row is under 30 minutes old
+
+### Reconciliation
+
+- Against **NOAA SWPC:** none yet
+
+### Published
+
+| Figure | Where | Conforms to | Meaning | Query |
+|---|---|---|---|---|
+| current conditions (ham-stats.com) | ham-stats.com | — | the newest row: Kp, ap, flux, X-ray and summary as fetched | `SELECT * FROM wspr.live_conditions ORDER BY updated_at DESC LIMIT 1` |
+
+## `wspr.signatures_v1`
+
+**Layer:** gold · **Status:** retired · **Changed in:** 1.0.0
+
+The first WSPR signature build, the same aggregation as wspr.signatures_v2_terrestrial but with balloon and telemetry spots still in it. Superseded by v2; kept, not used. About 93.6 million rows.
+
+### Derived from
+
+- Tables: `wspr.bronze`, `solar.bronze (retired)`
+
+**Reproducible:** no; its solar input is retired
+
+### Writer
+
+none (retired)
+
+| Today | Repo | Input | Scheduled |
+|---|---|---|---|
+| `populate_signatures.sh` | IONIS-AI/ionis-core | wspr.bronze, the former solar.bronze | no |
+
+### Consumers
+
+| Consumer | Use |
+|---|---|
+| none | nothing has read it since 2026-09 except a one-off check on 2026-09-22 |
+
+### Storage
+
+MergeTree, partitioned by `none`, ordered by `(band, hour, tx_grid_4, rx_grid_4)`. 
+
+### Columns
+
+| Column | Type | Unit | Meaning | Values | Empty / zero means | Checked against source |
+|---|---|---|---|---|---|---|
+| `tx_grid_4` | FixedString(4) |  | transmitter's Maidenhead field and square | field A-R, square 0-9 |  |  |
+| `rx_grid_4` | FixedString(4) |  | receiver's Maidenhead field and square | field A-R, square 0-9 |  |  |
+| `band` | Int32 |  | IONIS band code | 102-111 |  |  |
+| `hour` | UInt8 | UTC | hour of day | 0-23 |  |  |
+| `month` | UInt8 |  | month of year | 1-12 |  |  |
+| `median_snr` | Float32 | dB | median SNR | -50 to +50 |  |  |
+| `spot_count` | UInt32 |  | spots in the bucket | 5 or more |  |  |
+| `snr_std` | Float32 | dB | SNR standard deviation | 0 to 50 |  |  |
+| `reliability` | Float32 |  | fraction of spots above -20 dB | 0 to 1 |  |  |
+| `avg_sfi` | Float32 | solar flux units | mean raw DRAO flux per 3-hour slot | 50 to 400 | 0 means the solar join missed |  |
+| `avg_kp` | Float32 |  | mean Kp | 0 to 9 |  |  |
+| `avg_distance` | UInt32 | km | mean short-path distance | 500 to 20038 |  |  |
+| `avg_azimuth` | UInt16 | degrees | bearing | 0 to 360 |  |  |
+
+### Defects: ours (to fix)
+
+| Id | Defect | Rows | Detail | Fix |
+|---|---|--:|---|---|
+| OURS-1 | the same curation defects as signatures_v2_terrestrial |  | linear-mean azimuth (399,129 rows), invalid squares (3,928), SNR -99 medians (19) | none; retired |
+| OURS-2 | a missed solar join becomes avg_sfi 0 | 10,168,085 | 10.9% of rows | none; retired |
+| OURS-3 | balloon and telemetry spots included |  | the reason v2 replaced it | none; retired |
+
+### Defects: source (garbage in, handled by curation)
+
+| Id | What arrives | Columns | Rows | Curation |
+|---|---|---|--:|---|
+| SOURCE-1 | avg_sfi outside 50-400 | avg_sfi | 7,124,334 | none; retired |
+
+### Freshness
+
+- **Expected lag:** none (retired)
+- **Check:** none
+
+### Reconciliation
+
+
+### Published
+
+Not published.
+
+## `wspr.signatures_v2_terrestrial`
+
+**Layer:** gold · **Status:** active · **Changed in:** 1.0.0
+
+WSPR propagation signatures: every transmitter square, receiver square, HF band, UTC hour and month with at least 5 spots over 500 km, reduced to its median SNR, reliability and the solar conditions it was heard under. About 93.6 million rows. The model trains on it, and it is published as the WSPR signatures dataset (v1.0).
+
+**Open:** The build script now joins solar.silver, but the published v1.0 was built from the former solar.bronze (retired 2026-09-22). Rebuilding today would not reproduce v1.0, so the next build is v2, with the curation defects below fixed.
+
+### Planned (not built yet)
+
+The fix package builds to this:
+
+- built from wspr.silver, never from bronze, so silver's rejections and flags apply
+- WSPR-2 only; FST4W kept in its own signature set, not discarded (it carries frequency-spread information)
+- per signature: distinct transmitters, distinct receivers, the top station's share of spots, a coverage count, and transmit-power statistics (mean, median, spread)
+- station identity carried through (hashed in the published dataset), so training can split by path or station and model station effects
+- avg_sfi NULL, not 0, when no solar row matches; built on solar.silver's burst-screened flux
+- bearing from the square centres or a circular mean, never a linear mean of bearings
+- singleton, long-path and re-upload counts per signature from silver's flags; a 'dominated by few stations' flag
+- schema room for opportunity counts (decoded, not decoded, unknown) once silver carries opportunity rows
+
+### Derived from
+
+- Tables: `wspr.bronze`, `solar.silver`, `wspr.balloon_callsigns_v2`
+
+**Reproducible:** v1.0 is not reproducible from current tables (its solar input is retired). A v2 build is reproducible from wspr.bronze, solar.silver and the balloon lists.
+
+### Writer
+
+ionis-core scripts/populate_signatures_v2_terrestrial.sh, run by hand for each release
+
+| Today | Repo | Input | Scheduled |
+|---|---|---|---|
+| `populate_signatures_v2_terrestrial.sh` | IONIS-AI/ionis-core | wspr.bronze, solar.silver, wspr.balloon_callsigns_v2 | no |
+
+### Consumers
+
+| Consumer | Use |
+|---|---|
+| IONIS model training | the WSPR training input (V22) |
+| WSPR signatures dataset | published as wspr/wspr_signatures_v2.parquet (signatures v1.0) |
+| ham-stats.com | signature counts and band coverage |
+
+### Storage
+
+MergeTree, partitioned by `none`, ordered by `(band, hour, tx_grid_4, rx_grid_4)`. 
+
+### Columns
+
+| Column | Type | Unit | Meaning | Values | Empty / zero means | Checked against source |
+|---|---|---|---|---|---|---|
+| `tx_grid_4` | FixedString(4) |  | transmitter's Maidenhead field and square | field A-R, square 0-9 |  |  |
+| `rx_grid_4` | FixedString(4) |  | receiver's Maidenhead field and square | field A-R, square 0-9 |  |  |
+| `band` | Int32 |  | IONIS band code | 102-111 (160 m to 10 m) |  |  |
+| `hour` | UInt8 | UTC | hour of day | 0-23 |  |  |
+| `month` | UInt8 |  | month of year | 1-12 |  |  |
+| `median_snr` | Float32 | dB | median SNR of the bucket's spots | -50 to +50 |  |  |
+| `spot_count` | UInt32 |  | spots in the bucket | 5 or more |  |  |
+| `snr_std` | Float32 | dB | population standard deviation of the SNR | 0 to 50 |  |  |
+| `reliability` | Float32 |  | fraction of the bucket's spots above -20 dB | 0 to 1 |  |  |
+| `avg_sfi` | Float32 | solar flux units | v1.0: the mean, over the bucket's spots, of the raw DRAO 10.7 cm flux readings in each spot's 3-hour slot, bursts included. v2: the same mean over solar.silver's curated values | 50 to 400 | 0 means the solar join found no row; it is not a measurement (OURS) |  |
+| `avg_kp` | Float32 |  | mean planetary Kp over the bucket's spots | 0 to 9 |  |  |
+| `avg_distance` | UInt32 | km | mean short-path great-circle distance | 500 to 20038 |  |  |
+| `avg_azimuth` | UInt16 | degrees | bearing from transmitter to receiver | within 20 degrees of the true bearing between the two square centres |  |  |
+
+### Defects: ours (to fix)
+
+| Id | Defect | Rows | Detail | Fix |
+|---|---|--:|---|---|
+| OURS-1 | avg_azimuth is a linear mean of bearings | 398,844 | Bearings near north average to nonsense: 359 and 1 average to 180. 395,023 rows have a true bearing near north (median error 89 degrees); 3,689 are about 180 degrees off for a reason not yet known. | a circular mean, or the bearing between the square centres |
+| OURS-2 | modes mixed into the WSPR-2 statistics | 180,322,449 | FST4W and WSPR-15 spots (bronze code 2-8) go into the median SNR and reliability. Before 2023-01-16 FST4W-120 and FST4W-900 arrive as code 1 and can't be separated. | build from WSPR-2 spots only (code 1, from 2023-01-16; all code 1 before, stated as a limit) |
+| OURS-3 | a missed solar join becomes avg_sfi 0 | 20,161 | the LEFT JOIN returns 0 instead of NULL (join_use_nulls = 0) | NULL when no solar row matches, and say so in the dataset |
+| OURS-4 | curation misses source garbage from bronze | 3,351 | Invalid squares pass through (tx_grid_4 3,219, rx_grid_4 113), and SNR -99 spots reach 19 medians. The build filters only distance, band and the two balloon lists. | build from silver, which rejects them (wspr.bronze SOURCE-4, SOURCE-5) |
+| OURS-5 | telemetry transmitters reach the signatures |  | Only the two balloon lists are excluded. Transmitter callsigns starting Q, 0 or 1 (wspr.bronze SOURCE-15, 47,597,461 HF spots of 500 km or more) are not, and the lists catch about 0.02% of them. How many reach this table isn't measured yet. | build from silver, which rejects them |
+
+### Defects: source (garbage in, handled by curation)
+
+| Id | What arrives | Columns | Rows | Curation |
+|---|---|---|--:|---|
+| SOURCE-1 | avg_sfi outside 50-400 in v1.0 (up to 938.6) v1.0 averaged the raw DRAO readings, so a 3-hour slot holding a single burst reading keeps it (2011-03-07 20 UT: 938.6). That's what v1.0 means, and v1.0 stays as published. | avg_sfi | 43,554 | v2 uses solar.silver's curated flux |
+
+### Freshness
+
+- **Expected lag:** none; rebuilt for each release
+- **Check:** the build refuses to run with fewer than 100 balloon-list rows, and verifies the table was emptied first
+
+### Reconciliation
+
+- Against **wspr.bronze:** spot_count summed per band equals the bronze spots that pass the build's filters
+
+### Published
+
+| Figure | Where | Conforms to | Meaning | Query |
+|---|---|---|---|---|
+| wspr_signatures_v2.parquet (signatures v1.0) | Hugging Face, SourceForge | none: v1.0 predates the spec | this table as built for v1.0, unchanged. avg_sfi is the mean of raw DRAO readings per 3-hour slot (see avg_sfi), and the defects above are present in it | `SELECT * FROM wspr.signatures_v2_terrestrial` |
+
+## `wspr.ingest_log`
+
+**Layer:** meta · **Status:** active · **Changed in:** 1.0.0
+
+The load log for wspr.bronze: one row per archive month or live-day file loaded, with its size, so an unchanged file isn't loaded twice and a grown one is.
+
+### Derived from
+
+
+**Reproducible:** no; it records loads as they happen
+
+### Writer
+
+the single wspr.bronze loader (see wspr.bronze)
+
+| Today | Repo | Input | Scheduled |
+|---|---|---|---|
+| `wspr-turbo` | IONIS-AI/ionis-apps | archive months | yes |
+| `wspr-live-ingest` | IONIS-AI/ionis-apps | live-day files | yes |
+
+### Consumers
+
+| Consumer | Use |
+|---|---|
+| the wspr.bronze loaders | skip files already loaded at the same size |
+| service-intelligence | load monitoring |
+
+### Storage
+
+ReplacingMergeTree, partitioned by `none`, ordered by `(file_path)`. 
+
+### Columns
+
+| Column | Type | Unit | Meaning | Values | Empty / zero means | Checked against source |
+|---|---|---|---|---|---|---|
+| `file_path` | String |  | the file, relative to the data directory: wsprspots-YYYY-MM.csv.gz or YYYY/MM/DD.jsonl.gz | each file under exactly one name |  |  |
+| `file_size` | UInt64 | bytes | the file's size when loaded | positive |  |  |
+| `row_count` | UInt64 |  | rows loaded | 0 or more | 0: recorded without loading (primed) |  |
+| `loaded_at` | DateTime | UTC | when it was loaded | not in the future |  |  |
+| `elapsed_ms` | UInt32 | ms | how long the load took | under an hour |  |  |
+| `hostname` | LowCardinality(String) |  | the loading machine | present |  |  |
+
+### Defects: ours (to fix)
+
+| Id | Defect | Rows | Detail | Fix |
+|---|---|--:|---|---|
+| OURS-1 | files logged under two names | 202 | wspr-turbo walks into the live directory and logs every live day a second time as live/YYYY/MM/DD.jsonl.gz with 0 rows (201), and one archive month is logged with a relative path climbing out of the data directory. Nothing was loaded twice, but the watermark's key isn't unique. | one loader and normalised paths |
+
+### Freshness
+
+- **Expected lag:** as wspr.bronze
+- **Check:** none
+
+### Reconciliation
+
+
+### Published
+
+Not published.
+
+## `wspr.v_data_integrity`
+
+**Layer:** meta · **Status:** active · **Changed in:** 1.0.0
+
+A one-row integrity summary of wspr.bronze, as a view.
+
+**Open:** Nothing reads it, and two of its counts are wrong. Fix it or retire it; the health check generated from this spec replaces it.
+
+### Derived from
+
+- Tables: `wspr.bronze`
+
+**Reproducible:** yes; it's a view
+
+### Writer
+
+ionis-core src/01-wspr_schema_v2.sql
+
+| Today | Repo | Input | Scheduled |
+|---|---|---|---|
+| `01-wspr_schema_v2.sql` | IONIS-AI/ionis-core | wspr.bronze | no |
+
+### Consumers
+
+| Consumer | Use |
+|---|---|
+| none | nothing reads it |
+
+### Columns
+
+| Column | Type | Unit | Meaning | Values | Empty / zero means | Checked against source |
+|---|---|---|---|---|---|---|
+| `total_rows` | UInt64 |  | rows in wspr.bronze | positive |  |  |
+| `zero_frequency` | UInt64 |  | rows with frequency 0 | 0 |  |  |
+| `zero_timestamp` | UInt64 |  | rows at 1970-01-01 | 0 |  |  |
+| `empty_callsign` | UInt64 |  | rows with no transmitter | 0 |  |  |
+| `empty_reporter` | UInt64 |  | rows with no receiver | 0 |  |  |
+| `non_v2_rows` | UInt64 |  | rows whose column_count isn't 17 | 0 (but see OURS-1) |  |  |
+| `earliest_spot` | DateTime |  | first spot | 2008-03 on |  |  |
+| `latest_spot` | DateTime |  | newest spot | within 2 days |  |  |
+
+### Defects: ours (to fix)
+
+| Id | Defect | Rows | Detail | Fix |
+|---|---|--:|---|---|
+| OURS-1 | non_v2_rows counts every row |  | it tests column_count != 17, but every loader writes 15 | test 15 |
+| OURS-2 | zero_frequency counts the whole-MHz defect | 250,951,300 | every source frequency below 1 MHz stored as 0 (wspr.bronze OURS-1), not missing frequencies | correct once frequency is in Hz |
+
+### Freshness
+
+- **Expected lag:** none; computed when read
+- **Check:** none
+
+### Reconciliation
+
+
+### Published
+
+Not published.
+
+## `wspr.v_schema_contract`
+
+**Layer:** meta · **Status:** active · **Changed in:** 1.0.0
+
+wspr.bronze's column list (position, name, type, comment), as a view over the database's own catalogue.
+
+**Open:** Nothing reads it. This spec now states the contract, so the view can be retired or generated from it.
+
+### Derived from
+
+- Tables: `system.columns`
+
+**Reproducible:** yes; it's a view
+
+### Writer
+
+ionis-core src/01-wspr_schema_v2.sql
+
+| Today | Repo | Input | Scheduled |
+|---|---|---|---|
+| `01-wspr_schema_v2.sql` | IONIS-AI/ionis-core | the database catalogue | no |
+
+### Consumers
+
+| Consumer | Use |
+|---|---|
+| none | nothing reads it |
+
+### Columns
+
+| Column | Type | Unit | Meaning | Values | Empty / zero means | Checked against source |
+|---|---|---|---|---|---|---|
+| `position` | UInt64 |  | column position | 1-17 |  |  |
+| `name` | String |  | column name | present |  |  |
+| `type` | String |  | column type | present |  |  |
+| `comment` | String |  | column comment | present; wrong in 5 places (wspr.bronze OURS-9) |  |  |
+
+### Freshness
+
+- **Expected lag:** none; computed when read
+- **Check:** none
+
+### Reconciliation
+
+
+### Published
+
+Not published.

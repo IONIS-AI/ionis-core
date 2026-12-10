@@ -1,0 +1,40 @@
+# Table spec: pskr.capture_ingest_log. Format: docs/spec/README.md.
+
+table: pskr.capture_ingest_log
+layer: meta
+status: active
+changed_in: 1.0.0
+summary: The load log for pskr.capture_bronze, one row per capture file, so a file isn't loaded twice.
+
+derived_from:
+  tables: []
+  reproducible: no; it recorded loads as they happened
+
+writer:
+  target: pskr-capture-ingest
+  today:
+    - {program: pskr-capture-ingest, repo: IONIS-AI/ionis-apps, input: the capture files, scheduled: true}
+
+consumers:
+  - {name: pskr-capture-ingest, use: "skips files already loaded"}
+
+storage: {engine: ReplacingMergeTree, partition_by: none, order_by: [file_path]}
+
+columns:
+  file_path: {type: String, meaning: the capture file, values: "YYYY/MM/DD/capture-HHMMSS.jsonl.gz"}
+  file_size: {type: UInt64, unit: bytes, meaning: its size when loaded, values: positive}
+  row_count: {type: UInt64, meaning: lines loaded, equal to the lines in the file, values: positive}
+  skipped_rows: {type: UInt64, meaning: lines not loaded, values: "0 (none so far)"}
+  loaded_at: {type: DateTime, unit: UTC, meaning: when it was loaded, values: not in the future}
+  elapsed_ms: {type: UInt32, unit: ms, meaning: how long the load took, values: under 10 minutes}
+  hostname: {type: LowCardinality(String), meaning: the loading machine, values: present}
+
+defects:
+  ours: []
+  source: []
+
+freshness: {expected_lag: as pskr.capture_bronze, check: none}
+reconciliation:
+  - {against: pskr.capture_bronze, how: "row counts sum to the table's rows"}
+published:
+  none_directly: Not published.

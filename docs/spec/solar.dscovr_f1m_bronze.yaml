@@ -1,0 +1,180 @@
+# Table spec: solar.dscovr_f1m_bronze. Format: docs/spec/README.md.
+
+table: solar.dscovr_f1m_bronze
+layer: bronze
+status: active
+changed_in: 1.0.0
+summary: 'NOAA NCEI''s DSCOVR Faraday cup (solar wind plasma: proton speed, density, temperature), 1-minute
+  averages: every record of every daily file from 2016-07-26 to 2026-06-29, when the archive ends. About
+  5.25 million rows.'
+derived_from:
+  sources:
+  - name: NOAA NCEI DSCOVR archive
+    what: one netCDF file per day
+    kept: every file unaltered
+  reproducible: yes, from the files
+writer:
+  target: ionis-apps dscovr-archive-download then dscovr-archive-ingest
+  today:
+  - program: dscovr-archive-download
+    repo: IONIS-AI/ionis-apps
+    input: NCEI DSCOVR archive
+    scheduled: false
+  - program: dscovr-archive-ingest
+    repo: IONIS-AI/ionis-apps
+    input: the downloaded files
+    scheduled: false
+consumers:
+- name: the daily health check
+  use: presence
+- name: none else yet
+  use: the long solar-wind record for training and analysis
+storage:
+  engine: MergeTree
+  partition_by: toYear(observed_at)
+  order_by:
+  - file_path
+  - record_no
+columns:
+  observed_at:
+    type: DateTime64(3, 'UTC')
+    meaning: start of the 1-minute average, UTC
+    values: on a whole minute
+    unit: UTC
+  sample_count:
+    type: Int16
+    meaning: samples averaged into the minute; 0 means no measurement
+    values: 0-72
+  proton_vx_gse:
+    type: Nullable(Float32)
+    meaning: proton bulk velocity component, km/s (NULL = source missing_value -99999)
+    values: within ±2000 km/s
+  proton_vy_gse:
+    type: Nullable(Float32)
+    meaning: proton bulk velocity component, km/s (NULL = source missing_value -99999)
+    values: within ±2000 km/s
+  proton_vz_gse:
+    type: Nullable(Float32)
+    meaning: proton bulk velocity component, km/s (NULL = source missing_value -99999)
+    values: within ±2000 km/s
+  proton_vx_gsm:
+    type: Nullable(Float32)
+    meaning: proton bulk velocity component, km/s (NULL = source missing_value -99999)
+    values: within ±2000 km/s
+  proton_vy_gsm:
+    type: Nullable(Float32)
+    meaning: proton bulk velocity component, km/s (NULL = source missing_value -99999)
+    values: within ±2000 km/s
+  proton_vz_gsm:
+    type: Nullable(Float32)
+    meaning: proton bulk velocity component, km/s (NULL = source missing_value -99999)
+    values: within ±2000 km/s
+  proton_speed:
+    type: Nullable(Float32)
+    meaning: proton bulk speed, km/s
+    values: 200-2000 km/s
+  proton_density:
+    type: Nullable(Float32)
+    meaning: proton density, cm^-3
+    values: 0-200
+  proton_temperature:
+    type: Nullable(Float32)
+    meaning: proton temperature, K
+    values: 1e3-1e8 K
+  alpha_vx_gse:
+    type: Nullable(Float32)
+    meaning: alpha-particle moment; NOAA publishes the f1m alpha block as missing (-99999) in every file
+    values: 'NULL, as the source sends it (files 2017, 2021, 2025 checked: every value -99999)'
+  alpha_vy_gse:
+    type: Nullable(Float32)
+    meaning: alpha-particle moment; NOAA publishes the f1m alpha block as missing (-99999) in every file
+    values: 'NULL, as the source sends it (files 2017, 2021, 2025 checked: every value -99999)'
+  alpha_vz_gse:
+    type: Nullable(Float32)
+    meaning: alpha-particle moment; NOAA publishes the f1m alpha block as missing (-99999) in every file
+    values: 'NULL, as the source sends it (files 2017, 2021, 2025 checked: every value -99999)'
+  alpha_vx_gsm:
+    type: Nullable(Float32)
+    meaning: alpha-particle moment; NOAA publishes the f1m alpha block as missing (-99999) in every file
+    values: 'NULL, as the source sends it (files 2017, 2021, 2025 checked: every value -99999)'
+  alpha_vy_gsm:
+    type: Nullable(Float32)
+    meaning: alpha-particle moment; NOAA publishes the f1m alpha block as missing (-99999) in every file
+    values: 'NULL, as the source sends it (files 2017, 2021, 2025 checked: every value -99999)'
+  alpha_vz_gsm:
+    type: Nullable(Float32)
+    meaning: alpha-particle moment; NOAA publishes the f1m alpha block as missing (-99999) in every file
+    values: 'NULL, as the source sends it (files 2017, 2021, 2025 checked: every value -99999)'
+  alpha_speed:
+    type: Nullable(Float32)
+    meaning: alpha-particle moment; NOAA publishes the f1m alpha block as missing (-99999) in every file
+    values: 'NULL, as the source sends it (files 2017, 2021, 2025 checked: every value -99999)'
+  alpha_density:
+    type: Nullable(Float32)
+    meaning: alpha-particle moment; NOAA publishes the f1m alpha block as missing (-99999) in every file
+    values: 'NULL, as the source sends it (files 2017, 2021, 2025 checked: every value -99999)'
+  alpha_temperature:
+    type: Nullable(Float32)
+    meaning: alpha-particle moment; NOAA publishes the f1m alpha block as missing (-99999) in every file
+    values: 'NULL, as the source sends it (files 2017, 2021, 2025 checked: every value -99999)'
+  overall_quality:
+    type: Int8
+    meaning: NOAA sample quality 0 normal, 1 suspect, 2 bad (as sent)
+    values: 0, 1 or 2
+  flags:
+    type: Map(LowCardinality(String), Int8)
+    meaning: every *_flag variable in the file, by name
+    values: not empty
+  file_path:
+    type: String
+    meaning: source file, relative to the archive mirror
+    values: an f1m daily file
+  record_no:
+    type: UInt32
+    meaning: record index in the file
+    values: 0-1439
+  ingested_at:
+    type: DateTime
+    meaning: load time
+    values: not in the future
+defects:
+  ours:
+  - id: OURS-1
+    title: not scheduled
+    detail: loaded once (2026-09-24); a day NCEI adds or reprocesses doesn't reach the table
+    fix: run the download and ingest on a schedule
+  source:
+  - id: SOURCE-1
+    title: one day in two processing versions
+    rows: 99360
+    detail: 69 days published twice; bronze keeps both
+    curation: take the latest version
+  - id: SOURCE-2
+    title: days with no file
+    rows: 51
+    detail: 46 in 2025-08/09, when DSCOVR was out of service
+    curation: none; a stated gap
+  - id: SOURCE-3
+    title: the alpha-particle block is always missing
+    columns:
+    - alpha_vx_gse
+    - alpha_vy_gse
+    - alpha_vz_gse
+    - alpha_vx_gsm
+    - alpha_vy_gsm
+    - alpha_vz_gsm
+    - alpha_speed
+    - alpha_density
+    - alpha_temperature
+    detail: NOAA publishes it as -99999 in every file (2017, 2021, 2025 checked); stored as NULL
+    curation: none; the columns stay NULL
+freshness:
+  expected_lag: 'none: the archive ends 2026-06-29'
+  check: every file NCEI lists is loaded
+reconciliation:
+- against: the NCEI file list
+  how: every listed file loaded, 1,440 rows each
+- against: solar.ingest_log
+  how: rows per file equal the logged count
+published:
+  none_directly: Not published itself.

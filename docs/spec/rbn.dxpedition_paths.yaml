@@ -1,0 +1,50 @@
+# Table spec: rbn.dxpedition_paths. Format: docs/spec/README.md.
+
+table: rbn.dxpedition_paths
+layer: silver
+status: active
+changed_in: 1.0.0
+summary: >-
+  RBN spots of DXpedition callsigns inside their operating windows, one row per spot, with the
+  entity's grid and the skimmer's grid attached. About 3.9 million rows. Built by matching
+  rbn.bronze against the DXpedition catalogue.
+
+derived_from:
+  tables: [rbn.bronze, dxpedition.catalog, wspr.callsign_grid]
+  reproducible: yes, from those tables (the solar step that follows is broken; see rbn.dxpedition_signatures)
+
+writer:
+  target: ionis-core scripts/populate_dxpedition_paths.sh (its first step), run by hand
+  today:
+    - {program: populate_dxpedition_paths.sh, repo: IONIS-AI/ionis-core, input: "rbn.bronze, dxpedition.catalog, wspr.callsign_grid", scheduled: false}
+
+consumers:
+  - {name: rbn.dxpedition_signatures, use: "its only input"}
+  - {name: service-intelligence, use: "monitoring"}
+
+storage: {engine: MergeTree, partition_by: toYYYYMM(timestamp), order_by: [timestamp, band, dx_call]}
+
+columns:
+  timestamp: {type: DateTime, unit: UTC, meaning: spot time, values: inside the DXpedition's window}
+  dx_call: {type: String, meaning: the DXpedition callsign, values: one the catalogue lists}
+  dx_entity: {type: String, meaning: its DXCC entity, values: one the catalogue lists}
+  dx_grid: {type: String, meaning: "the entity's grid from the catalogue, not the station's own", values: Maidenhead 4 or 6}
+  skimmer_call: {type: String, meaning: the skimmer, values: present}
+  skimmer_grid: {type: String, meaning: "the skimmer's square, from wspr.callsign_grid", values: Maidenhead 4}
+  band: {type: Int32, meaning: IONIS band code, values: "102-111"}
+  frequency: {type: UInt32, unit: kHz, meaning: "frequency in whole kHz, as rbn.bronze", values: 1800 to 30000}
+  snr: {type: Int16, unit: dB, meaning: skimmer SNR, values: -50 to 100}
+  tx_mode: {type: LowCardinality(String), meaning: mode as RBN sends it, values: a mode RBN sends}
+  source_type: {type: LowCardinality(String), meaning: marks the rows as derived, values: rbn-dxpedition-synthesis}
+
+defects:
+  ours:
+    - {id: OURS-1, title: no HF or SNR filter, columns: [band, frequency, snr], rows: 436, detail: "213 rows off HF, 179 frequencies outside 1.8-30 MHz, 44 SNRs outside -50 to 100: bronze's garbage passes through", fix: "build from rbn.silver"}
+    - {id: OURS-2, title: skimmer squares come from wspr.callsign_grid, columns: [skimmer_grid], detail: "inheriting its contest-log grids (wspr.callsign_grid OURS-1)", fix: measured positions only}
+    - {id: OURS-3, title: "no guard against rbn.bronze's triple load", detail: "built with no date limit; no row falls in 2026-01-01 to 02-18 today, but a rebuild after a DXpedition in a duplicated window would count it up to three times (rbn.bronze OURS-2)", fix: "fix rbn.bronze OURS-2; build from silver"}
+
+freshness: {expected_lag: none; rebuilt by hand, check: none}
+reconciliation:
+  - {against: rbn.bronze, how: "every row matches a bronze spot of a catalogued callsign inside its window"}
+published:
+  none_directly: Not published itself; its signatures are.

@@ -1,0 +1,76 @@
+# Table spec: pskr.signatures. Format: docs/spec/README.md.
+
+table: pskr.signatures
+layer: gold
+status: active
+changed_in: 1.0.0
+summary: >-
+  PSK Reporter propagation signatures for February 2026 only: every sender square, receiver square,
+  HF band, UTC hour and month with at least 3 spots, reduced to the median SNR. About 8.4 million
+  rows, built once on 2026-02-26. Published as the PSKR signatures dataset (v1.0).
+open: >-
+  It can't be rebuilt (the build script asks solar.silver for columns it doesn't have), and it
+  covers one month. v2 replaces it (decided 2026-12-10, see planned).
+
+planned:
+  - "v2 has a PSK Reporter set (decided 2026-12-10), built from pskr.silver's capture era (every field as sent)"
+  - "collector-era rows go in only where grid_quality is measured; imputed grids stay out of signatures (flagged in silver, usable for analysis, never presented as measured)"
+  - "the set grows as the capture accumulates (about 34 million lines a day), so each release states its date range"
+  - "kept a separate source: PSK Reporter SNR mixes WSJT-X, JTDX and other decoders and is never pooled with WSPR SNR without its own normalisation"
+  - "per signature: distinct senders, distinct receivers, the top station's share, a coverage count"
+  - "station identity carried through (hashed when published)"
+  - "avg_sfi and avg_kp NULL, not 0, when no solar row matches; built on solar.silver"
+  - "split by mode (FT8, FT4, WSPR, CW...), never one pool"
+
+derived_from:
+  tables: [pskr.bronze, solar.bronze (retired)]
+  reproducible: no; its solar input is retired and the build script is broken
+
+writer:
+  target: ionis-core scripts/populate_pskr_signatures.py, run by hand
+  today:
+    - {program: populate_pskr_signatures.py, repo: IONIS-AI/ionis-core, input: "pskr.bronze, solar", scheduled: false}
+
+consumers:
+  - {name: PSKR signatures dataset, use: "published as pskr-signatures (v1.0)"}
+  - {name: validation.model_results, use: "copied its solar values (see OURS-1)"}
+
+storage: {engine: MergeTree, partition_by: none, order_by: [band, hour, tx_grid_4, rx_grid_4]}
+
+columns:
+  tx_grid_4: {type: FixedString(4), meaning: sender's square, values: "field A-R, square 0-9"}
+  rx_grid_4: {type: FixedString(4), meaning: receiver's square, values: "field A-R, square 0-9"}
+  band: {type: Int32, meaning: IONIS band code, values: 102-111}
+  hour: {type: UInt8, unit: UTC, meaning: hour of day, values: 0-23}
+  month: {type: UInt8, meaning: month, values: "2 (February 2026 only)"}
+  median_snr: {type: Float32, unit: dB, meaning: "median SNR, all modes and decoders pooled", values: -50 to +50}
+  spot_count: {type: UInt32, meaning: spots in the bucket, values: 3 or more}
+  snr_std: {type: Float32, unit: dB, meaning: SNR standard deviation, values: 0 to 50}
+  reliability: {type: Float32, meaning: fraction of spots above -20 dB, values: 0 to 1}
+  avg_sfi: {type: Float32, unit: solar flux units, meaning: mean flux from the former solar.bronze, values: 50 to 400, empty_means: "0: the join missed (OURS-1)"}
+  avg_kp: {type: Float32, meaning: mean Kp from the former solar.bronze, values: 0 to 9, empty_means: "0 is also what a missed join gives (OURS-1)"}
+  avg_distance: {type: UInt32, unit: km, meaning: distance between the square centres, values: 1 to 20038}
+  avg_azimuth: {type: UInt16, unit: degrees, meaning: bearing between the square centres, values: 0 to 359}
+
+defects:
+  ours:
+    - id: OURS-1
+      title: missed solar joins stored as 0
+      columns: [avg_sfi, avg_kp]
+      rows: 3490233
+      detail: >-
+        avg_kp is 0 on 3,490,233 rows (41.3%), evenly across the hours, against 2.3% of
+        real Kp intervals that month. avg_sfi is 0 on 79,842 rows and 0 to 50 on 12,767 (zeros averaged
+        with real readings). A missed join becomes 0 twice: in the stored zeros and in the build's own
+        fallback. validation.model_results copied the values.
+      fix: "NULL, built on solar.silver"
+    - {id: OURS-2, title: built only from spots with both grids, detail: "inherits pskr.bronze OURS-1: most spots had a grid erased, so the signatures cover the minority that kept both", fix: "build from the capture era"}
+    - {id: OURS-3, title: modes and decoders pooled, columns: [median_snr], detail: "FT8, FT4, WSPR, CW and others, from WSJT-X, JTDX and other software, in one median", fix: "split by mode; state the decoder mix"}
+    - {id: OURS-4, title: the build script can't run, detail: "it asks solar.silver for date and observed_flux", fix: "rewrite against solar.silver"}
+  source: []
+
+freshness: {expected_lag: "none: built once, 2026-02-26", check: none}
+reconciliation:
+  - {against: pskr.bronze, how: "spot_count summed per band equals February 2026's spots with both grids that pass the build's filters"}
+published:
+  - {where: [SourceForge], conforms_to: "none: v1.0 predates the spec", figure: pskr-signatures (v1.0), meaning: "this table as built, February 2026 only, defects above included", query: "SELECT * FROM pskr.signatures"}

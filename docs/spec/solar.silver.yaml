@@ -1,0 +1,117 @@
+# Table spec: solar.silver. Format: docs/spec/README.md.
+# Measured figures come from the field audit of 2026-12-10 unless a line says otherwise.
+
+table: solar.silver
+layer: silver
+status: active
+changed_in: 1.0.0
+summary: 'The curated solar record, one row per 3-hour Kp interval since 1932: Kp, ap, the day''s 10.7
+  cm flux and sunspot number, and the interval''s X-ray peak. The table every signature joins for its
+  solar conditions. About 277,000 rows, stale since 2026-09-21.'
+open: 'It can''t be rebuilt (its X-ray input was retired) and nothing reads it yet: the signature builds
+  that should are broken. The published solar-indices dataset (v1.0, SourceForge) was exported from the
+  former solar.bronze, not from this table; v2 publishes from here.'
+planned:
+- the daily flux is the burst-screened median of the day's DRAO readings, never the mean; a burst flag
+  where a reading exceeds 1.5 × the day's median
+- 'the X-ray peak from solar.goes_xrs_1m_bronze: latest processing version, primary satellite'
+- NULL, never 0, for anything missing
+- built daily, so it is never more than 2 days behind
+- a definitive or provisional flag per value, from GFZ and SIDC
+derived_from:
+  tables:
+  - solar.kp_bronze
+  - solar.sfi_bronze
+  - solar.ssn_bronze
+  - solar.xray_bronze (retired)
+  reproducible: no; its X-ray input is retired
+writer:
+  target: ionis-core scripts/populate_solar_silver.sh, scheduled daily
+  today:
+  - program: populate_solar_silver.sh
+    repo: IONIS-AI/ionis-core
+    input: solar.kp_bronze, sfi_bronze, ssn_bronze, the retired xray_bronze
+    scheduled: false
+consumers:
+- name: none
+  use: nothing reads it; the signature builds that join it are broken
+storage:
+  engine: ReplacingMergeTree
+  partition_by: decade of observed_at
+  order_by:
+  - observed_at
+columns:
+  observed_at:
+    type: DateTime64(0)
+    meaning: start of the 3-hour Kp interval, UTC
+    values: on the 3-hour grid
+    unit: UTC
+  kp:
+    type: Nullable(Float32)
+    meaning: planetary Kp, real-valued, 0-9 in thirds
+    values: 0-9
+  ap:
+    type: Nullable(UInt16)
+    meaning: linear equivalent of Kp (GFZ table)
+    values: 0-400
+  sfi_observed:
+    type: Nullable(Float32)
+    meaning: the day's 10.7 cm flux at DRAO; today the MEAN of the day's readings, bursts included (OURS-2)
+    values: within the physical daily range (50-400 sfu)
+    unit: solar flux units
+  sfi_adjusted:
+    type: Nullable(Float32)
+    meaning: the day's 10.7 cm flux normalised to 1 AU, sfu
+    values: within 50-400 sfu
+    unit: solar flux units
+  ssn:
+    type: Nullable(Int16)
+    meaning: daily total sunspot number (SIDC)
+    values: 0-600
+  xray_short_max:
+    type: Nullable(Float64)
+    meaning: 0.05-0.4 nm X-ray peak in the interval, W/m2
+    values: positive and below 1e-2
+    unit: W/m²
+  xray_long_max:
+    type: Nullable(Float64)
+    meaning: 0.1-0.8 nm X-ray peak in the interval (flare class), W/m2
+    values: positive and below 1e-2
+    unit: W/m²
+  built_at:
+    type: DateTime
+    meaning: when the row was built
+    values: not in the future
+defects:
+  ours:
+  - id: OURS-1
+    title: stale and can't be rebuilt
+    detail: newest interval 2026-09-21; the build needs solar.xray_bronze, retired on 2026-09-25
+    fix: build from goes_xrs_1m_bronze, daily
+  - id: OURS-2
+    title: the daily flux averages radio bursts in
+    columns:
+    - sfi_observed
+    - sfi_adjusted
+    rows: 69
+    detail: '69 days differ from the median of their readings by more than 5%, and 16 rows exceed 400
+      sfu. 2019-09-17, at solar minimum, stores 593.6, the mean of 68.1, 67.5 and a 1645.2 burst. The
+      reference is the daily median, not the 20 UT reading, which can itself be the burst (2011-03-07:
+      938.6 at 20 UT).'
+    fix: the burst-screened daily median with a burst flag (planned); a V28 input requirement
+  - id: OURS-3
+    title: one of two readings for an hour kept
+    and it was the burst: null
+    detail: built before sfi_bronze kept both lines of a day-hour (50 such)
+    fix: the daily median over every reading
+  source: []
+freshness:
+  expected_lag: 1 day
+  check: the newest interval is within 2 days
+reconciliation:
+- against: solar.kp_bronze
+  how: one row per Kp interval, Kp and ap equal
+- against: solar.sfi_bronze
+  how: each day's flux equals the median of its readings
+published:
+  none_directly: Not published directly today (see open).
