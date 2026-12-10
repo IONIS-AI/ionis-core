@@ -17,8 +17,8 @@ derived_from:
     - name: wspr.live daily export
       what: the days the monthly archive doesn't have yet, one file per day
       kept: every daily file unaltered
-    - name: WSPRnet spot queries (backfill)
-      what: spots WSPRnet's archive dropped, fetched from WSPRnet directly
+    - name: wspr.live queries (backfill)
+      what: spots WSPRnet's monthly archive dropped, fetched from wspr.live by query
       kept: not kept today (see defect OURS-7)
   reproducible: >-
     Yes from the archive and daily files. Not yet for backfilled spots, whose raw responses
@@ -31,7 +31,7 @@ writer:
   today:
     - {program: wspr-turbo, repo: IONIS-AI/ionis-apps, input: monthly archive, scheduled: true}
     - {program: wspr-live-ingest, repo: IONIS-AI/ionis-apps, input: wspr.live daily files, scheduled: true}
-    - {program: wspr-backfill, repo: IONIS-AI/ionis-apps, input: WSPRnet queries, scheduled: false}
+    - {program: wspr-backfill, repo: IONIS-AI/ionis-apps, input: wspr.live queries, scheduled: false}
   retire: [wspr-ingest, wspr-ingest-cpu, wspr-ingest-fast, wspr-shredder, wspr-parquet-native]
   open: >-
     Three programs write this table today, each with its own parser, and they disagree (OURS-3).
@@ -106,12 +106,12 @@ columns:
   distance:
     type: UInt32
     unit: km
-    meaning: great-circle distance between the two grids, as WSPRnet computes it
+    meaning: short-path great-circle distance between the two grids, as WSPRnet computes it. Some spots on 60, 40, 30 and 17 m travelled the long path; silver classifies them
     values: 0 to 20,038; 0 only when both stations are in the same 4-character square
   azimuth:
     type: UInt16
     unit: degrees
-    meaning: bearing from transmitter to receiver
+    meaning: short-path bearing from transmitter to receiver
     values: 0 to 359. The source writes 360 for bearings that round up to north; read 360 as 0
   band:
     type: Int32
@@ -186,8 +186,9 @@ defects:
       title: the backfill only fetches minutes 0-9, and keeps no raw file
       rows: 1778141
       detail: >-
-        Spots WSPRnet's archive dropped in minutes 10-59 are never recovered: 1,116,714 in
-        2025-04…08 and 661,427 in 2026-01. The backfill fetches and inserts in one step.
+        The backfill recovers spots WSPRnet's archive dropped by querying wspr.live, but only for
+        minutes 0-9, so spots dropped in minutes 10-59 are never recovered: 1,116,714 in 2025-04…08
+        and 661,427 in 2026-01. It fetches and inserts in one step, keeping no raw file.
       fix: fetch to a raw file first, any minute, then load like any other source
     - id: OURS-8
       title: an archive month that grows deletes the other loaders' rows (latent)
@@ -210,10 +211,12 @@ defects:
     - id: SOURCE-1
       title: minutes 0-9 under-reported since 2023-10-16
       rows_unit: months
-      rows: 17
+      rows: 19
       detail: >-
-        WSPRnet's export keeps few minute 0-9 spots, and wspr.live is depleted the same way. It's
-        permanent upstream; the backfill has recovered every id WSPRnet still holds for those minutes.
+        Months where minutes 0-9 hold less than 0.150 of the spots (about 0.166 is normal):
+        2023-10 to 2025-05 except 2025-01, with 2025-02 and 2025-05 partly affected. WSPRnet's
+        export keeps few minute 0-9 spots, and wspr.live is depleted the same way. It's permanent
+        upstream; the backfill has recovered every id wspr.live still holds for those minutes.
       curation: time-of-day work uses wspr.bronze_uniform (minutes 10-59)
     - {id: SOURCE-2, title: receiver name isn't a callsign, columns: [reporter], rows: 56309434, curation: reject from silver}
     - {id: SOURCE-3, title: transmitter name isn't a callsign, columns: [callsign], rows: 1550, curation: reject from silver}
@@ -227,7 +230,31 @@ defects:
     - {id: SOURCE-11, title: outside every amateur band, columns: [band, frequency], rows: 5857008, curation: reject from silver}
     - {id: SOURCE-12, title: timestamp off the mode's minute grid, columns: [timestamp], rows: 2616963, curation: reject from silver}
     - {id: SOURCE-13, title: version not reported, columns: [version], rows: 1802880170, curation: none needed; empty means not reported}
-    - {id: SOURCE-14, title: re-uploads under a new id, rows: 60578, measured: 2026-05 only, curation: "deduplicate on (reporter, callsign, timestamp, frequency, snr) in silver"}
+    - {id: SOURCE-14, title: re-uploads under a new id, rows: 60578, measured: 2026-05 only, curation: "flag as a re-upload in silver; the deduplicated view keeps one row per (reporter, callsign, timestamp, frequency, snr)"}
+    - id: SOURCE-15
+      title: balloon and telemetry transmitters, not stations
+      columns: [callsign]
+      rows: 12152177
+      measured: 2025, HF, distance 500 km or more
+      detail: >-
+        Telemetry from balloons and other trackers uses transmitter "callsigns" starting with Q,
+        0 or 1 that encode data, not a station. The existing balloon lists catch about 0.02% of
+        them. The 1,550 in SOURCE-3 don't cover these.
+      curation: >-
+        reject callsigns starting with Q or 0; reject those starting with 1 unless they have the
+        structure of a real callsign (1A is a DXCC entity); also reject the known balloon lists
+        (velocity by day, type-2 telemetry)
+    - id: SOURCE-16
+      title: singletons, possible false decodes
+      columns: [callsign, reporter]
+      rows: null
+      measured: not yet measured
+      detail: >-
+        A transmission heard by only one receiver in its cycle and band may be a false decode, or a
+        genuine rare opening.
+      curation: >-
+        flag, never reject: a `singleton` flag in silver (distinct receivers per transmitter, cycle
+        and band), so genuine rare openings survive
 
 freshness:
   expected_lag: under 48 hours

@@ -19,6 +19,11 @@ One YAML file per IONIS table, named after the table (`wspr.bronze.yaml`). These
 | `reconciliation` | what it's checked against upstream, and how |
 | `published` | each public figure it produces: what it means and the query; or why it publishes nothing directly |
 
+**Reject or flag.** Curation **rejects** what's physically impossible or not a real spot: an SNR
+of -99, an invalid grid, a frequency outside every amateur band, telemetry, a time off the mode's
+grid. It **flags** what could be real: singletons, long-path spots, re-uploads before
+deduplication. A flagged row stays in silver; a user of the data decides.
+
 **What stays out of these files:** this repository is public. Consumers are named by role or product,
 never by host, address, port, credential path, database user or person. The lab's own checks, and
 where the data is stored, live in the lab's private records.

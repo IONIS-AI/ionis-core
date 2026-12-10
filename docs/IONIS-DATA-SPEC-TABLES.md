@@ -21,7 +21,7 @@ Every WSPR spot published by WSPRnet since March 2008: one row per spot, as the 
 
 - **WSPRnet monthly archive:** one CSV per month, 15 columns, frequency in MHz with 6 decimals. Kept: every file unaltered, with the server's ETag, so bronze can be rebuilt from it.
 - **wspr.live daily export:** the days the monthly archive doesn't have yet, one file per day. Kept: every daily file unaltered.
-- **WSPRnet spot queries (backfill):** spots WSPRnet's archive dropped, fetched from WSPRnet directly. Kept: not kept today (see defect OURS-7).
+- **wspr.live queries (backfill):** spots WSPRnet's monthly archive dropped, fetched from wspr.live by query. Kept: not kept today (see defect OURS-7).
 
 **Reproducible:** Yes from the archive and daily files. Not yet for backfilled spots, whose raw responses aren't kept.
 
@@ -33,7 +33,7 @@ One loader, from the raw files only. Download and insert are separate steps, so 
 |---|---|---|---|
 | `wspr-turbo` | IONIS-AI/ionis-apps | monthly archive | yes |
 | `wspr-live-ingest` | IONIS-AI/ionis-apps | wspr.live daily files | yes |
-| `wspr-backfill` | IONIS-AI/ionis-apps | WSPRnet queries | no |
+| `wspr-backfill` | IONIS-AI/ionis-apps | wspr.live queries | no |
 
 To retire: `wspr-ingest`, `wspr-ingest-cpu`, `wspr-ingest-fast`, `wspr-shredder`, `wspr-parquet-native`.
 
@@ -68,8 +68,8 @@ MergeTree, partitioned by `toYYYYMM(timestamp)`, ordered by `(timestamp, band, c
 | `grid` | FixedString(8) |  | transmitter's Maidenhead locator as the WSPR message carries it | 4 or 6 characters |  |  |
 | `power` | Int8 | dBm | transmitter power, as the WSPR message encodes it | 0 to 60 |  |  |
 | `drift` | Int8 | Hz per minute | frequency drift as decoded | -4 to +4 |  |  |
-| `distance` | UInt32 | km | great-circle distance between the two grids, as WSPRnet computes it | 0 to 20,038; 0 only when both stations are in the same 4-character square |  |  |
-| `azimuth` | UInt16 | degrees | bearing from transmitter to receiver | 0 to 359. The source writes 360 for bearings that round up to north; read 360 as 0 |  |  |
+| `distance` | UInt32 | km | short-path great-circle distance between the two grids, as WSPRnet computes it. Some spots on 60, 40, 30 and 17 m travelled the long path; silver classifies them | 0 to 20,038; 0 only when both stations are in the same 4-character square |  |  |
+| `azimuth` | UInt16 | degrees | short-path bearing from transmitter to receiver | 0 to 359. The source writes 360 for bearings that round up to north; read 360 as 0 |  |  |
 | `band` | Int32 |  | IONIS band code, computed from the frequency at load (ionis-apps internal/bands) | an amateur-band code (100 and up). Codes 0-11 mean outside every amateur allocation |  |  |
 | `mode` | FixedString(8) |  | always WSPR. The actual mode is in `code` | WSPR |  |  |
 | `version` | FixedString(8) |  | reporter's decoding software and version, as reported | free text; empty when the software didn't report one | not reported by the source |  |
@@ -86,7 +86,7 @@ MergeTree, partitioned by `toYYYYMM(timestamp)`, ordered by `(timestamp, band, c
 | OURS-4 | negative source frequencies wrap around | 91 | values like -1.7 MHz become numbers near 2^64 | reject at load and count; bronze keeps what arrived only when the type can hold it |
 | OURS-5 | an escaped comma shifts the columns | 2 | ids 38447903 and 339290536 (callsigns with a trailing backslash-comma) | parse the CSV escape |
 | OURS-6 | the live download can make a partial day final | 1,552,274 | If a day's first fetch is partial and the refreshes time out, the day is treated as final when its settle window ends, and the run reports success. 1,175,856 spots missing for 2026-12-01; about 376,418 more in 2026-08…11, probably the same cause. | a day is final only when its count matches the source's |
-| OURS-7 | the backfill only fetches minutes 0-9, and keeps no raw file | 1,778,141 | Spots WSPRnet's archive dropped in minutes 10-59 are never recovered: 1,116,714 in 2025-04…08 and 661,427 in 2026-01. The backfill fetches and inserts in one step. | fetch to a raw file first, any minute, then load like any other source |
+| OURS-7 | the backfill only fetches minutes 0-9, and keeps no raw file | 1,778,141 | The backfill recovers spots WSPRnet's archive dropped by querying wspr.live, but only for minutes 0-9, so spots dropped in minutes 10-59 are never recovered: 1,116,714 in 2025-04…08 and 661,427 in 2026-01. It fetches and inserts in one step, keeping no raw file. | fetch to a raw file first, any minute, then load like any other source |
 | OURS-8 | an archive month that grows deletes the other loaders' rows (latent) | 0 | wspr-turbo drops a month's whole partition and reloads it from the archive whenever the archive file grows. That also deletes the rows wspr-live-ingest and wspr-backfill wrote for that month, and their watermarks then skip those files, so the rows aren't reloaded. A failed partition drop only logs a warning and the month is then loaded twice. It hasn't happened yet: the newest archive month is 2026-05 and live loading began 2026-09. | the single loader (see writer). Until then, wspr-turbo must not reload a month other loaders have written to |
 | OURS-9 | the column comments in the database are wrong |  | frequency says Hz (it is MHz), azimuth says 0-359 (360 occurs), band says ADIF band id (it is the IONIS code), mode says WSPR-15 is possible (always WSPR), code says status (it is the mode). | comments generated from this spec |
 
@@ -94,7 +94,7 @@ MergeTree, partitioned by `toYYYYMM(timestamp)`, ordered by `(timestamp, band, c
 
 | Id | What arrives | Columns | Rows | Curation |
 |---|---|---|--:|---|
-| SOURCE-1 | minutes 0-9 under-reported since 2023-10-16 WSPRnet's export keeps few minute 0-9 spots, and wspr.live is depleted the same way. It's permanent upstream; the backfill has recovered every id WSPRnet still holds for those minutes. |  | 17 months | time-of-day work uses wspr.bronze_uniform (minutes 10-59) |
+| SOURCE-1 | minutes 0-9 under-reported since 2023-10-16 Months where minutes 0-9 hold less than 0.150 of the spots (about 0.166 is normal): 2023-10 to 2025-05 except 2025-01, with 2025-02 and 2025-05 partly affected. WSPRnet's export keeps few minute 0-9 spots, and wspr.live is depleted the same way. It's permanent upstream; the backfill has recovered every id wspr.live still holds for those minutes. |  | 19 months | time-of-day work uses wspr.bronze_uniform (minutes 10-59) |
 | SOURCE-2 | receiver name isn't a callsign | reporter | 56,309,434 | reject from silver |
 | SOURCE-3 | transmitter name isn't a callsign | callsign | 1,550 | reject from silver |
 | SOURCE-4 | invalid Maidenhead locator | reporter_grid, grid | 213,161 | reject from silver |
@@ -107,7 +107,9 @@ MergeTree, partitioned by `toYYYYMM(timestamp)`, ordered by `(timestamp, band, c
 | SOURCE-11 | outside every amateur band | band, frequency | 5,857,008 | reject from silver |
 | SOURCE-12 | timestamp off the mode's minute grid | timestamp | 2,616,963 | reject from silver |
 | SOURCE-13 | version not reported | version | 1,802,880,170 | none needed; empty means not reported |
-| SOURCE-14 | re-uploads under a new id (2026-05 only) |  | 60,578 | deduplicate on (reporter, callsign, timestamp, frequency, snr) in silver |
+| SOURCE-14 | re-uploads under a new id (2026-05 only) |  | 60,578 | flag as a re-upload in silver; the deduplicated view keeps one row per (reporter, callsign, timestamp, frequency, snr) |
+| SOURCE-15 | balloon and telemetry transmitters, not stations (2025, HF, distance 500 km or more) Telemetry from balloons and other trackers uses transmitter "callsigns" starting with Q, 0 or 1 that encode data, not a station. The existing balloon lists catch about 0.02% of them. The 1,550 in SOURCE-3 don't cover these. | callsign | 12,152,177 | reject callsigns starting with Q or 0; reject those starting with 1 unless they have the structure of a real callsign (1A is a DXCC entity); also reject the known balloon lists (velocity by day, type-2 telemetry) |
+| SOURCE-16 | singletons, possible false decodes (not yet measured) A transmission heard by only one receiver in its cycle and band may be a false decode, or a genuine rare opening. | callsign, reporter |  | flag, never reject: a `singleton` flag in silver (distinct receivers per transmitter, cycle and band), so genuine rare openings survive |
 
 ### Freshness
 
