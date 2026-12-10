@@ -1360,7 +1360,7 @@ Not published itself.
 
 Signatures of DXpedition paths: the RBN spots in rbn.dxpedition_paths, reduced the same way as rbn.signatures, with a floor of 5 spots. About 260,000 rows from rare and remote entities that WSPR barely covers. The V22 model's RBN input, and published as the DXpedition signatures dataset (v1.0).
 
-**Open:** As rbn.signatures, the build script can't run against solar.silver. And a privacy decision: a DXpedition signature is one known operation's activity by construction (one callsign in a catalogued window), so it can never meet the 3-station rule. v2 either drops the set, publishes it at entity level with that stated, or the maintainer records why it is exempt.
+**Open:** as rbn.signatures, the build script can't run against solar.silver
 
 ### Planned (not built yet)
 
@@ -1369,8 +1369,8 @@ The fix package builds to this:
 - built from rbn.silver, never from bronze
 - same-square cells (groundwave) flagged, not dropped (decided 2026-12-10)
 - per signature: distinct transmitters, distinct skimmers, the top station's share, a coverage count
-- no station identifier of any kind in anything published, plain or hashed (the GDPR statement: a pseudonym is still personal data). Station ids stay in silver and internal, unpublished training extracts
-- at least 3 distinct transmitting stations per published cell; cells below that are dropped or merged, and counted
+- privacy exemption for the transmitter (decided 2026-12-10): a DXpedition is a publicly announced group operation whose purpose is to be heard, so the expedition is published by name. A DXpedition publishes its own call and grid. We publish that, and the grids the network heard it in. Receivers appear only as grids, and each cell needs ≥ 3 distinct receivers. Never published: individual QSO logs (Club Log uploads etc.), which are the operators' own records.
+- cells with fewer than 3 distinct receivers are dropped or merged, and counted (the transmitter rule does not apply)
 - station squares from measured positions only; contest-log grids and invented subsquares never used (wspr.callsign_grid OURS-1)
 - avg_sfi NULL, not 0, when no solar row matches; built on solar.silver's burst-screened flux
 - RBN SNR kept as its own measure, never pooled with WSPR SNR without its own normalisation
@@ -1449,7 +1449,7 @@ MergeTree, partitioned by `none`, ordered by `(band, hour, tx_grid_4, rx_grid_4)
 |---|---|---|---|---|
 | dxpedition-signatures (v1.0) | Hugging Face, SourceForge | none: v1.0 predates the spec | this table as built for v1.0, defects above included | `SELECT * FROM rbn.dxpedition_signatures` |
 
-**Privacy of dxpedition-signatures (v1.0):** no station identifier, but each DXpedition signature is one known operation's activity by construction (open)
+**Privacy of dxpedition-signatures (v1.0):** v1.0: no station identifier. From v2, the DXpedition exemption: A DXpedition publishes its own call and grid. We publish that, and the grids the network heard it in. Receivers appear only as grids, and each cell needs ≥ 3 distinct receivers. Never published: individual QSO logs (Club Log uploads etc.), which are the operators' own records.
 
 ## `rbn.signatures`
 
@@ -3440,7 +3440,7 @@ MergeTree, partitioned by `none`, ordered by `(callsign, flag_date)`.
 
 | Id | Defect | Rows | Detail | Fix |
 |---|---|--:|---|---|
-| OURS-1 | a published list of callsigns |  | published figures come only from gold tables, without station identifiers (the spec's privacy rule) | decision needed: v1.0 published these 1,495 transmitter callsigns as a tool (SourceForge). Under the spec's privacy rule a published callsign list is a station identifier; v2 either withdraws it or the maintainer records why it is exempt |
+| OURS-1 | a published list of callsigns |  | published figures come only from gold tables, without station identifiers (the spec's privacy rule) | withdrawn from v2 (decided 2026-12-10). The rule is published instead, in the spec and docs: the callsign pattern, the velocity method, and the 1A structure check. Publish clean, teach the method. v1.0 stays as published |
 
 ### Defects: source (garbage in, handled by curation)
 
@@ -3458,7 +3458,7 @@ MergeTree, partitioned by `none`, ordered by `(callsign, flag_date)`.
 
 ### Published
 
-Not published under the spec's rule. Today it is the v1.0 balloon callsign list (SourceForge), 1,495 callsigns (OURS-1, a decision).
+Not published from v2: the list is withdrawn and the method is published instead (OURS-1). The v1.0 balloon callsign list (SourceForge, 1,495 callsigns) stays as published.
 
 ## `wspr.callsign_grid`
 

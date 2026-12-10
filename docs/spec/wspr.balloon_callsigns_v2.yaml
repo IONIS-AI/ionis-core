@@ -36,7 +36,7 @@ columns:
 
 defects:
   ours:
-    - {id: OURS-1, title: "a published list of callsigns", detail: "published figures come only from gold tables, without station identifiers (the spec's privacy rule)", fix: "decision needed: v1.0 published these 1,495 transmitter callsigns as a tool (SourceForge). Under the spec's privacy rule a published callsign list is a station identifier; v2 either withdraws it or the maintainer records why it is exempt"}
+    - {id: OURS-1, title: "a published list of callsigns", detail: "published figures come only from gold tables, without station identifiers (the spec's privacy rule)", fix: "withdrawn from v2 (decided 2026-12-10). The rule is published instead, in the spec and docs: the callsign pattern, the velocity method, and the 1A structure check. Publish clean, teach the method. v1.0 stays as published"}
   source:
     - {id: SOURCE-1, title: moving transmitters (balloons), columns: [callsign], rows: 1495, curation: "this table is the curation: the flagged transmitters are excluded from the signatures"}
 
@@ -44,4 +44,5 @@ freshness: {expected_lag: none; rebuilt before each signature build, check: the 
 reconciliation: []
 published:
   none_directly: >-
-    Not published under the spec's rule. Today it is the v1.0 balloon callsign list (SourceForge), 1,495 callsigns (OURS-1, a decision).
+    Not published from v2: the list is withdrawn and the method is published instead (OURS-1). The v1.0
+    balloon callsign list (SourceForge, 1,495 callsigns) stays as published.

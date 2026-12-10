@@ -18,9 +18,11 @@ permission is recorded.
 - **Six figures published today from bronze or silver** are now defects (OURS), with fixes:
   - ham-stats.com's RBN, PSK Reporter and contest totals, and its logging-program figures;
   - the v1.0 dscovr dataset and ham-stats.com's solar-wind panel;
-  - the v1.0 balloon callsign list, a published list of 1,495 callsigns (a decision).
-- **DXpedition signatures:** each is one operation's activity by construction, so they can't meet the
-  3-station rule (a decision, recorded as `open`).
+  - the v1.0 balloon callsign list (1,495 callsigns): withdrawn from v2, with the method published
+    instead; v1.0 stays as published.
+- **DXpedition signatures: exempt from the transmitter rule.** A DXpedition is a public operation
+  meant to be heard, so it is published by name. Receivers appear only as grids, at least 3 distinct
+  receivers per cell, and individual QSO logs are never published.
 - **PSK Reporter:** the operator's permission (email, 2026-03-02) is the pskr entry's `terms`, in its
   exact wording. A mode dimension is within it.
 - **`published` entries carry `privacy`,** and may carry `terms`.

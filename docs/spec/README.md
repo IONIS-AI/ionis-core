@@ -71,5 +71,11 @@ and counted. This is our Data Privacy and GDPR Statement
 anonymous under GDPR Recital 26, and a pseudonymised callsign is still personal data. Mode and other
 dimensions are fine.
 
+**One exemption: DXpedition signatures.** A DXpedition is a publicly announced group operation whose
+purpose is to be heard, not a private individual's activity. A DXpedition publishes its own call and grid. We publish that, and the grids the network heard it in. Receivers appear only as grids, and each cell needs ≥ 3 distinct receivers. Never published: individual QSO logs (Club Log uploads etc.), which are the operators' own records.
+
+**Lists of callsigns are not published.** Where a filter depends on one (the balloon list), the method
+is published instead, so anyone can rebuild it.
+
 `--check` can't see the data, so it enforces what the spec can show: a `published` entry only on a gold
 table, and a `privacy` statement on every one.
