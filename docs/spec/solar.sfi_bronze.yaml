@@ -1,0 +1,109 @@
+# Table spec: solar.sfi_bronze. Format: docs/spec/README.md.
+# Measured figures come from the field audit of 2026-12-10 unless a line says otherwise.
+
+table: solar.sfi_bronze
+layer: bronze
+status: active
+summary: 'Every line of DRAO Penticton''s 10.7 cm solar flux table, as published: usually three readings
+  a day (17, 20 and 23 UT), from 2004-10-28. About 24,000 rows. Rebuilt as an exact copy of the file on
+  each run, so a correction DRAO makes reaches it.'
+derived_from:
+  sources:
+  - name: DRAO Penticton flux table
+    what: the whole table, one line per reading
+    kept: the downloaded file
+  reproducible: yes, from the file; every parsed value equals its raw line
+writer:
+  target: ionis-apps solar-sfi-download then solar-sfi-ingest, daily
+  today:
+  - program: solar-sfi-download
+    repo: IONIS-AI/ionis-apps
+    input: DRAO flux table
+    scheduled: true
+  - program: solar-sfi-ingest
+    repo: IONIS-AI/ionis-apps
+    input: the downloaded file
+    scheduled: true
+consumers:
+- name: solar.silver build
+  use: the daily flux
+- name: the daily health check
+  use: freshness
+storage:
+  engine: MergeTree
+  partition_by: none
+  order_by:
+  - source_file
+  - line_no
+columns:
+  observed_at:
+    type: Nullable(DateTime)
+    meaning: fluxdate + fluxtime, UTC as the file gives it
+    values: 2004-10-28 to now
+    unit: UTC
+  julian:
+    type: Nullable(Float64)
+    meaning: fluxjulian
+    values: as sent
+  carrington:
+    type: Nullable(Float64)
+    meaning: fluxcarrington
+    values: as sent
+  observed_flux:
+    type: Nullable(Float32)
+    meaning: measured 10.7 cm flux, sfu
+    values: 50 to 400 on a quiet reading; bursts above 400 are real (SOURCE-1)
+    unit: solar flux units
+  adjusted_flux:
+    type: Nullable(Float32)
+    meaning: fluxadjflux
+    values: as sent
+    unit: solar flux units
+  ursi_flux:
+    type: Nullable(Float32)
+    meaning: fluxursi
+    values: as sent
+    unit: solar flux units
+  line_no:
+    type: UInt32
+    meaning: line in the file
+    values: after the two header lines
+  raw_line:
+    type: String
+    meaning: the line as the file holds it
+    values: seven fields
+  parse_error:
+    type: String
+    meaning: why the line could not be read
+    values: none
+  source_file:
+    type: LowCardinality(String)
+    meaning: source file name
+    values: penticton_fluxtable.txt
+  ingested_at:
+    type: DateTime
+    meaning: load time
+    values: not in the future
+defects:
+  ours: []
+  source:
+  - id: SOURCE-1
+    title: radio bursts among the readings
+    columns:
+    - observed_flux
+    rows: 10
+    detail: readings above 400 sfu (up to 1645.2), real measurements of a burst, not the quiet-Sun flux
+    curation: silver takes the day's median and flags the burst
+  - id: SOURCE-2
+    title: two readings for one day-hour
+    rows: 50
+    detail: 'as published, e.g. 2019-09-17 23 UT: 66.8 and 1645.2'
+    curation: both kept; the daily median handles them
+freshness:
+  expected_lag: 1 day
+  check: the newest reading is from yesterday or today
+reconciliation:
+- against: the DRAO file
+  how: every line loaded, and every parsed value equals its raw line
+published:
+  none_directly: Not published itself; the flux reaches the public through solar.silver and the signatures.

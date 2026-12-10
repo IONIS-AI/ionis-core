@@ -1,0 +1,68 @@
+# Table spec: solar.ingest_log. Format: docs/spec/README.md.
+
+table: solar.ingest_log
+layer: meta
+status: active
+summary: The load log for the DSCOVR archive and GOES X-ray tables, one row per file loaded.
+derived_from:
+  tables: []
+  reproducible: no; it records loads as they happen
+writer:
+  target: dscovr-archive-ingest and goes-xrs-ingest
+  today:
+  - program: dscovr-archive-ingest
+    repo: IONIS-AI/ionis-apps
+    input: DSCOVR archive files
+    scheduled: false
+  - program: goes-xrs-ingest
+    repo: IONIS-AI/ionis-apps
+    input: GOES XRS files
+    scheduled: true
+consumers:
+- name: the two ingesters
+  use: skip files already loaded
+storage:
+  engine: ReplacingMergeTree
+  partition_by: none
+  order_by:
+  - file_path
+columns:
+  file_path:
+    type: String
+    meaning: source file, relative to the solar data dir
+    values: a DSCOVR or GOES archive file
+  file_size:
+    type: UInt64
+    meaning: bytes at load time
+    values: positive
+  row_count:
+    type: UInt64
+    meaning: rows loaded from the file
+    values: 1440 (one day of minutes)
+  skipped_rows:
+    type: UInt64
+    meaning: records not loaded; 0 by design
+    values: zero
+  loaded_at:
+    type: DateTime
+    meaning: load time, UTC
+    values: not in the future
+  elapsed_ms:
+    type: UInt32
+    meaning: processing time
+    values: under 10 minutes
+  hostname:
+    type: LowCardinality(String)
+    meaning: host that loaded the file
+    values: present
+defects:
+  ours: []
+  source: []
+freshness:
+  expected_lag: as the tables it logs
+  check: none
+reconciliation:
+- against: solar.dscovr_f1m_bronze, dscovr_m1m_bronze and goes_xrs_1m_bronze
+  how: every logged file's row count equals its rows in the table
+published:
+  none_directly: Not published.

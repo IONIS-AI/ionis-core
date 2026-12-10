@@ -1,0 +1,94 @@
+# Table spec: solar.ssn_bronze. Format: docs/spec/README.md.
+
+table: solar.ssn_bronze
+layer: bronze
+status: active
+summary: Every line of SIDC's (Royal Observatory of Belgium) daily total sunspot number file since 1818,
+  with its uncertainty, observation count and definitive flag. About 76,000 rows. Rebuilt as an exact
+  copy each run.
+derived_from:
+  sources:
+  - name: SIDC daily total sunspot number
+    what: the whole file
+    kept: the downloaded file
+  reproducible: yes, from the file; every value equals its raw line
+writer:
+  target: ionis-apps solar-ssn-download then solar-ssn-ingest, daily
+  today:
+  - program: solar-ssn-download
+    repo: IONIS-AI/ionis-apps
+    input: SIDC file
+    scheduled: true
+  - program: solar-ssn-ingest
+    repo: IONIS-AI/ionis-apps
+    input: the downloaded file
+    scheduled: true
+consumers:
+- name: solar.silver build
+  use: the daily sunspot number
+- name: the daily health check
+  use: freshness
+storage:
+  engine: MergeTree
+  partition_by: none
+  order_by:
+  - source_file
+  - line_no
+columns:
+  observed_on:
+    type: Nullable(Date32)
+    meaning: Year;Month;Day
+    values: as sent
+  decimal_year:
+    type: Nullable(Float64)
+    meaning: DecimalDate
+    values: as sent
+  ssn:
+    type: Nullable(Int16)
+    meaning: daily total sunspot number; NULL where the source gives -1
+    values: 0-600
+    empty_means: 'NULL: SIDC gives -1 (no value)'
+  ssn_stddev:
+    type: Nullable(Float32)
+    meaning: SNerror; NULL where -1
+    values: as sent
+    empty_means: 'NULL: SIDC gives -1'
+  observations:
+    type: Nullable(UInt16)
+    meaning: Nobs
+    values: as sent
+  definitive:
+    type: Nullable(UInt8)
+    meaning: 1 definitive, 0 provisional
+    values: as sent
+  line_no:
+    type: UInt32
+    meaning: line in the file
+    values: positive
+  raw_line:
+    type: String
+    meaning: the line as the file holds it
+    values: eight fields
+  parse_error:
+    type: String
+    meaning: why the line could not be read
+    values: none
+  source_file:
+    type: LowCardinality(String)
+    meaning: source file name
+    values: sidc_ssn_daily.csv
+  ingested_at:
+    type: DateTime
+    meaning: load time
+    values: not in the future
+defects:
+  ours: []
+  source: []
+freshness:
+  expected_lag: 1 to 2 days
+  check: the newest day is within 3 days
+reconciliation:
+- against: the SIDC file
+  how: every line loaded, and every value equals its raw line
+published:
+  none_directly: Not published itself.
