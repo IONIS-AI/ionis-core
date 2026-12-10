@@ -1,0 +1,45 @@
+# Table spec: wspr.live_conditions. Format: docs/spec/README.md.
+
+table: wspr.live_conditions
+layer: gold
+status: active
+summary: >-
+  Current space-weather conditions for the public site, one row every 15 minutes: Kp, ap, solar
+  flux, X-ray flux and a one-line summary. About 8,800 rows since 2026-09.
+
+derived_from:
+  sources:
+    - {name: NOAA SWPC, what: "Kp, ap, 10.7 cm flux and GOES X-ray flux, fetched each run", kept: not kept; only this row}
+  reproducible: no; the fetched values aren't kept
+
+writer:
+  target: ionis-apps scripts/solar-live-update.sh
+  today:
+    - {program: solar-live-update.sh, repo: IONIS-AI/ionis-apps, input: NOAA SWPC, scheduled: true}
+
+consumers:
+  - {name: ham-stats.com, use: "the current-conditions panel"}
+
+storage: {engine: MergeTree, partition_by: none, order_by: [updated_at]}
+
+columns:
+  kp_index: {type: Float32, meaning: planetary Kp, values: 0 to 9}
+  ap_index: {type: Float32, meaning: planetary ap, values: 0 to 400}
+  solar_flux: {type: Float32, unit: solar flux units, meaning: 10.7 cm solar flux, values: 50 to 400}
+  xray_short: {type: Float64, unit: W/m², meaning: GOES 0.05-0.4 nm X-ray flux, values: positive, below 1e-2}
+  xray_long: {type: Float64, unit: W/m², meaning: GOES 0.1-0.8 nm X-ray flux, values: positive, below 1e-2}
+  conditions: {type: String, meaning: one-line summary for the site, values: present}
+  sfi_observed_at: {type: DateTime, unit: UTC, meaning: when the flux was observed, values: not after updated_at}
+  kp_observed_at: {type: DateTime, unit: UTC, meaning: when Kp was observed, values: not after updated_at}
+  updated_at: {type: DateTime, unit: UTC, meaning: when the row was written, values: not in the future}
+
+defects:
+  ours:
+    - {id: OURS-1, title: a failed X-ray fetch is stored as 0, columns: [xray_short, xray_long], rows: 250, detail: "2026-09-10 to 2026-12-09", fix: "NULL, and the site shows it as unavailable"}
+    - {id: OURS-2, title: the fetched values aren't kept, detail: "nothing to rebuild a row from or check it against", fix: keep each fetch as a raw file}
+
+freshness: {expected_lag: 15 minutes, check: the newest row is under 30 minutes old}
+reconciliation:
+  - {against: NOAA SWPC, how: none yet}
+published:
+  - {figure: current conditions (ham-stats.com), meaning: "the newest row: Kp, ap, flux, X-ray and summary as fetched", query: "SELECT * FROM wspr.live_conditions ORDER BY updated_at DESC LIMIT 1"}

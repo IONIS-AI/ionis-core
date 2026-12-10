@@ -1,0 +1,62 @@
+# Table spec: wspr.callsign_grid. Format: docs/spec/README.md.
+
+table: wspr.callsign_grid
+layer: silver
+status: active
+summary: >-
+  Each callsign's usual Maidenhead locator: the most common grid it reported on WSPR, as
+  transmitter or receiver. It places RBN skimmers and contest stations, whose own data carry no
+  grid. About 3.68 million callsigns.
+
+derived_from:
+  tables: [wspr.bronze]
+  reproducible: yes for the WSPR rows; not for the contest-log rows (OURS-1)
+
+writer:
+  target: ionis-core scripts/populate_callsign_grid.sh, from wspr.bronze only
+  today:
+    - {program: populate_callsign_grid.sh, repo: IONIS-AI/ionis-core, input: wspr.bronze, scheduled: false}
+    - {program: "contest-ingest --enrich", repo: IONIS-AI/ionis-apps, input: GRID-LOCATOR lines in contest logs, scheduled: false}
+
+consumers:
+  - {name: contest ingest, use: "places contest stations by callsign"}
+  - {name: RBN and contest signature builds, use: "places skimmers and stations by callsign"}
+  - {name: wspr.balloon_callsigns_v2, use: "finds type-2 telemetry callsigns (never seen as a station)"}
+
+storage:
+  engine: ReplacingMergeTree(last_seen)
+  partition_by: none
+  order_by: [callsign]
+  layout_note: one row per callsign survives a merge, the one with the latest last_seen. Read with FINAL.
+
+columns:
+  callsign: {type: String, meaning: the station, values: "upper case, no blanks"}
+  grid: {type: FixedString(6), meaning: its most common 6-character locator, values: Maidenhead 4 or 6}
+  grid_4: {type: FixedString(4), meaning: its field and square, values: the first 4 characters of grid}
+  spot_count: {type: UInt32, meaning: WSPR spots behind the grid, values: positive}
+  last_seen: {type: Date, meaning: its latest spot, values: 2008-03 to today}
+
+defects:
+  ours:
+    - id: OURS-1
+      title: a second writer replaces measured rows with contest-log rows
+      columns: [spot_count, last_seen, grid]
+      rows: 23680
+      detail: >-
+        contest-ingest --enrich inserts a grid from a contest log's header with spot_count 0 and
+        last_seen set to the day it ran (2026-02-08). The table keeps the row with the latest
+        last_seen, so these replace the WSPR-measured grid for any callsign last heard on WSPR
+        before that day. It also pads a 4-character grid with "MM", inventing a subsquare: 1,372
+        rows.
+      fix: one writer; contest-log grids go to their own table, as a separate source
+    - id: OURS-2
+      title: garbage from bronze reaches a curated table
+      columns: [grid, callsign]
+      rows: 328
+      detail: invalid grids (326) and lower-case callsigns (2)
+      fix: build from silver
+
+freshness: {expected_lag: none; rebuilt by hand, check: none yet}
+reconciliation: []
+published:
+  none_directly: Not published.

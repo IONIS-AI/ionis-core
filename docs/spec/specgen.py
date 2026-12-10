@@ -15,7 +15,7 @@ HERE = Path(__file__).resolve().parent
 OUT = HERE.parent / "IONIS-DATA-SPEC-TABLES.md"
 REQUIRED = ["table", "layer", "status", "summary", "derived_from", "writer", "consumers", "columns",
             "defects", "freshness", "reconciliation", "published"]
-LAYERS = {"raw", "bronze", "silver", "gold"}
+LAYERS = {"raw", "bronze", "silver", "gold", "meta"}
 STATUSES = {"active", "retired"}
 COLUMN_KEYS = {"type", "meaning", "values"}
 
@@ -54,6 +54,8 @@ def num(v):
 def render(spec):
     t = spec["table"]
     L = [f"## `{t}`", "", f"**Layer:** {spec['layer']} · **Status:** {spec['status']}", "", cell(spec["summary"]), ""]
+    if spec.get("open"):
+        L += [f"**Open:** {cell(spec['open'])}", ""]
 
     d = spec["derived_from"]
     L += ["### Derived from", ""]
@@ -133,14 +135,15 @@ def main():
     if errs:
         print("\n".join(errs), file=sys.stderr)
         return 1
-    order = {"raw": 0, "bronze": 1, "silver": 2, "gold": 3}
+    order = {"raw": 0, "bronze": 1, "silver": 2, "gold": 3, "meta": 4}
     specs.sort(key=lambda s: (s["table"].split(".")[0], order[s["layer"]], s["table"]))
     L = ["# IONIS data spec: tables", "",
          "Generated from `docs/spec/*.yaml` by `docs/spec/specgen.py`. Don't edit this page; edit the YAML.",
          "The design behind it is in [IONIS-DATA-SPEC.md](IONIS-DATA-SPEC.md).", "",
          "Bronze keeps what the source sent; curation (silver) rejects or corrects it; gold is what the model and the",
          "public figures read. Defects are of two kinds: **ours** (damage the pipeline did, to be fixed) and **source**",
-         "(garbage that arrived, which bronze keeps and curation must handle).", "",
+         "(garbage that arrived, which bronze keeps and curation must handle). **Meta** tables record loads and checks;",
+         "they hold no observations.", "",
          "| Table | Layer | Status |", "|---|---|---|"]
     L += [f"| [`{s['table']}`](#{s['table'].replace('.', '')}) | {s['layer']} | {s['status']} |" for s in specs]
     L.append("")

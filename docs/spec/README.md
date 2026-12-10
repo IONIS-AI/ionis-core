@@ -6,7 +6,8 @@ One YAML file per IONIS table, named after the table (`wspr.bronze.yaml`). These
 
 | Key | What it says |
 |---|---|
-| `table`, `layer`, `status` | the table; raw, bronze, silver or gold; active or retired |
+| `table`, `layer`, `status` | the table; raw, bronze, silver, gold, or meta (load logs and check views, no observations); active or retired. Retired means nothing current writes or reads it; it's kept, not deleted |
+| `open` | optional: a decision still to be made about the table |
 | `summary` | what the table is, for a reader of ionis-ai.com |
 | `derived_from` | its sources (raw files or tables), how they're kept, and whether it can be rebuilt from them |
 | `writer` | the one program that should write it, what writes it today, and what's to be retired |

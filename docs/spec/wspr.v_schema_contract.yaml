@@ -1,0 +1,34 @@
+# Table spec: wspr.v_schema_contract. Format: docs/spec/README.md.
+
+table: wspr.v_schema_contract
+layer: meta
+status: active
+summary: wspr.bronze's column list (position, name, type, comment), as a view over the database's own catalogue.
+open: Nothing reads it. This spec now states the contract, so the view can be retired or generated from it.
+
+derived_from:
+  tables: [system.columns]
+  reproducible: yes; it's a view
+
+writer:
+  target: "ionis-core src/01-wspr_schema_v2.sql"
+  today:
+    - {program: 01-wspr_schema_v2.sql, repo: IONIS-AI/ionis-core, input: the database catalogue, scheduled: false}
+
+consumers:
+  - {name: none, use: "nothing reads it"}
+
+columns:
+  position: {type: UInt64, meaning: column position, values: 1-17}
+  name: {type: String, meaning: column name, values: present}
+  type: {type: String, meaning: column type, values: present}
+  comment: {type: String, meaning: column comment, values: "present; wrong in 5 places (wspr.bronze OURS-9)"}
+
+defects:
+  ours: []
+  source: []
+
+freshness: {expected_lag: none; computed when read, check: none}
+reconciliation: []
+published:
+  none_directly: Not published.

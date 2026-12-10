@@ -1,0 +1,36 @@
+# Table spec: wspr.bronze_uniform. Format: docs/spec/README.md.
+
+table: wspr.bronze_uniform
+layer: bronze
+status: active
+summary: >-
+  wspr.bronze without minutes 0-9 of each hour: a view, for time-of-day work. Since 2023-10-16
+  WSPRnet has under-reported minutes 0-9 (wspr.bronze SOURCE-1), so a share-by-minute or
+  share-by-hour figure from bronze is biased; this view is uniform across the whole record.
+
+derived_from:
+  tables: [wspr.bronze]
+  reproducible: yes; it's a view
+
+writer:
+  target: "ionis-core src/38-wspr_bronze_uniform.sql (the view's definition)"
+  today:
+    - {program: 38-wspr_bronze_uniform.sql, repo: IONIS-AI/ionis-core, input: wspr.bronze, scheduled: false}
+
+consumers:
+  - {name: none yet, use: "meant for time-of-day analysis; nothing reads it today"}
+
+columns:
+  all of wspr.bronze's: {type: as wspr.bronze, meaning: as wspr.bronze, values: "as wspr.bronze, with toMinute(timestamp) >= 10"}
+
+defects:
+  ours:
+    - {id: OURS-1, title: "inherits wspr.bronze's defects", detail: "the same rows minus minutes 0-9: frequency in whole MHz on 11,386,609,584 rows, and so on", fix: as wspr.bronze}
+  source:
+    - {id: SOURCE-1, title: "inherits wspr.bronze's source classes", curation: as wspr.bronze}
+
+freshness: {expected_lag: as wspr.bronze, check: as wspr.bronze}
+reconciliation:
+  - {against: wspr.bronze, how: "holds no minute 0-9 row; every other bronze row is in it"}
+published:
+  none_directly: Not published.
