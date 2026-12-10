@@ -19,7 +19,7 @@ One YAML file per IONIS table, named after the table (`wspr.bronze.yaml`). These
 | `defects.source` | garbage that arrives: `id`, `title`, `rows`, and `curation`, which says how curation handles it |
 | `freshness` | the expected lag and the check |
 | `reconciliation` | what it's checked against upstream, and how |
-| `published` | each public figure it produces: what it means and the query; or why it publishes nothing directly |
+| `published` | each public figure it produces: where (Hugging Face, SourceForge, ham-stats.com), what it means and the query; or why it publishes nothing directly |
 
 **Reject or flag.** Curation **rejects** what's physically impossible or not a real spot: an SNR
 of -99, an invalid grid, a frequency outside every amateur band, telemetry, a time off the mode's

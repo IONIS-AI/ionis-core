@@ -67,4 +67,4 @@ freshness: {expected_lag: none; rebuilt for each release, check: none}
 reconciliation:
   - {against: rbn.bronze, how: "spot_count summed per band equals the bronze spots that pass the build's filters and have both squares"}
 published:
-  - {figure: rbn-signatures (v1.0), meaning: "this table as built for v1.0, defects above included", query: "SELECT * FROM rbn.signatures"}
+  - {where: [SourceForge], figure: rbn-signatures (v1.0), meaning: "this table as built for v1.0, defects above included", query: "SELECT * FROM rbn.signatures"}

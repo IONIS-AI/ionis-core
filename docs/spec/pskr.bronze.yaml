@@ -1,0 +1,66 @@
+# Table spec: pskr.bronze. Format: docs/spec/README.md.
+# Measured figures come from the field audit of 2026-12-10 unless a line says otherwise.
+
+table: pskr.bronze
+layer: bronze
+status: active
+summary: >-
+  PSK Reporter spots recorded by our former collector from 2026-02-10 to 2026-09-26, HF only, 8 of
+  the feed's 13 fields. About 7.25 billion rows. Frozen on 2026-09-26, when pskr.capture_bronze
+  replaced it. Its grids were damaged on the way in and can't be recovered (OURS-1).
+
+derived_from:
+  sources:
+    - {name: PSK Reporter MQTT feed, what: "spots, through our former collector, which kept 8 of 13 fields and filtered the grids", kept: "the collector's own output files only; PSK Reporter's bytes were never kept"}
+  reproducible: from the collector's files, which this table equals on every day and field; not from the feed
+
+writer:
+  target: none (frozen 2026-09-26; pskr-capture replaced it)
+  today:
+    - {program: "pskr-collector and pskr-ingest (removed in ionis-apps 4.9.0)", repo: IONIS-AI/ionis-apps, input: PSK Reporter MQTT feed, scheduled: false}
+
+consumers:
+  - {name: ham-stats.com, use: "PSK Reporter spot counts and activity figures"}
+  - {name: pskr.signatures build, use: "its input (February 2026 only)"}
+  - {name: service-intelligence and the daily health check, use: "monitoring"}
+
+storage: {engine: MergeTree, partition_by: toYYYYMM(timestamp), order_by: [band, timestamp, sender_grid, receiver_grid]}
+
+columns:
+  timestamp: {type: DateTime, unit: UTC, meaning: spot time, values: 2026-02-10 to 2026-09-26}
+  sender_call: {type: String, meaning: transmitting station, values: present}
+  sender_grid: {type: String, meaning: "the sender's locator as the collector kept it", values: Maidenhead 4 or 6, empty_means: "erased by our collector (OURS-1) or not sent; the two can't be told apart"}
+  receiver_call: {type: String, meaning: receiving station, values: present}
+  receiver_grid: {type: String, meaning: "the receiver's locator as the collector kept it", values: Maidenhead 4 or 6, empty_means: "erased by our collector (OURS-1) or not sent"}
+  frequency: {type: UInt64, unit: Hz, meaning: received frequency, values: 1.8 to 30 MHz (the collector kept HF only)}
+  band: {type: Int32, meaning: IONIS band code, values: 102-111}
+  mode: {type: LowCardinality(String), meaning: mode as PSK Reporter sends it, values: "FT8, FT4, WSPR, CW, JS8 and others"}
+  snr: {type: Int16, unit: dB, meaning: "SNR as the receiving software reports it: WSJT-X, JTDX and others measure differently, so it is noisier than WSPR's and never pooled with it", values: -50 to 50}
+
+defects:
+  ours:
+    - id: OURS-1
+      title: grids erased by our collector, unrecoverable
+      columns: [sender_grid, receiver_grid]
+      rows: 6746970499
+      detail: >-
+        The collector's regex erased upper-case subsquares, 8- and 10-character locators and
+        lower-case fields: sender empty on 5,747,597,992 rows, receiver on 4,942,541,019; 6.75 billion
+        rows have no usable pair (2.81 billion lose one end). The feed's bytes were never kept, so
+        this era cannot be redone. The rows exist; the grid pairs in them do not.
+      fix: >-
+        None for this era. A v2 may place a station from its grid in the capture era or another
+        source, flagged as imputed, never as measured
+    - {id: OURS-2, title: 5 of the feed's 13 fields dropped, detail: "sequence number, DXCC entities, report and transmit times among them; lost for this era", fix: "none for this era; pskr.capture_bronze keeps all of them"}
+    - {id: OURS-3, title: a 7¼-hour gap on 2026-02-25, detail: "the collector stopped mid-write at 13:51:45 and resumed at 21:06:45; about 10 million spots never recorded", fix: "none; a stated gap"}
+    - {id: OURS-4, title: HF only, columns: [frequency, band], detail: "the collector discarded every other band", fix: "none for this era"}
+  source:
+    - {id: SOURCE-1, title: reporters' clocks, columns: [timestamp], rows: 85, detail: "74 at epoch zero, 11 dated 2023 to 2025", curation: reject from silver}
+    - {id: SOURCE-2, title: SNR outside ±50, columns: [snr], rows: 97636, curation: reject from silver}
+
+freshness: {expected_lag: "none: frozen 2026-09-26", check: none}
+reconciliation:
+  - {against: the collector's files, how: "every day equals its files on every field"}
+  - {against: pskr.ingest_log, how: "rows equal the logged row counts"}
+published:
+  - {where: [ham-stats.com], figure: PSK Reporter spot totals, meaning: "rows in this table, which covers 2026-02-10 to 2026-09-26 only", query: "SELECT count() FROM pskr.bronze"}
