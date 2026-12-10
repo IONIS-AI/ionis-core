@@ -146,6 +146,9 @@ def render(spec):
         L += ["| Figure | Where | Conforms to | Meaning | Query |", "|---|---|---|---|---|"]
         L += [f"| {cell(x['figure'])} | {', '.join(x['where'])} | {cell(x.get('conforms_to', '—'))} | {cell(x['meaning'])} | `{cell(x['query'])}` |" for x in p]
         L.append("")
+        for x in p:
+            if x.get("terms"):
+                L += [f"**Terms for {cell(x['figure'])}:** {cell(x['terms'])}", ""]
     return L
 
 

@@ -4,7 +4,7 @@ One YAML file per IONIS table, named after the table (`wspr.bronze.yaml`). These
 [`../IONIS-DATA-SPEC-TABLES.md`](../IONIS-DATA-SPEC-TABLES.md) is generated from them by `specgen.py`.
 `specgen.py --check` fails when a spec is incomplete or the page is out of date.
 
-**This is IONIS Data Spec 1.0.0** (the version is in [`VERSION`](VERSION); changes in
+**This is IONIS Data Spec 1.1.0** (the version is in [`VERSION`](VERSION); changes in
 [`CHANGELOG.md`](CHANGELOG.md)). The spec has its own version, separate from ionis-core's software
 version.
 
@@ -24,7 +24,7 @@ version.
 | `defects.source` | garbage that arrives: `id`, `title`, `rows`, and `curation`, which says how curation handles it |
 | `freshness` | the expected lag and the check |
 | `reconciliation` | what it's checked against upstream, and how |
-| `published` | each public figure it produces: where (Hugging Face, SourceForge, ham-stats.com), the spec version it conforms to (`conforms_to`), what it means and the query; or why it publishes nothing directly |
+| `published` | each public figure it produces: where (Hugging Face, SourceForge, ham-stats.com), the spec version it conforms to (`conforms_to`), the source's terms where they limit what may be published (`terms`), what it means and the query; or why it publishes nothing directly |
 
 **Reject or flag.** Curation **rejects** what's physically impossible or not a real spot: an SNR
 of -99, an invalid grid, a frequency outside every amateur band, telemetry, a time off the mode's
