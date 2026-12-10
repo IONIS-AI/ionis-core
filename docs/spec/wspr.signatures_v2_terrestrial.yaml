@@ -1,0 +1,126 @@
+# Table spec: wspr.signatures_v2_terrestrial. Format: docs/spec/README.md.
+# Measured figures come from the field audit of 2026-12-10 unless a line says otherwise.
+
+table: wspr.signatures_v2_terrestrial
+layer: gold
+status: active
+summary: >-
+  WSPR propagation signatures: every transmitter square, receiver square, HF band, UTC hour and
+  month with at least 5 spots over 500 km, reduced to its median SNR, reliability and the solar
+  conditions it was heard under. About 93.6 million rows. The model trains on it, and it is
+  published as the WSPR signatures dataset (v1.0).
+open: >-
+  The build script now joins solar.silver, but the published v1.0 was built from the former
+  solar.bronze (retired 2026-09-22). Rebuilding today would not reproduce v1.0, so the next build
+  is v2, with the curation defects below fixed.
+
+derived_from:
+  tables: [wspr.bronze, solar.silver, wspr.balloon_callsigns_v2]
+  sources: []
+  reproducible: >-
+    v1.0 is not reproducible from current tables (its solar input is retired). A v2 build is
+    reproducible from wspr.bronze, solar.silver and the balloon lists.
+
+writer:
+  target: ionis-core scripts/populate_signatures_v2_terrestrial.sh, run by hand for each release
+  today:
+    - {program: populate_signatures_v2_terrestrial.sh, repo: IONIS-AI/ionis-core, input: "wspr.bronze, solar.silver, wspr.balloon_callsigns_v2", scheduled: false}
+
+consumers:
+  - {name: IONIS model training, use: "the WSPR training input (V22)"}
+  - {name: WSPR signatures dataset, use: "published as wspr/wspr_signatures_v2.parquet (signatures v1.0)"}
+  - {name: ham-stats.com, use: "signature counts and band coverage"}
+
+storage:
+  engine: MergeTree
+  partition_by: none
+  order_by: [band, hour, tx_grid_4, rx_grid_4]
+
+columns:
+  tx_grid_4: {type: FixedString(4), meaning: transmitter's Maidenhead field and square, values: "field A-R, square 0-9"}
+  rx_grid_4: {type: FixedString(4), meaning: receiver's Maidenhead field and square, values: "field A-R, square 0-9"}
+  band: {type: Int32, meaning: IONIS band code, values: "102-111 (160 m to 10 m)"}
+  hour: {type: UInt8, unit: UTC, meaning: hour of day, values: 0-23}
+  month: {type: UInt8, meaning: month of year, values: 1-12}
+  median_snr: {type: Float32, unit: dB, meaning: median SNR of the bucket's spots, values: -50 to +50}
+  spot_count: {type: UInt32, meaning: spots in the bucket, values: 5 or more}
+  snr_std: {type: Float32, unit: dB, meaning: population standard deviation of the SNR, values: 0 to 50}
+  reliability: {type: Float32, meaning: fraction of the bucket's spots above -20 dB, values: 0 to 1}
+  avg_sfi:
+    type: Float32
+    unit: solar flux units
+    meaning: >-
+      v1.0: the mean, over the bucket's spots, of the raw DRAO 10.7 cm flux readings in each
+      spot's 3-hour slot, bursts included. v2: the same mean over solar.silver's curated values
+    values: 50 to 400
+    empty_means: 0 means the solar join found no row; it is not a measurement (OURS)
+  avg_kp: {type: Float32, meaning: mean planetary Kp over the bucket's spots, values: 0 to 9}
+  avg_distance: {type: UInt32, unit: km, meaning: mean short-path great-circle distance, values: 500 to 20038}
+  avg_azimuth:
+    type: UInt16
+    unit: degrees
+    meaning: bearing from transmitter to receiver
+    values: within 20 degrees of the true bearing between the two square centres
+
+defects:
+  ours:
+    - id: OURS-1
+      title: avg_azimuth is a linear mean of bearings
+      columns: [avg_azimuth]
+      rows: 398844
+      detail: >-
+        Bearings near north average to nonsense: 359 and 1 average to 180. 395,023 rows have a
+        true bearing near north (median error 89 degrees); 3,689 are about 180 degrees off for a
+        reason not yet known.
+      fix: a circular mean, or the bearing between the square centres
+    - id: OURS-2
+      title: modes mixed into the WSPR-2 statistics
+      rows: 180322449
+      detail: >-
+        FST4W and WSPR-15 spots (bronze code 2-8) go into the median SNR and reliability. Before
+        2023-01-16 FST4W-120 and FST4W-900 arrive as code 1 and can't be separated.
+      fix: build from WSPR-2 spots only (code 1, from 2023-01-16; all code 1 before, stated as a limit)
+    - id: OURS-3
+      title: a missed solar join becomes avg_sfi 0
+      columns: [avg_sfi]
+      rows: 20161
+      detail: the LEFT JOIN returns 0 instead of NULL (join_use_nulls = 0)
+      fix: NULL when no solar row matches, and say so in the dataset
+    - id: OURS-4
+      title: curation misses source garbage from bronze
+      rows: 3351
+      detail: >-
+        Invalid squares pass through (tx_grid_4 3,219, rx_grid_4 113), and SNR -99 spots reach 19
+        medians. The build filters only distance, band and the two balloon lists.
+      fix: build from silver, which rejects them (wspr.bronze SOURCE-4, SOURCE-5)
+    - id: OURS-5
+      title: telemetry transmitters reach the signatures
+      detail: >-
+        Only the two balloon lists are excluded. Transmitter callsigns starting Q, 0 or 1
+        (wspr.bronze SOURCE-15, 47,597,461 HF spots of 500 km or more) are not, and the lists catch
+        about 0.02% of them. How many reach this table isn't measured yet.
+      fix: build from silver, which rejects them
+  source:
+    - id: SOURCE-1
+      title: avg_sfi outside 50-400 in v1.0 (up to 938.6)
+      columns: [avg_sfi]
+      rows: 43554
+      detail: >-
+        v1.0 averaged the raw DRAO readings, so a 3-hour slot holding a single burst reading keeps
+        it (2011-03-07 20 UT: 938.6). That's what v1.0 means, and v1.0 stays as published.
+      curation: v2 uses solar.silver's curated flux
+
+freshness:
+  expected_lag: none; rebuilt for each release
+  check: the build refuses to run with fewer than 100 balloon-list rows, and verifies the table was emptied first
+
+reconciliation:
+  - against: wspr.bronze
+    how: spot_count summed per band equals the bronze spots that pass the build's filters
+
+published:
+  - figure: wspr_signatures_v2.parquet (signatures v1.0)
+    meaning: >-
+      this table as built for v1.0, unchanged. avg_sfi is the mean of raw DRAO readings per 3-hour
+      slot (see avg_sfi), and the defects above are present in it
+    query: SELECT * FROM wspr.signatures_v2_terrestrial
