@@ -21,6 +21,7 @@ REQUIRED = ["table", "layer", "status", "changed_in", "summary", "derived_from",
 LAYERS = {"raw", "bronze", "silver", "gold", "meta"}
 STATUSES = {"active", "retired", "planned"}
 COLUMN_KEYS = {"type", "meaning", "values"}
+DATASET_PLATFORMS = {"Hugging Face", "Zenodo", "SourceForge"}
 
 
 def semver(v):
@@ -58,6 +59,8 @@ def problems(spec, path, version):
         for x in pub:
             if not x.get("where"):
                 out.append(f"{path.name}: published figure {x.get('figure')!r} must say where it's published")
+            if set(x.get("where") or []) & DATASET_PLATFORMS and not x.get("conforms_to"):
+                out.append(f"{path.name}: published dataset {x.get('figure')!r} must say which spec version it conforms_to")
     return out
 
 
