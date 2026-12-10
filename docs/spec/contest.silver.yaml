@@ -12,8 +12,9 @@ planned:
   - "one row per logged QSO line, never aggregated; aggregation happens only in gold"
   - "rejected (counted per class): unreadable lines, off-band or WARC, dates outside the contest weekend, invalid callsigns"
   - "flagged (kept): confirmed (the other station's log holds the same contact), unconfirmed, a value the parser changed (from patches, once bronze tags them all)"
+  - "qso_pair_id links the two sides of a mutually logged QSO, so signatures count unique contacts (one per pair, direction kept), not rows"
   - "the line's file and line number kept, so every row traces to bronze"
-  - "positions only where measured, with their source; never from wspr.callsign_grid's contest-log rows, which come from these same logs"
+  - "positions from the station's own log header (GRID-LOCATOR) or a measured WSPR or RBN position, with grid_source as in rbn.silver; never from wspr.callsign_grid's contest-log rows, which come from these same logs"
   - "no SNR: a contest QSO proves a path was open and says nothing about signal strength"
 
 derived_from:
