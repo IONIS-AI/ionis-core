@@ -48,7 +48,7 @@ defects:
         last_seen, so these replace the WSPR-measured grid for any callsign last heard on WSPR
         before that day. It also pads a 4-character grid with "MM", inventing a subsquare: 1,372
         rows.
-      fix: one writer; contest-log grids go to their own table, as a separate source
+      fix: one writer; enrichment never overwrites a measured row. Contest-log grids go to their own table, as a separate source
     - id: OURS-2
       title: garbage from bronze reaches a curated table
       columns: [grid, callsign]

@@ -6,8 +6,9 @@ One YAML file per IONIS table, named after the table (`wspr.bronze.yaml`). These
 
 | Key | What it says |
 |---|---|
-| `table`, `layer`, `status` | the table; raw, bronze, silver, gold, or meta (load logs and check views, no observations); active or retired. Retired means nothing current writes or reads it; it's kept, not deleted |
+| `table`, `layer`, `status` | the table; raw, bronze, silver, gold, or meta (load logs and check views, no observations); active, retired or planned. Planned means specified but not built yet; retired means nothing current writes or reads it; it's kept, not deleted |
 | `open` | optional: a decision still to be made about the table |
+| `planned` | optional, on a built table: what its next version must change, which the fix package builds to |
 | `summary` | what the table is, for a reader of ionis-ai.com |
 | `derived_from` | its sources (raw files or tables), how they're kept, and whether it can be rebuilt from them |
 | `writer` | the one program that should write it, what writes it today, and what's to be retired |
@@ -24,6 +25,10 @@ One YAML file per IONIS table, named after the table (`wspr.bronze.yaml`). These
 of -99, an invalid grid, a frequency outside every amateur band, telemetry, a time off the mode's
 grid. It **flags** what could be real: singletons, long-path spots, re-uploads before
 deduplication. A flagged row stays in silver; a user of the data decides.
+
+**Silver is one row per observation, never aggregated.** Aggregation happens only in gold
+(signatures). V22's data threw away what the model later needed (power, station identity, the
+listening record); silver keeps it.
 
 **What stays out of these files:** this repository is public. Consumers are named by role or product,
 never by host, address, port, credential path, database user or person. The lab's own checks, and
