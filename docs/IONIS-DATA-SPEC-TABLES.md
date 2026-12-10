@@ -10,6 +10,12 @@ they hold no observations.
 
 | Table | Layer | Status |
 |---|---|---|
+| [`rbn.bronze`](#rbnbronze) | bronze | active |
+| [`rbn.dxpedition_paths`](#rbndxpedition_paths) | silver | active |
+| [`rbn.silver`](#rbnsilver) | silver | planned |
+| [`rbn.dxpedition_signatures`](#rbndxpedition_signatures) | gold | active |
+| [`rbn.signatures`](#rbnsignatures) | gold | active |
+| [`rbn.ingest_log`](#rbningest_log) | meta | active |
 | [`wspr.bronze`](#wsprbronze) | bronze | active |
 | [`wspr.bronze_uniform`](#wsprbronze_uniform) | bronze | active |
 | [`wspr.wsprdaemon_raw`](#wsprwsprdaemon_raw) | bronze | active |
@@ -25,6 +31,479 @@ they hold no observations.
 | [`wspr.ingest_log`](#wspringest_log) | meta | active |
 | [`wspr.v_data_integrity`](#wsprv_data_integrity) | meta | active |
 | [`wspr.v_schema_contract`](#wsprv_schema_contract) | meta | active |
+
+## `rbn.bronze`
+
+**Layer:** bronze · **Status:** active
+
+Every Reverse Beacon Network spot, one row per line of RBN's daily archive files, as RBN sent it: CW, RTTY and PSK signals decoded by skimmers worldwide, with the SNR each skimmer measured. About 2.44 billion rows, 2009-02-21 to yesterday.
+
+### Derived from
+
+- **Reverse Beacon Network daily archive:** one zip per UTC day, a CSV of that day's spots. Kept: every file unaltered.
+
+**Reproducible:** yes, from the daily files; every source date equals this table on every column but frequency (audit, 2026-12-10)
+
+### Writer
+
+ionis-apps rbn-download then rbn-ingest, daily
+
+| Today | Repo | Input | Scheduled |
+|---|---|---|---|
+| `rbn-download` | IONIS-AI/ionis-apps | RBN daily archive | yes |
+| `rbn-ingest` | IONIS-AI/ionis-apps | the downloaded daily files | yes |
+
+### Consumers
+
+| Consumer | Use |
+|---|---|
+| ham-stats.com | RBN spot counts and activity figures |
+| RBN signature builds | the input to rbn.signatures and rbn.dxpedition_paths |
+| service-intelligence and the daily health check | load monitoring |
+
+### Storage
+
+MergeTree, partitioned by `toYYYYMM(timestamp)`, ordered by `(timestamp, band, dx_call)`. 
+
+### Columns
+
+| Column | Type | Unit | Meaning | Values | Empty / zero means | Checked against source |
+|---|---|---|---|---|---|---|
+| `timestamp` | DateTime | UTC | spot time | 2009-02-21 to now |  |  |
+| `de_call` | String |  | the skimmer's callsign as RBN sends it | present |  |  |
+| `de_pfx` | String |  | the skimmer's DXCC prefix | present |  |  |
+| `de_cont` | FixedString(2) |  | the skimmer's continent | AF, AN, AS, EU, NA, OC or SA |  |  |
+| `frequency` | UInt32 | kHz | spot frequency in whole kHz; RBN sends tenths, which are dropped (OURS-1) | 135 kHz to 2.4 GHz |  |  |
+| `band` | Int32 |  | IONIS band code, computed from the full-precision frequency | an amateur band |  |  |
+| `dx_call` | String |  | the spotted station's callsign as RBN sends it | a callsign shape |  |  |
+| `dx_pfx` | String |  | the spotted station's DXCC prefix | present |  |  |
+| `dx_cont` | FixedString(2) |  | the spotted station's continent | AF, AN, AS, EU, NA, OC or SA |  |  |
+| `spot_type` | LowCardinality(String) |  | what the skimmer heard | CQ, BEACON, DX or NCDXF B |  |  |
+| `snr` | Int16 | dB | SNR as the skimmer measures it; not comparable with WSPR's SNR in 2500 Hz | -50 to 100 |  |  |
+| `speed` | UInt16 |  | CW words per minute or RTTY baud | 0 to 100 | 0: absent, or negative in the source (OURS-3) |  |
+| `tx_mode` | LowCardinality(String) |  | the mode as RBN sends it | CW, RTTY, PSK31 and others | empty before 2011: RBN sent no mode |  |
+
+### Defects: ours (to fix)
+
+| Id | Defect | Rows | Detail | Fix |
+|---|---|--:|---|---|
+| OURS-1 | frequency drops RBN's tenth of a kHz | 1,586,796,704 | RBN sends 0.1 kHz (7032.9); the loader truncates to whole kHz on purpose, recorded only in a code comment. 67% of spots lose a tenth. band is unaffected. Anything matching RBN spots to contest QSO frequencies loses the skimmer's real resolution. Recoverable from the raw files. | store frequency in Hz (or tenths of a kHz) |
+| OURS-2 | 2026-01-01 to 02-18 loaded more than once | 58,078,732 | 2026-01-01 to 02-12 is held three times, 02-13 to 02-18 twice. The load log keeps one row per file and each reload replaced the previous record, so the log can't show it happened. | delete the extra copies; the loader refuses a file already loaded unless the old rows are removed first |
+| OURS-3 | a negative speed is stored as 0 |  | the source value is lost | keep it as sent (signed), or NULL |
+| OURS-4 | the DDL calls the truncated frequency "RBN native" |  | RBN's native form has tenths | correct the comment with OURS-1 |
+
+### Defects: source (garbage in, handled by curation)
+
+| Id | What arrives | Columns | Rows | Curation |
+|---|---|---|--:|---|
+| SOURCE-1 | padded junk callsigns from one skimmer e.g. 'US8AR <' | dx_call | 86,683 | reject from silver |
+| SOURCE-2 | SNR outside -50 to 100 | snr | 38,419 | reject from silver |
+| SOURCE-3 | speed above 100 | speed | 37,353 | flag in silver; the spot may be real |
+| SOURCE-4 | off-band frequencies | band, frequency | 115,256 | reject from silver |
+| SOURCE-5 | days RBN never published 11 dates: 2009-10-20 to 23, 2010-06-12, 06-14, 2010-07-01 to 03, 2015-01-05 to 06 |  |  | none; a gap in the record, stated |
+| SOURCE-6 | spots RBN repeats within a day the same time, skimmer, station, frequency and SNR more than once |  |  | flag as a repeat in silver |
+
+### Freshness
+
+- **Expected lag:** 1 day (RBN publishes each day's file the next day)
+- **Check:** the newest spot is from yesterday
+
+### Reconciliation
+
+- Against **the daily files:** every source date equals this table on every column but frequency
+- Against **rbn.ingest_log:** rows per day equal the logged row count for that day's file
+
+### Published
+
+| Figure | Meaning | Query |
+|---|---|---|
+| RBN spot totals (ham-stats.com) | rows in this table, duplicates (OURS-2) included until fixed | `SELECT count() FROM rbn.bronze` |
+
+## `rbn.dxpedition_paths`
+
+**Layer:** silver · **Status:** active
+
+RBN spots of DXpedition callsigns inside their operating windows, one row per spot, with the entity's grid and the skimmer's grid attached. About 3.9 million rows. Built by matching rbn.bronze against the DXpedition catalogue.
+
+### Derived from
+
+- Tables: `rbn.bronze`, `dxpedition.catalog`, `wspr.callsign_grid`
+
+**Reproducible:** yes, from those tables (the solar step that follows is broken; see rbn.dxpedition_signatures)
+
+### Writer
+
+ionis-core scripts/populate_dxpedition_paths.sh (its first step), run by hand
+
+| Today | Repo | Input | Scheduled |
+|---|---|---|---|
+| `populate_dxpedition_paths.sh` | IONIS-AI/ionis-core | rbn.bronze, dxpedition.catalog, wspr.callsign_grid | no |
+
+### Consumers
+
+| Consumer | Use |
+|---|---|
+| rbn.dxpedition_signatures | its only input |
+| service-intelligence | monitoring |
+
+### Storage
+
+MergeTree, partitioned by `toYYYYMM(timestamp)`, ordered by `(timestamp, band, dx_call)`. 
+
+### Columns
+
+| Column | Type | Unit | Meaning | Values | Empty / zero means | Checked against source |
+|---|---|---|---|---|---|---|
+| `timestamp` | DateTime | UTC | spot time | inside the DXpedition's window |  |  |
+| `dx_call` | String |  | the DXpedition callsign | one the catalogue lists |  |  |
+| `dx_entity` | String |  | its DXCC entity | one the catalogue lists |  |  |
+| `dx_grid` | String |  | the entity's grid from the catalogue, not the station's own | Maidenhead 4 or 6 |  |  |
+| `skimmer_call` | String |  | the skimmer | present |  |  |
+| `skimmer_grid` | String |  | the skimmer's square, from wspr.callsign_grid | Maidenhead 4 |  |  |
+| `band` | Int32 |  | IONIS band code | 102-111 |  |  |
+| `frequency` | UInt32 | kHz | frequency in whole kHz, as rbn.bronze | 1800 to 30000 |  |  |
+| `snr` | Int16 | dB | skimmer SNR | -50 to 100 |  |  |
+| `tx_mode` | LowCardinality(String) |  | mode as RBN sends it | a mode RBN sends |  |  |
+| `source_type` | LowCardinality(String) |  | marks the rows as derived | rbn-dxpedition-synthesis |  |  |
+
+### Defects: ours (to fix)
+
+| Id | Defect | Rows | Detail | Fix |
+|---|---|--:|---|---|
+| OURS-1 | no HF or SNR filter | 436 | 213 rows off HF, 179 frequencies outside 1.8-30 MHz, 44 SNRs outside -50 to 100: bronze's garbage passes through | build from rbn.silver |
+| OURS-2 | skimmer squares come from wspr.callsign_grid |  | inheriting its contest-log grids (wspr.callsign_grid OURS-1) | measured positions only |
+| OURS-3 | no guard against rbn.bronze's triple load |  | built with no date limit; no row falls in 2026-01-01 to 02-18 today, but a rebuild after a DXpedition in a duplicated window would count it up to three times (rbn.bronze OURS-2) | fix rbn.bronze OURS-2; build from silver |
+
+### Freshness
+
+- **Expected lag:** none; rebuilt by hand
+- **Check:** none
+
+### Reconciliation
+
+- Against **rbn.bronze:** every row matches a bronze spot of a catalogued callsign inside its window
+
+### Published
+
+Not published itself; its signatures are.
+
+## `rbn.silver`
+
+**Layer:** silver · **Status:** planned
+
+Every RBN spot that's a real observation, one row per spot, cleaned and flagged but never aggregated: the input to every RBN signature. Not built yet.
+
+### Planned (not built yet)
+
+The fix package builds to this:
+
+- one row per spot; aggregation happens only in gold
+- rejected (not in silver, counted per class): junk callsigns, SNR outside -50 to 100, off-band frequencies, rows from the 2026-01 to 02 duplicate loads
+- flagged (kept): same square (groundwave), speed above 100, a spot RBN repeated
+- frequency at RBN's full 0.1 kHz resolution, from the raw files
+- station identity kept on every row; positions only where measured, with the source of each
+- SNR kept as RBN's own measure, labelled so it is never pooled with WSPR or PSK Reporter SNR without its own normalisation
+- no opportunity rows: RBN records only decodes, so reliability is not computable from it
+
+### Derived from
+
+- Tables: `rbn.bronze`
+
+**Reproducible:** yes; rebuilt from bronze at any time
+
+### Writer
+
+one curation program, defined by the fix package, from bronze only
+
+### Consumers
+
+| Consumer | Use |
+|---|---|
+| RBN signature builds (v2) | the only input to rbn.signatures and the DXpedition paths |
+| IONIS model training (V28) | spot-level skimmer SNR |
+
+### Columns
+
+| Column | Type | Unit | Meaning | Values | Empty / zero means | Checked against source |
+|---|---|---|---|---|---|---|
+| `timestamp` | DateTime | UTC | spot time | 2009-02-21 to now |  |  |
+| `skimmer_call` | String |  | the skimmer | a real callsign's structure |  |  |
+| `dx_call` | String |  | the spotted station | a real callsign's structure |  |  |
+| `skimmer_grid` | Nullable(FixedString(6)) |  | the skimmer's position | Maidenhead 4 or 6 | NULL: no measured position |  |
+| `dx_grid` | Nullable(FixedString(6)) |  | the station's position | Maidenhead 4 or 6 | NULL: no measured position |  |
+| `grid_source` | Enum: wspr, contest_log, catalogue_entity, none |  | where the positions came from | one of the four |  |  |
+| `band` | Int32 |  | IONIS band code | an amateur band |  |  |
+| `frequency_hz` | UInt64 | Hz | frequency at RBN's 0.1 kHz resolution | inside the band |  |  |
+| `mode` | LowCardinality(String) |  | mode as RBN sends it | CW, RTTY, PSK31 and others; empty before 2011 |  |  |
+| `spot_type` | LowCardinality(String) |  | what the skimmer heard | CQ, BEACON, DX or NCDXF B |  |  |
+| `snr` | Int16 | dB | skimmer SNR, RBN's own measure | -50 to 100 |  |  |
+| `speed` | Nullable(Int16) |  | CW wpm or RTTY baud, as sent | any | NULL: absent |  |
+| `distance_km` | Nullable(UInt32) | km | great-circle distance between the positions | 0 to 20038 |  |  |
+| `is_same_square` | Bool |  | both stations in the same 4-character square (groundwave) | true or false |  |  |
+| `is_repeat` | Bool |  | RBN sent the same spot more than once | true or false |  |  |
+
+### Freshness
+
+- **Expected lag:** as rbn.bronze, plus the curation run
+- **Check:** silver's newest spot within a day of bronze's
+
+### Reconciliation
+
+- Against **rbn.bronze:** silver rows plus rejected rows (by class) equal bronze rows
+
+### Published
+
+Not published itself.
+
+## `rbn.dxpedition_signatures`
+
+**Layer:** gold · **Status:** active
+
+Signatures of DXpedition paths: the RBN spots in rbn.dxpedition_paths, reduced the same way as rbn.signatures, with a floor of 5 spots. About 260,000 rows from rare and remote entities that WSPR barely covers. The V22 model's RBN input, and published as the DXpedition signatures dataset (v1.0).
+
+**Open:** as rbn.signatures, the build script can't run against solar.silver
+
+### Planned (not built yet)
+
+The fix package builds to this:
+
+- built from rbn.silver, never from bronze
+- same-square cells (groundwave) flagged, not dropped (decided 2026-12-10)
+- per signature: distinct transmitters, distinct skimmers, the top station's share, a coverage count
+- station identity carried through (hashed when published)
+- station squares from measured positions only; contest-log grids and invented subsquares never used (wspr.callsign_grid OURS-1)
+- avg_sfi NULL, not 0, when no solar row matches; built on solar.silver's burst-screened flux
+- RBN SNR kept as its own measure, never pooled with WSPR SNR without its own normalisation
+- reliability dropped or replaced: RBN has no not-heard record
+
+### Derived from
+
+- Tables: `rbn.dxpedition_paths`, `solar.bronze (retired)`
+
+**Reproducible:** no; its solar input is retired and the build script is broken
+
+### Writer
+
+ionis-core scripts/populate_dxpedition_paths.sh (its second step), run by hand
+
+| Today | Repo | Input | Scheduled |
+|---|---|---|---|
+| `populate_dxpedition_paths.sh` | IONIS-AI/ionis-core | rbn.dxpedition_paths, solar | no |
+
+### Consumers
+
+| Consumer | Use |
+|---|---|
+| IONIS model training | the RBN input of V22 (upsampled) |
+| DXpedition signatures dataset | published as dxpedition-signatures (v1.0) |
+| ham-stats.com | signature counts by band |
+
+### Storage
+
+MergeTree, partitioned by `none`, ordered by `(band, hour, tx_grid_4, rx_grid_4)`. 
+
+### Columns
+
+| Column | Type | Unit | Meaning | Values | Empty / zero means | Checked against source |
+|---|---|---|---|---|---|---|
+| `tx_grid_4` | FixedString(4) |  | the spotted station's square, from wspr.callsign_grid | field A-R, square 0-9 |  |  |
+| `rx_grid_4` | FixedString(4) |  | the skimmer's square, from wspr.callsign_grid | field A-R, square 0-9 |  |  |
+| `band` | Int32 |  | IONIS band code | 102-111 (160 m to 10 m) |  |  |
+| `hour` | UInt8 | UTC | hour of day | 0-23 |  |  |
+| `month` | UInt8 |  | month of year | 1-12 |  |  |
+| `median_snr` | Float32 | dB | median skimmer SNR (RBN's measure, not WSPR's) | -20 to 80 |  |  |
+| `spot_count` | UInt32 |  | spots in the bucket | 5 or more |  |  |
+| `snr_std` | Float32 | dB | SNR standard deviation | 0 to 50 |  |  |
+| `reliability` | Float32 |  | always 1: RBN records only decodes, so there is no not-heard count | 1 |  |  |
+| `avg_sfi` | Float32 | solar flux units | mean raw DRAO 10.7 cm flux per 3-hour slot, from the former solar.bronze | 50 to 400 | 0: the solar join missed (OURS) |  |
+| `avg_kp` | Float32 |  | mean planetary Kp | 0 to 9 |  |  |
+| `avg_distance` | UInt32 | km | mean distance between the two square centres | 0 to 20038 | 0: both stations in the same square |  |
+| `avg_azimuth` | UInt16 | degrees | bearing between the two square centres | 0 to 359 |  |  |
+
+### Defects: ours (to fix)
+
+| Id | Defect | Rows | Detail | Fix |
+|---|---|--:|---|---|
+| OURS-1 | a missed solar join becomes avg_sfi 0 | 10 |  | NULL, built on solar.silver |
+| OURS-2 | avg_distance beyond the possible | 93 | outside 1 to 20,038 km | compute from the square centres; reject an invalid square |
+| OURS-3 | the DXpedition's square is the entity's, not the station's |  | one grid per DXCC entity from the catalogue; for a large entity the real position may be squares away | the operating location where the catalogue knows it, flagged where it's the entity's |
+
+### Defects: source (garbage in, handled by curation)
+
+| Id | What arrives | Columns | Rows | Curation |
+|---|---|---|--:|---|
+| SOURCE-1 | avg_sfi outside 50-400 | avg_sfi | 139 | v2 uses solar.silver's curated flux |
+
+### Freshness
+
+- **Expected lag:** none; rebuilt for each release
+- **Check:** none
+
+### Reconciliation
+
+- Against **rbn.dxpedition_paths:** spot_count summed per band equals the paths that pass the build's filters
+
+### Published
+
+| Figure | Meaning | Query |
+|---|---|---|
+| dxpedition-signatures (v1.0) | this table as built for v1.0, defects above included | `SELECT * FROM rbn.dxpedition_signatures` |
+
+## `rbn.signatures`
+
+**Layer:** gold · **Status:** active
+
+RBN propagation signatures: every transmitter square, skimmer square, HF band, UTC hour and month with at least 3 CW, RTTY or PSK31 spots from 2009 to 2025, reduced to the median skimmer SNR and the solar conditions. About 67.3 million rows. Published as the RBN signatures dataset (v1.0); earlier model versions trained on it (V22 did not).
+
+**Open:** The build script was repointed to solar.silver but still asks for columns silver doesn't have, so it fails at its first check and the table can't be rebuilt as it stands.
+
+### Planned (not built yet)
+
+The fix package builds to this:
+
+- built from rbn.silver, never from bronze
+- same-square cells (groundwave) flagged, not dropped (decided 2026-12-10)
+- per signature: distinct transmitters, distinct skimmers, the top station's share, a coverage count
+- station identity carried through (hashed when published)
+- station squares from measured positions only; contest-log grids and invented subsquares never used (wspr.callsign_grid OURS-1)
+- avg_sfi NULL, not 0, when no solar row matches; built on solar.silver's burst-screened flux
+- RBN SNR kept as its own measure, never pooled with WSPR SNR without its own normalisation
+- reliability dropped or replaced: RBN has no not-heard record
+
+### Derived from
+
+- Tables: `rbn.bronze`, `wspr.callsign_grid`, `solar.bronze (retired)`
+
+**Reproducible:** no; its solar input is retired and the build script is broken (open)
+
+### Writer
+
+ionis-core scripts/populate_rbn_signatures.sh, run by hand for each release
+
+| Today | Repo | Input | Scheduled |
+|---|---|---|---|
+| `populate_rbn_signatures.sh` | IONIS-AI/ionis-core | rbn.bronze, wspr.callsign_grid, solar | no |
+
+### Consumers
+
+| Consumer | Use |
+|---|---|
+| RBN signatures dataset | published as rbn-signatures (v1.0) |
+| ham-stats.com | signature counts by band |
+| IONIS model training | earlier versions (the 'RBN full' sample); not V22 |
+
+### Storage
+
+MergeTree, partitioned by `none`, ordered by `(band, hour, tx_grid_4, rx_grid_4)`. 
+
+### Columns
+
+| Column | Type | Unit | Meaning | Values | Empty / zero means | Checked against source |
+|---|---|---|---|---|---|---|
+| `tx_grid_4` | FixedString(4) |  | the spotted station's square, from wspr.callsign_grid | field A-R, square 0-9 |  |  |
+| `rx_grid_4` | FixedString(4) |  | the skimmer's square, from wspr.callsign_grid | field A-R, square 0-9 |  |  |
+| `band` | Int32 |  | IONIS band code | 102-111 (160 m to 10 m) |  |  |
+| `hour` | UInt8 | UTC | hour of day | 0-23 |  |  |
+| `month` | UInt8 |  | month of year | 1-12 |  |  |
+| `median_snr` | Float32 | dB | median skimmer SNR (RBN's measure, not WSPR's) | -20 to 80 |  |  |
+| `spot_count` | UInt32 |  | spots in the bucket | 3 or more |  |  |
+| `snr_std` | Float32 | dB | SNR standard deviation | 0 to 50 |  |  |
+| `reliability` | Float32 |  | always 1: RBN records only decodes, so there is no not-heard count | 1 |  |  |
+| `avg_sfi` | Float32 | solar flux units | mean raw DRAO 10.7 cm flux per 3-hour slot, from the former solar.bronze | 50 to 400 | 0: the solar join missed (OURS) |  |
+| `avg_kp` | Float32 |  | mean planetary Kp | 0 to 9 |  |  |
+| `avg_distance` | UInt32 | km | mean distance between the two square centres | 0 to 20038 | 0: both stations in the same square |  |
+| `avg_azimuth` | UInt16 | degrees | bearing between the two square centres | 0 to 359 |  |  |
+
+### Defects: ours (to fix)
+
+| Id | Defect | Rows | Detail | Fix |
+|---|---|--:|---|---|
+| OURS-1 | a missed solar join becomes avg_sfi 0 | 14,179 |  | NULL, built on solar.silver |
+| OURS-2 | no distance floor and no record of why | 145,003 | cells with both stations in the same square; WSPR's build drops paths under 500 km. Decided 2026-12-10: flag, don't drop | a same-square flag in v2 |
+| OURS-3 | station squares come from wspr.callsign_grid |  | so they inherit its contest-log grids and invented 'MM' subsquares (wspr.callsign_grid OURS-1); stations with no WSPR or contest grid are left out | measured positions only; say how many spots are dropped for want of a square |
+| OURS-4 | the build script can't run |  | it asks solar.silver for date and observed_flux, which silver doesn't have | rewrite against solar.silver |
+| OURS-5 | 2026-01 to 02 triple load is outside the build |  | the build stops at 2026-01-01, so rbn.bronze OURS-2 doesn't reach it; a rebuild past that date must wait for the fix | fix rbn.bronze OURS-2 first |
+
+### Defects: source (garbage in, handled by curation)
+
+| Id | What arrives | Columns | Rows | Curation |
+|---|---|---|--:|---|
+| SOURCE-1 | avg_sfi outside 50-400 (up to 938.6) raw DRAO burst readings, as in wspr.signatures_v2_terrestrial SOURCE-1 | avg_sfi | 37,025 | v2 uses solar.silver's curated flux |
+
+### Freshness
+
+- **Expected lag:** none; rebuilt for each release
+- **Check:** none
+
+### Reconciliation
+
+- Against **rbn.bronze:** spot_count summed per band equals the bronze spots that pass the build's filters and have both squares
+
+### Published
+
+| Figure | Meaning | Query |
+|---|---|---|
+| rbn-signatures (v1.0) | this table as built for v1.0, defects above included | `SELECT * FROM rbn.signatures` |
+
+## `rbn.ingest_log`
+
+**Layer:** meta · **Status:** active
+
+The load log for rbn.bronze, one row per daily file loaded, so a file isn't loaded twice.
+
+### Derived from
+
+
+**Reproducible:** no; it records loads as they happen
+
+### Writer
+
+rbn-ingest
+
+| Today | Repo | Input | Scheduled |
+|---|---|---|---|
+| `rbn-ingest` | IONIS-AI/ionis-apps | the daily files | yes |
+
+### Consumers
+
+| Consumer | Use |
+|---|---|
+| rbn-ingest | skips files already loaded |
+| service-intelligence | load monitoring |
+
+### Storage
+
+ReplacingMergeTree, partitioned by `none`, ordered by `(file_path)`. 
+
+### Columns
+
+| Column | Type | Unit | Meaning | Values | Empty / zero means | Checked against source |
+|---|---|---|---|---|---|---|
+| `file_path` | String |  | the daily file | YYYY/YYYYMMDD.zip |  |  |
+| `file_size` | UInt64 | bytes | its size when loaded | positive |  |  |
+| `row_count` | UInt64 |  | rows loaded | 0 or more | 0: primed, recorded as loaded without a load (files loaded before the log existed) |  |
+| `loaded_at` | DateTime | UTC | when it was loaded | not in the future |  |  |
+| `elapsed_ms` | UInt32 | ms | how long the load took | under 10 minutes |  |  |
+| `hostname` | LowCardinality(String) |  | the loading machine | present |  |  |
+
+### Defects: ours (to fix)
+
+| Id | Defect | Rows | Detail | Fix |
+|---|---|--:|---|---|
+| OURS-1 | a reload replaces the record of the earlier load |  | one row per file, so the triple load of 2026-01 to 02 (rbn.bronze OURS-2) left no trace | one row per load, or refuse a reload |
+| OURS-2 | primed rows carry no row count | 6,147 | every primed date's rows are in bronze and equal the file, so nothing is missing; the log just can't reconcile them | back-fill the counts from bronze |
+
+### Freshness
+
+- **Expected lag:** as rbn.bronze
+- **Check:** none
+
+### Reconciliation
+
+
+### Published
+
+Not published.
 
 ## `wspr.bronze`
 
@@ -333,6 +812,7 @@ ionis-core scripts/populate_balloon_callsigns.sh
 | Consumer | Use |
 |---|---|
 | WSPR signature build | excludes these transmitters from wspr.signatures_v2_terrestrial |
+| balloon callsign dataset | published as the v1.0 balloon callsign list |
 
 ### Storage
 
@@ -364,7 +844,9 @@ MergeTree, partitioned by `none`, ordered by `(callsign, flag_date)`.
 
 ### Published
 
-Not published.
+| Figure | Meaning | Query |
+|---|---|---|
+| balloon callsign list (v1.0 tools) | this table as built for v1.0, both flag kinds | `SELECT * FROM wspr.balloon_callsigns_v2` |
 
 ## `wspr.callsign_grid`
 

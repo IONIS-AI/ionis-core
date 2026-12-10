@@ -1,0 +1,39 @@
+# Table spec: rbn.ingest_log. Format: docs/spec/README.md.
+
+table: rbn.ingest_log
+layer: meta
+status: active
+summary: The load log for rbn.bronze, one row per daily file loaded, so a file isn't loaded twice.
+
+derived_from:
+  tables: []
+  reproducible: no; it records loads as they happen
+
+writer:
+  target: rbn-ingest
+  today:
+    - {program: rbn-ingest, repo: IONIS-AI/ionis-apps, input: the daily files, scheduled: true}
+
+consumers:
+  - {name: rbn-ingest, use: "skips files already loaded"}
+  - {name: service-intelligence, use: "load monitoring"}
+
+storage: {engine: ReplacingMergeTree, partition_by: none, order_by: [file_path]}
+
+columns:
+  file_path: {type: String, meaning: the daily file, values: YYYY/YYYYMMDD.zip}
+  file_size: {type: UInt64, unit: bytes, meaning: its size when loaded, values: positive}
+  row_count: {type: UInt64, meaning: rows loaded, values: 0 or more, empty_means: "0: primed, recorded as loaded without a load (files loaded before the log existed)"}
+  loaded_at: {type: DateTime, unit: UTC, meaning: when it was loaded, values: not in the future}
+  elapsed_ms: {type: UInt32, unit: ms, meaning: how long the load took, values: under 10 minutes}
+  hostname: {type: LowCardinality(String), meaning: the loading machine, values: present}
+
+defects:
+  ours:
+    - {id: OURS-1, title: a reload replaces the record of the earlier load, columns: [file_path], detail: "one row per file, so the triple load of 2026-01 to 02 (rbn.bronze OURS-2) left no trace", fix: "one row per load, or refuse a reload"}
+    - {id: OURS-2, title: primed rows carry no row count, columns: [row_count], rows: 6147, detail: "every primed date's rows are in bronze and equal the file, so nothing is missing; the log just can't reconcile them", fix: back-fill the counts from bronze}
+
+freshness: {expected_lag: as rbn.bronze, check: none}
+reconciliation: []
+published:
+  none_directly: Not published.

@@ -1,0 +1,70 @@
+# Table spec: rbn.signatures. Format: docs/spec/README.md.
+
+table: rbn.signatures
+layer: gold
+status: active
+summary: >-
+  RBN propagation signatures: every transmitter square, skimmer square, HF band, UTC hour and month
+  with at least 3 CW, RTTY or PSK31 spots from 2009 to 2025, reduced to the median skimmer SNR and
+  the solar conditions. About 67.3 million rows. Published as the RBN signatures dataset (v1.0);
+  earlier model versions trained on it (V22 did not).
+open: >-
+  The build script was repointed to solar.silver but still asks for columns silver doesn't have,
+  so it fails at its first check and the table can't be rebuilt as it stands.
+
+planned:
+  - "built from rbn.silver, never from bronze"
+  - "same-square cells (groundwave) flagged, not dropped (decided 2026-12-10)"
+  - "per signature: distinct transmitters, distinct skimmers, the top station's share, a coverage count"
+  - "station identity carried through (hashed when published)"
+  - "station squares from measured positions only; contest-log grids and invented subsquares never used (wspr.callsign_grid OURS-1)"
+  - "avg_sfi NULL, not 0, when no solar row matches; built on solar.silver's burst-screened flux"
+  - "RBN SNR kept as its own measure, never pooled with WSPR SNR without its own normalisation"
+  - "reliability dropped or replaced: RBN has no not-heard record"
+
+derived_from:
+  tables: [rbn.bronze, wspr.callsign_grid, solar.bronze (retired)]
+  reproducible: no; its solar input is retired and the build script is broken (open)
+
+writer:
+  target: ionis-core scripts/populate_rbn_signatures.sh, run by hand for each release
+  today:
+    - {program: populate_rbn_signatures.sh, repo: IONIS-AI/ionis-core, input: "rbn.bronze, wspr.callsign_grid, solar", scheduled: false}
+
+consumers:
+  - {name: RBN signatures dataset, use: "published as rbn-signatures (v1.0)"}
+  - {name: ham-stats.com, use: "signature counts by band"}
+  - {name: IONIS model training, use: "earlier versions (the 'RBN full' sample); not V22"}
+
+storage: {engine: MergeTree, partition_by: none, order_by: [band, hour, tx_grid_4, rx_grid_4]}
+
+columns:
+  tx_grid_4: {type: FixedString(4), meaning: "the spotted station's square, from wspr.callsign_grid", values: "field A-R, square 0-9"}
+  rx_grid_4: {type: FixedString(4), meaning: "the skimmer's square, from wspr.callsign_grid", values: "field A-R, square 0-9"}
+  band: {type: Int32, meaning: IONIS band code, values: "102-111 (160 m to 10 m)"}
+  hour: {type: UInt8, unit: UTC, meaning: hour of day, values: 0-23}
+  month: {type: UInt8, meaning: month of year, values: 1-12}
+  median_snr: {type: Float32, unit: dB, meaning: "median skimmer SNR (RBN's measure, not WSPR's)", values: -20 to 80, the build's filter}
+  spot_count: {type: UInt32, meaning: spots in the bucket, values: 3 or more}
+  snr_std: {type: Float32, unit: dB, meaning: SNR standard deviation, values: 0 to 50}
+  reliability: {type: Float32, meaning: "always 1: RBN records only decodes, so there is no not-heard count", values: 1}
+  avg_sfi: {type: Float32, unit: solar flux units, meaning: "mean raw DRAO 10.7 cm flux per 3-hour slot, from the former solar.bronze", values: 50 to 400, empty_means: "0: the solar join missed (OURS)"}
+  avg_kp: {type: Float32, meaning: mean planetary Kp, values: 0 to 9}
+  avg_distance: {type: UInt32, unit: km, meaning: mean distance between the two square centres, values: 0 to 20038, empty_means: "0: both stations in the same square"}
+  avg_azimuth: {type: UInt16, unit: degrees, meaning: bearing between the two square centres, values: 0 to 359}
+
+defects:
+  ours:
+    - {id: OURS-1, title: a missed solar join becomes avg_sfi 0, columns: [avg_sfi], rows: 14179, fix: "NULL, built on solar.silver"}
+    - {id: OURS-2, title: no distance floor and no record of why, columns: [avg_distance], rows: 145003, detail: "cells with both stations in the same square; WSPR's build drops paths under 500 km. Decided 2026-12-10: flag, don't drop", fix: "a same-square flag in v2"}
+    - {id: OURS-3, title: station squares come from wspr.callsign_grid, detail: "so they inherit its contest-log grids and invented 'MM' subsquares (wspr.callsign_grid OURS-1); stations with no WSPR or contest grid are left out", fix: "measured positions only; say how many spots are dropped for want of a square"}
+    - {id: OURS-4, title: the build script can't run, detail: "it asks solar.silver for date and observed_flux, which silver doesn't have", fix: "rewrite against solar.silver"}
+    - {id: OURS-5, title: "2026-01 to 02 triple load is outside the build", detail: "the build stops at 2026-01-01, so rbn.bronze OURS-2 doesn't reach it; a rebuild past that date must wait for the fix", fix: "fix rbn.bronze OURS-2 first"}
+  source:
+    - {id: SOURCE-1, title: avg_sfi outside 50-400 (up to 938.6), columns: [avg_sfi], rows: 37025, detail: "raw DRAO burst readings, as in wspr.signatures_v2_terrestrial SOURCE-1", curation: "v2 uses solar.silver's curated flux"}
+
+freshness: {expected_lag: none; rebuilt for each release, check: none}
+reconciliation:
+  - {against: rbn.bronze, how: "spot_count summed per band equals the bronze spots that pass the build's filters and have both squares"}
+published:
+  - {figure: rbn-signatures (v1.0), meaning: "this table as built for v1.0, defects above included", query: "SELECT * FROM rbn.signatures"}

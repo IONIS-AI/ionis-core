@@ -1,0 +1,78 @@
+# Table spec: rbn.bronze. Format: docs/spec/README.md.
+# Measured figures come from the field audit of 2026-12-10 unless a line says otherwise.
+
+table: rbn.bronze
+layer: bronze
+status: active
+summary: >-
+  Every Reverse Beacon Network spot, one row per line of RBN's daily archive files, as RBN sent it:
+  CW, RTTY and PSK signals decoded by skimmers worldwide, with the SNR each skimmer measured.
+  About 2.44 billion rows, 2009-02-21 to yesterday.
+
+derived_from:
+  sources:
+    - {name: Reverse Beacon Network daily archive, what: "one zip per UTC day, a CSV of that day's spots", kept: every file unaltered}
+  reproducible: yes, from the daily files; every source date equals this table on every column but frequency (audit, 2026-12-10)
+
+writer:
+  target: ionis-apps rbn-download then rbn-ingest, daily
+  today:
+    - {program: rbn-download, repo: IONIS-AI/ionis-apps, input: RBN daily archive, scheduled: true}
+    - {program: rbn-ingest, repo: IONIS-AI/ionis-apps, input: the downloaded daily files, scheduled: true}
+
+consumers:
+  - {name: ham-stats.com, use: "RBN spot counts and activity figures"}
+  - {name: RBN signature builds, use: "the input to rbn.signatures and rbn.dxpedition_paths"}
+  - {name: service-intelligence and the daily health check, use: "load monitoring"}
+
+storage: {engine: MergeTree, partition_by: toYYYYMM(timestamp), order_by: [timestamp, band, dx_call]}
+
+columns:
+  timestamp: {type: DateTime, unit: UTC, meaning: spot time, values: 2009-02-21 to now}
+  de_call: {type: String, meaning: the skimmer's callsign as RBN sends it, values: present}
+  de_pfx: {type: String, meaning: the skimmer's DXCC prefix, values: present}
+  de_cont: {type: FixedString(2), meaning: the skimmer's continent, values: "AF, AN, AS, EU, NA, OC or SA"}
+  frequency: {type: UInt32, unit: kHz, meaning: "spot frequency in whole kHz; RBN sends tenths, which are dropped (OURS-1)", values: 135 kHz to 2.4 GHz}
+  band: {type: Int32, meaning: "IONIS band code, computed from the full-precision frequency", values: an amateur band}
+  dx_call: {type: String, meaning: the spotted station's callsign as RBN sends it, values: a callsign shape}
+  dx_pfx: {type: String, meaning: the spotted station's DXCC prefix, values: present}
+  dx_cont: {type: FixedString(2), meaning: the spotted station's continent, values: "AF, AN, AS, EU, NA, OC or SA"}
+  spot_type: {type: LowCardinality(String), meaning: what the skimmer heard, values: "CQ, BEACON, DX or NCDXF B"}
+  snr: {type: Int16, unit: dB, meaning: "SNR as the skimmer measures it; not comparable with WSPR's SNR in 2500 Hz", values: -50 to 100}
+  speed: {type: UInt16, meaning: "CW words per minute or RTTY baud", values: 0 to 100, empty_means: "0: absent, or negative in the source (OURS-3)"}
+  tx_mode: {type: LowCardinality(String), meaning: the mode as RBN sends it, values: "CW, RTTY, PSK31 and others", empty_means: "empty before 2011: RBN sent no mode"}
+
+defects:
+  ours:
+    - id: OURS-1
+      title: frequency drops RBN's tenth of a kHz
+      columns: [frequency]
+      rows: 1586796704
+      detail: >-
+        RBN sends 0.1 kHz (7032.9); the loader truncates to whole kHz on purpose, recorded only in
+        a code comment. 67% of spots lose a tenth. band is unaffected. Anything matching RBN spots to
+        contest QSO frequencies loses the skimmer's real resolution. Recoverable from the raw files.
+      fix: store frequency in Hz (or tenths of a kHz)
+    - id: OURS-2
+      title: 2026-01-01 to 02-18 loaded more than once
+      rows: 58078732
+      detail: >-
+        2026-01-01 to 02-12 is held three times, 02-13 to 02-18 twice. The load log keeps one row
+        per file and each reload replaced the previous record, so the log can't show it happened.
+      fix: delete the extra copies; the loader refuses a file already loaded unless the old rows are removed first
+    - {id: OURS-3, title: a negative speed is stored as 0, columns: [speed], detail: "the source value is lost", fix: "keep it as sent (signed), or NULL"}
+    - {id: OURS-4, title: the DDL calls the truncated frequency "RBN native", columns: [frequency], detail: "RBN's native form has tenths", fix: correct the comment with OURS-1}
+  source:
+    - {id: SOURCE-1, title: padded junk callsigns from one skimmer, columns: [dx_call], rows: 86683, detail: "e.g. 'US8AR        <'", curation: reject from silver}
+    - {id: SOURCE-2, title: SNR outside -50 to 100, columns: [snr], rows: 38419, curation: reject from silver}
+    - {id: SOURCE-3, title: speed above 100, columns: [speed], rows: 37353, curation: flag in silver; the spot may be real}
+    - {id: SOURCE-4, title: off-band frequencies, columns: [band, frequency], rows: 115256, curation: reject from silver}
+    - {id: SOURCE-5, title: days RBN never published, detail: "11 dates: 2009-10-20 to 23, 2010-06-12, 06-14, 2010-07-01 to 03, 2015-01-05 to 06", curation: "none; a gap in the record, stated"}
+    - {id: SOURCE-6, title: spots RBN repeats within a day, detail: "the same time, skimmer, station, frequency and SNR more than once", curation: flag as a repeat in silver}
+
+freshness: {expected_lag: "1 day (RBN publishes each day's file the next day)", check: "the newest spot is from yesterday"}
+reconciliation:
+  - {against: the daily files, how: "every source date equals this table on every column but frequency"}
+  - {against: rbn.ingest_log, how: "rows per day equal the logged row count for that day's file"}
+published:
+  - {figure: RBN spot totals (ham-stats.com), meaning: "rows in this table, duplicates (OURS-2) included until fixed", query: "SELECT count() FROM rbn.bronze"}
