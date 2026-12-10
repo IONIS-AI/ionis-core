@@ -24,7 +24,7 @@ version.
 | `defects.source` | garbage that arrives: `id`, `title`, `rows`, and `curation`, which says how curation handles it |
 | `freshness` | the expected lag and the check |
 | `reconciliation` | what it's checked against upstream, and how |
-| `published` | each public figure it produces: where (Hugging Face, SourceForge, ham-stats.com), the spec version it conforms to (`conforms_to`), the source's terms where they limit what may be published (`terms`), what it means and the query; or why it publishes nothing directly |
+| `published` | gold tables only: each public figure it produces, with where (Hugging Face, SourceForge, ham-stats.com), the spec version it conforms to (`conforms_to`), its `privacy`, the source's terms where they limit what may be published (`terms`), what it means and the query. Otherwise, why it publishes nothing directly |
 
 **Reject or flag.** Curation **rejects** what's physically impossible or not a real spot: an SNR
 of -99, an invalid grid, a frequency outside every amateur band, telemetry, a time off the mode's
@@ -56,3 +56,20 @@ carries the same as `conforms_to`, which `--check` requires on every entry publi
 or model platform (Hugging Face, Zenodo, SourceForge). Site figures come from gold tables, which
 already carry the spec version, so they may leave it out. The v1.0 datasets were built before the spec existed, so they
 say `none: v1.0 predates the spec`. Their defects are recorded in the tables they came from.
+
+## Privacy
+
+**Bronze and silver are never published.** They may hold callsigns and station identifiers, and that
+is where training reads them when it needs them (station effects, splitting by station), or from an
+internal, unpublished extract. A gold table needed internally with identifiers is a separate table,
+marked unpublished, with no `published` entry.
+
+**Published gold carries no station identifier of any kind,** plain or hashed, **and needs at least
+3 distinct transmitting stations in every published cell.** Cells below that are dropped or merged,
+and counted. This is our Data Privacy and GDPR Statement
+([ionis-ai.com, data privacy](https://ionis-ai.com/about/data-privacy/)): published data must be
+anonymous under GDPR Recital 26, and a pseudonymised callsign is still personal data. Mode and other
+dimensions are fine.
+
+`--check` can't see the data, so it enforces what the spec can show: a `published` entry only on a gold
+table, and a `privacy` statement on every one.

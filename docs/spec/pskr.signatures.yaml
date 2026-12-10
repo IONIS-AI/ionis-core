@@ -18,11 +18,10 @@ planned:
   - "the set grows as the capture accumulates (about 34 million lines a day), so each release states its date range"
   - "kept a separate source: PSK Reporter SNR mixes WSJT-X, JTDX and other decoders and is never pooled with WSPR SNR without its own normalisation"
   - "per signature: distinct senders, distinct receivers, the top station's share, a coverage count; counts only"
-  - "no station identifier in anything published, plain or hashed: a consistent pseudonym would let one operator's activity be followed, which the PSK Reporter permission excludes. Station ids may be used internally (training), from pskr.silver, never published"
+  - "no station identifier of any kind in anything published, plain or hashed: a pseudonym is still personal data (the GDPR statement) and would let one operator's activity be followed, which the PSK Reporter permission excludes. Station ids stay in pskr.silver and internal training extracts"
   - "a published cell needs at least 3 distinct transmitting stations; a one-station cell is that operator's activity. Cells below the threshold are dropped or merged, and counted"
-  - "published dimensions fixed to grid-pair × band × hour × month, as the permission states"
   - "avg_sfi and avg_kp NULL, not 0, when no solar row matches; built on solar.silver"
-  - "split by mode (FT8, FT4, WSPR, CW...) internally; publishing a mode dimension is checked with the PSK Reporter operator first, as is any new count field"
+  - "split by mode (FT8, FT4, WSPR, CW...), never one pool; a mode dimension is within the permission, since no callsigns are provided"
 
 derived_from:
   tables: [pskr.bronze, solar.bronze (retired)]
@@ -77,6 +76,7 @@ reconciliation:
 published:
   - where: [SourceForge]
     conforms_to: "none: v1.0 predates the spec"
+    privacy: "anonymised in part: no station identifier. The 3-station rule applies from v2; v1.0 cells need 3 spots, not stations"
     figure: pskr-signatures (v1.0)
     meaning: "this table as built, February 2026 only, defects above included. No callsigns; cells need 3 spots, not 3 stations, so a cell may hold one station (the 3-station rule applies from v2)"
     query: "SELECT * FROM pskr.signatures"

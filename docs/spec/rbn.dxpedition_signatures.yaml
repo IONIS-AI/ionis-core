@@ -3,19 +3,24 @@
 table: rbn.dxpedition_signatures
 layer: gold
 status: active
-changed_in: 1.0.0
+changed_in: 1.1.0
 summary: >-
   Signatures of DXpedition paths: the RBN spots in rbn.dxpedition_paths, reduced the same way as
   rbn.signatures, with a floor of 5 spots. About 260,000 rows from rare and remote entities that
   WSPR barely covers. The V22 model's RBN input, and published as the DXpedition signatures
   dataset (v1.0).
-open: as rbn.signatures, the build script can't run against solar.silver
+open: >-
+  As rbn.signatures, the build script can't run against solar.silver. And a privacy decision: a
+  DXpedition signature is one known operation's activity by construction (one callsign in a catalogued
+  window), so it can never meet the 3-station rule. v2 either drops the set, publishes it at entity level
+  with that stated, or the maintainer records why it is exempt.
 
 planned:
   - "built from rbn.silver, never from bronze"
   - "same-square cells (groundwave) flagged, not dropped (decided 2026-12-10)"
   - "per signature: distinct transmitters, distinct skimmers, the top station's share, a coverage count"
-  - "station identity carried through (hashed when published)"
+  - "no station identifier of any kind in anything published, plain or hashed (the GDPR statement: a pseudonym is still personal data). Station ids stay in silver and internal, unpublished training extracts"
+  - "at least 3 distinct transmitting stations per published cell; cells below that are dropped or merged, and counted"
   - "station squares from measured positions only; contest-log grids and invented subsquares never used (wspr.callsign_grid OURS-1)"
   - "avg_sfi NULL, not 0, when no solar row matches; built on solar.silver's burst-screened flux"
   - "RBN SNR kept as its own measure, never pooled with WSPR SNR without its own normalisation"
@@ -64,4 +69,4 @@ freshness: {expected_lag: none; rebuilt for each release, check: none}
 reconciliation:
   - {against: rbn.dxpedition_paths, how: "spot_count summed per band equals the paths that pass the build's filters"}
 published:
-  - {where: [Hugging Face, SourceForge], conforms_to: "none: v1.0 predates the spec", figure: dxpedition-signatures (v1.0), meaning: "this table as built for v1.0, defects above included", query: "SELECT * FROM rbn.dxpedition_signatures"}
+  - {privacy: "no station identifier, but each DXpedition signature is one known operation's activity by construction (open)", where: [Hugging Face, SourceForge], conforms_to: "none: v1.0 predates the spec", figure: dxpedition-signatures (v1.0), meaning: "this table as built for v1.0, defects above included", query: "SELECT * FROM rbn.dxpedition_signatures"}

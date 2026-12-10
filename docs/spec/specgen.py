@@ -55,8 +55,12 @@ def problems(spec, path, version):
             if kind == "ours" and "fix" not in d and "detail" not in d:
                 out.append(f"{path.name}: {d.get('id')} is OURS and must say what's wrong and the fix")
     pub = spec.get("published")
+    if isinstance(pub, list) and pub and spec.get("layer") != "gold":
+        out.append(f"{path.name}: only a gold table may have published figures (the privacy rule); this one is {spec.get('layer')}")
     if isinstance(pub, list):
         for x in pub:
+            if not x.get("privacy"):
+                out.append(f"{path.name}: published figure {x.get('figure')!r} must state its privacy")
             if not x.get("where"):
                 out.append(f"{path.name}: published figure {x.get('figure')!r} must say where it's published")
             if set(x.get("where") or []) & DATASET_PLATFORMS and not x.get("conforms_to"):
@@ -145,6 +149,8 @@ def render(spec):
     else:
         L += ["| Figure | Where | Conforms to | Meaning | Query |", "|---|---|---|---|---|"]
         L += [f"| {cell(x['figure'])} | {', '.join(x['where'])} | {cell(x.get('conforms_to', '—'))} | {cell(x['meaning'])} | `{cell(x['query'])}` |" for x in p]
+        L.append("")
+        L += [f"**Privacy of {cell(x['figure'])}:** {cell(x['privacy'])}" for x in p]
         L.append("")
         for x in p:
             if x.get("terms"):

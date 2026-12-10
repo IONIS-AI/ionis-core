@@ -3,7 +3,7 @@
 table: solar.iri_lookup
 layer: gold
 status: active
-changed_in: 1.0.0
+changed_in: 1.1.0
 summary: 'IRI-2020 model ionosphere, precomputed: the F2 critical frequency and peak height and the E-layer
   critical frequency for every 4-character grid square in the signature tables, each UTC hour, month and
   solar-flux bucket. About 319 million rows. A model output, not an observation. Published as the IRI
@@ -104,12 +104,14 @@ reconciliation: []
 published:
 - where:
   - SourceForge
+  privacy: "no station data: a model output"
   figure: iri-atlas (v1.0)
   conforms_to: 'none: v1.0 predates the spec'
   meaning: this table's values, exported to an array file
   query: SELECT * FROM solar.iri_lookup
 - where:
   - ham-stats.com
+  privacy: "no station data: a model output"
   figure: ionosphere figures by grid
   meaning: IRI-2020 model values, not observations
   query: SELECT foF2, hmF2, foE FROM solar.iri_lookup WHERE grid_4 = ? AND hour = ? AND month = ? AND

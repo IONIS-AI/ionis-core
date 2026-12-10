@@ -6,18 +6,24 @@ rule changes.
 
 ## 1.1.0 (2026-12)
 
-PSK Reporter's permission sets what may be published. Its operator agreed to aggregated signatures
-only, with no individual spots, no callsign data and nothing that could identify a specific operator's
-activity.
-- `pskr.signatures`, planned v2:
-  - no station identifier in anything published, plain or hashed;
+**Privacy: published data is anonymous** (our GDPR statement; Recital 26), and PSK Reporter's
+permission is recorded.
+- **Only gold is published.** Bronze and silver may hold station identifiers and are never published.
+  `--check` refuses a `published` entry on a non-gold table, and requires `privacy` on every one.
+- **Every published signature set**, planned v2 (WSPR, RBN, DXpedition, PSK Reporter, contest):
+  - no station identifier of any kind, plain or hashed;
   - at least 3 distinct transmitting stations per published cell, with cells below that dropped or
-    merged, and counted;
-  - published dimensions fixed to grid-pair × band × hour × month;
-  - a mode dimension or a new count field is checked with the operator before publishing.
-- `pskr.silver`: station identity is for internal use only, and silver is never published as rows.
-- `published` entries may carry `terms`: the source's terms, where they limit what may be published.
-  The PSK Reporter entry carries the permission's exact wording.
+    merged, and counted.
+  This replaces 1.0.0's "station identity carried through (hashed when published)".
+- **Six figures published today from bronze or silver** are now defects (OURS), with fixes:
+  - ham-stats.com's RBN, PSK Reporter and contest totals, and its logging-program figures;
+  - the v1.0 dscovr dataset and ham-stats.com's solar-wind panel;
+  - the v1.0 balloon callsign list, a published list of 1,495 callsigns (a decision).
+- **DXpedition signatures:** each is one operation's activity by construction, so they can't meet the
+  3-station rule (a decision, recorded as `open`).
+- **PSK Reporter:** the operator's permission (email, 2026-03-02) is the pskr entry's `terms`, in its
+  exact wording. A mode dimension is within it.
+- **`published` entries carry `privacy`,** and may carry `terms`.
 
 ## 1.0.0 (2026-12)
 
