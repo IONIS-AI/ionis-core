@@ -129,7 +129,8 @@ reconciliation:
     how: spot_count summed per band equals the bronze spots that pass the build's filters
 
 published:
-  - figure: wspr_signatures_v2.parquet (signatures v1.0)
+  - where: [Hugging Face, SourceForge]
+    figure: wspr_signatures_v2.parquet (signatures v1.0)
     meaning: >-
       this table as built for v1.0, unchanged. avg_sfi is the mean of raw DRAO readings per 3-hour
       slot (see avg_sfi), and the defects above are present in it

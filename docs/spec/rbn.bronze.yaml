@@ -75,4 +75,4 @@ reconciliation:
   - {against: the daily files, how: "every source date equals this table on every column but frequency"}
   - {against: rbn.ingest_log, how: "rows per day equal the logged row count for that day's file"}
 published:
-  - {figure: RBN spot totals (ham-stats.com), meaning: "rows in this table, duplicates (OURS-2) included until fixed", query: "SELECT count() FROM rbn.bronze"}
+  - {where: [ham-stats.com], figure: RBN spot totals (ham-stats.com), meaning: "rows in this table, duplicates (OURS-2) included until fixed", query: "SELECT count() FROM rbn.bronze"}

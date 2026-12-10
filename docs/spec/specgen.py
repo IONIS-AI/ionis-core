@@ -40,6 +40,11 @@ def problems(spec, path):
                 out.append(f"{path.name}: {d.get('id')} is SOURCE and must say how curation handles it")
             if kind == "ours" and "fix" not in d and "detail" not in d:
                 out.append(f"{path.name}: {d.get('id')} is OURS and must say what's wrong and the fix")
+    pub = spec.get("published")
+    if isinstance(pub, list):
+        for x in pub:
+            if not x.get("where"):
+                out.append(f"{path.name}: published figure {x.get('figure')!r} must say where it's published")
     return out
 
 
@@ -122,8 +127,8 @@ def render(spec):
     if isinstance(p, dict) and "none_directly" in p:
         L += [cell(p["none_directly"]), ""]
     else:
-        L += ["| Figure | Meaning | Query |", "|---|---|---|"]
-        L += [f"| {cell(x['figure'])} | {cell(x['meaning'])} | `{cell(x['query'])}` |" for x in p]
+        L += ["| Figure | Where | Meaning | Query |", "|---|---|---|---|"]
+        L += [f"| {cell(x['figure'])} | {', '.join(x['where'])} | {cell(x['meaning'])} | `{cell(x['query'])}` |" for x in p]
         L.append("")
     return L
 

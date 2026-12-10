@@ -1,0 +1,38 @@
+# Table spec: pskr.ingest_log. Format: docs/spec/README.md.
+
+table: pskr.ingest_log
+layer: meta
+status: active
+summary: The load log for pskr.bronze, one row per collector file. Frozen with pskr.bronze on 2026-09-26.
+
+derived_from:
+  tables: []
+  reproducible: no; it recorded loads as they happened
+
+writer:
+  target: none (retired)
+  today:
+    - {program: "pskr-ingest (removed in ionis-apps 4.9.0)", repo: IONIS-AI/ionis-apps, input: the collector files, scheduled: false}
+
+consumers:
+  - {name: service-intelligence, use: "monitoring"}
+
+storage: {engine: ReplacingMergeTree, partition_by: none, order_by: [file_path]}
+
+columns:
+  file_path: {type: String, meaning: the collector file, values: "YYYY/MM/DD/spots-HHMMSS.jsonl.gz"}
+  file_size: {type: UInt64, unit: bytes, meaning: its size when loaded, values: positive}
+  row_count: {type: UInt64, meaning: rows loaded, values: positive}
+  loaded_at: {type: DateTime, unit: UTC, meaning: when it was loaded, values: not after 2026-09-26}
+  elapsed_ms: {type: UInt32, unit: ms, meaning: how long the load took, values: under 10 minutes}
+  hostname: {type: LowCardinality(String), meaning: the loading machine, values: present}
+
+defects:
+  ours: []
+  source: []
+
+freshness: {expected_lag: "none: frozen", check: none}
+reconciliation:
+  - {against: pskr.bronze, how: "row counts sum to the table's rows"}
+published:
+  none_directly: Not published.

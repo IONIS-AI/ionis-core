@@ -10,6 +10,12 @@ they hold no observations.
 
 | Table | Layer | Status |
 |---|---|---|
+| [`pskr.bronze`](#pskrbronze) | bronze | active |
+| [`pskr.capture_bronze`](#pskrcapture_bronze) | bronze | active |
+| [`pskr.silver`](#pskrsilver) | silver | planned |
+| [`pskr.signatures`](#pskrsignatures) | gold | active |
+| [`pskr.capture_ingest_log`](#pskrcapture_ingest_log) | meta | active |
+| [`pskr.ingest_log`](#pskringest_log) | meta | active |
 | [`rbn.bronze`](#rbnbronze) | bronze | active |
 | [`rbn.dxpedition_paths`](#rbndxpedition_paths) | silver | active |
 | [`rbn.silver`](#rbnsilver) | silver | planned |
@@ -31,6 +37,437 @@ they hold no observations.
 | [`wspr.ingest_log`](#wspringest_log) | meta | active |
 | [`wspr.v_data_integrity`](#wsprv_data_integrity) | meta | active |
 | [`wspr.v_schema_contract`](#wsprv_schema_contract) | meta | active |
+
+## `pskr.bronze`
+
+**Layer:** bronze · **Status:** active
+
+PSK Reporter spots recorded by our former collector from 2026-02-10 to 2026-09-26, HF only, 8 of the feed's 13 fields. About 7.25 billion rows. Frozen on 2026-09-26, when pskr.capture_bronze replaced it. Its grids were damaged on the way in and can't be recovered (OURS-1).
+
+### Derived from
+
+- **PSK Reporter MQTT feed:** spots, through our former collector, which kept 8 of 13 fields and filtered the grids. Kept: the collector's own output files only; PSK Reporter's bytes were never kept.
+
+**Reproducible:** from the collector's files, which this table equals on every day and field; not from the feed
+
+### Writer
+
+none (frozen 2026-09-26; pskr-capture replaced it)
+
+| Today | Repo | Input | Scheduled |
+|---|---|---|---|
+| `pskr-collector and pskr-ingest (removed in ionis-apps 4.9.0)` | IONIS-AI/ionis-apps | PSK Reporter MQTT feed | no |
+
+### Consumers
+
+| Consumer | Use |
+|---|---|
+| ham-stats.com | PSK Reporter spot counts and activity figures |
+| pskr.signatures build | its input (February 2026 only) |
+| service-intelligence and the daily health check | monitoring |
+
+### Storage
+
+MergeTree, partitioned by `toYYYYMM(timestamp)`, ordered by `(band, timestamp, sender_grid, receiver_grid)`. 
+
+### Columns
+
+| Column | Type | Unit | Meaning | Values | Empty / zero means | Checked against source |
+|---|---|---|---|---|---|---|
+| `timestamp` | DateTime | UTC | spot time | 2026-02-10 to 2026-09-26 |  |  |
+| `sender_call` | String |  | transmitting station | present |  |  |
+| `sender_grid` | String |  | the sender's locator as the collector kept it | Maidenhead 4 or 6 | erased by our collector (OURS-1) or not sent; the two can't be told apart |  |
+| `receiver_call` | String |  | receiving station | present |  |  |
+| `receiver_grid` | String |  | the receiver's locator as the collector kept it | Maidenhead 4 or 6 | erased by our collector (OURS-1) or not sent |  |
+| `frequency` | UInt64 | Hz | received frequency | 1.8 to 30 MHz (the collector kept HF only) |  |  |
+| `band` | Int32 |  | IONIS band code | 102-111 |  |  |
+| `mode` | LowCardinality(String) |  | mode as PSK Reporter sends it | FT8, FT4, WSPR, CW, JS8 and others |  |  |
+| `snr` | Int16 | dB | SNR as the receiving software reports it: WSJT-X, JTDX and others measure differently, so it is noisier than WSPR's and never pooled with it | -50 to 50 |  |  |
+
+### Defects: ours (to fix)
+
+| Id | Defect | Rows | Detail | Fix |
+|---|---|--:|---|---|
+| OURS-1 | grids erased by our collector, unrecoverable | 6,746,970,499 | The collector's regex erased upper-case subsquares, 8- and 10-character locators and lower-case fields: sender empty on 5,747,597,992 rows, receiver on 4,942,541,019; 6.75 billion rows have no usable pair (2.81 billion lose one end). The feed's bytes were never kept, so this era cannot be redone. The rows exist; the grid pairs in them do not. | None for this era. A v2 may place a station from its grid in the capture era or another source, flagged as imputed, never as measured |
+| OURS-2 | 5 of the feed's 13 fields dropped |  | sequence number, DXCC entities, report and transmit times among them; lost for this era | none for this era; pskr.capture_bronze keeps all of them |
+| OURS-3 | a 7¼-hour gap on 2026-02-25 |  | the collector stopped mid-write at 13:51:45 and resumed at 21:06:45; about 10 million spots never recorded | none; a stated gap |
+| OURS-4 | HF only |  | the collector discarded every other band | none for this era |
+
+### Defects: source (garbage in, handled by curation)
+
+| Id | What arrives | Columns | Rows | Curation |
+|---|---|---|--:|---|
+| SOURCE-1 | reporters' clocks 74 at epoch zero, 11 dated 2023 to 2025 | timestamp | 85 | reject from silver |
+| SOURCE-2 | SNR outside ±50 | snr | 97,636 | reject from silver |
+
+### Freshness
+
+- **Expected lag:** none: frozen 2026-09-26
+- **Check:** none
+
+### Reconciliation
+
+- Against **the collector's files:** every day equals its files on every field
+- Against **pskr.ingest_log:** rows equal the logged row counts
+
+### Published
+
+| Figure | Where | Meaning | Query |
+|---|---|---|---|
+| PSK Reporter spot totals | ham-stats.com | rows in this table, which covers 2026-02-10 to 2026-09-26 only | `SELECT count() FROM pskr.bronze` |
+
+## `pskr.capture_bronze`
+
+**Layer:** bronze · **Status:** active
+
+Every line pskr-capture recorded from the PSK Reporter MQTT feed since 2026-09-26, one row per line, every payload field as sent, all bands, plus the capture's own event lines (connects, drops). About 2.6 billion rows and growing by about 34 million a day (2026-12). The table equals the files line by line, and the files are the feed's bytes.
+
+### Derived from
+
+- **PSK Reporter MQTT feed:** every message, written verbatim to hourly files with the receive time. Kept: every file unaltered.
+
+**Reproducible:** yes, from the capture files
+
+### Writer
+
+pskr-capture (files), then pskr-capture-ingest (this table)
+
+| Today | Repo | Input | Scheduled |
+|---|---|---|---|
+| `pskr-capture` | IONIS-AI/ionis-apps | PSK Reporter MQTT feed | yes |
+| `pskr-capture-ingest` | IONIS-AI/ionis-apps | the capture files | yes |
+
+### Consumers
+
+| Consumer | Use |
+|---|---|
+| none yet | pskr.silver will be built from it; only health checks read it today |
+
+### Storage
+
+MergeTree, partitioned by `toYYYYMM(rx)`, ordered by `(file_path, line_no)`. 
+
+### Columns
+
+| Column | Type | Unit | Meaning | Values | Empty / zero means | Checked against source |
+|---|---|---|---|---|---|---|
+| `file_path` | LowCardinality(String) |  | the capture file | YYYY/MM/DD/capture-HHMMSS.jsonl.gz |  |  |
+| `line_no` | UInt32 |  | line in the file | positive |  |  |
+| `rx` | Nullable(DateTime64(9, 'UTC')) |  | when pskr-capture received the line | 2026-09-26 to now |  |  |
+| `topic` | String |  | the MQTT topic | pskr/filter/v2/... on a message line | an event line |  |
+| `event` | LowCardinality(String) |  | the kind of capture event (connect, disconnect, dropped...) | a known event | a message line |  |
+| `event_detail` | String |  | the event's detail | only on event lines |  |  |
+| `event_count` | Nullable(UInt64) |  | messages lost when a buffer filled | only on dropped events |  |  |
+| `sq` | Nullable(UInt64) |  | PSK Reporter's sequence number | present on a message line |  |  |
+| `f` | Nullable(UInt64) | Hz | frequency | up to 300 GHz |  |  |
+| `md` | LowCardinality(String) |  | mode as sent | FT8, WSPR, FT4, CW, JS8 and others |  |  |
+| `rp` | Nullable(Int16) | dB | the report (SNR), as the receiving software measured it | -127 to 127 | NULL: sent as null |  |
+| `t` | Nullable(DateTime('UTC')) |  | report time | a real time | 1970-01-01: sent as 0 |  |
+| `t_tx` | Nullable(DateTime('UTC')) |  | transmission time | a real time |  |  |
+| `sc` | String |  | sender callsign as sent | present on a message line |  |  |
+| `sl` | String |  | sender locator as sent, 4 to 10 characters, any case | Maidenhead-shaped | not sent |  |
+| `rc` | String |  | receiver callsign as sent | present on a message line |  |  |
+| `rl` | String |  | receiver locator as sent | Maidenhead-shaped | not sent |  |
+| `sa` | Nullable(UInt16) |  | sender's ADIF DXCC entity | 1-522 |  |  |
+| `ra` | Nullable(UInt16) |  | receiver's ADIF DXCC entity | 1-522 |  |  |
+| `b` | LowCardinality(String) |  | band as sent | present on a message line |  |  |
+| `extra` | Map(String, String) |  | payload fields the table has no column for, so a field the feed adds is kept | only such fields |  |  |
+| `band_adif` | Nullable(Int32) |  | derived: IONIS band code from f | a code the band table defines |  |  |
+| `payload_text` | String |  | the payload as text when it isn't compact JSON | empty (every payload so far is JSON) |  |  |
+| `raw_line` | String |  | the whole line, kept when it can't be parsed | set exactly when parse_error is |  |  |
+| `parse_error` | String |  | why the line couldn't be read | empty (none so far) |  |  |
+| `ingested_at` | DateTime | UTC | when the line was loaded | after rx |  |  |
+
+### Defects: ours (to fix)
+
+| Id | Defect | Rows | Detail | Fix |
+|---|---|--:|---|---|
+| OURS-1 | a JSON null is also filed under extra | 106,201,478 | for 'rp':null or 'ra':null the column rightly holds NULL, but extra also gets the key, which hides any genuinely new field | the parser skips keys that have a column |
+| OURS-2 | a negative t_tx wraps to 2106 | 1 | the feed sent -15; an unsigned DateTime wrapped it | a signed time type, or NULL with the value kept in extra |
+| OURS-3 | ingested_at has no column comment |  |  | add it |
+
+### Defects: source (garbage in, handled by curation)
+
+| Id | What arrives | Columns | Rows | Curation |
+|---|---|---|--:|---|
+| SOURCE-1 | locators that aren't Maidenhead-shaped 205,037 sender, 153,622 receiver | sl, rl | 358,659 | position NULL in silver; the spot is kept |
+| SOURCE-2 | a report time sent as 0 | t | 1 | use rx; flag |
+
+### Freshness
+
+- **Expected lag:** about an hour (files close hourly)
+- **Check:** the newest rx is under 2 hours old
+
+### Reconciliation
+
+- Against **the capture files:** every file equals the table line by line
+- Against **pskr.capture_ingest_log:** rows per file equal the logged count
+
+### Published
+
+Not published yet; pskr.silver will feed the public figures.
+
+## `pskr.silver`
+
+**Layer:** silver · **Status:** planned
+
+Every PSK Reporter spot that's a real observation, one row per spot, cleaned and flagged but never aggregated, with what's known about it stated per era. Not built yet. A separate, noisier source than WSPR: never pooled with WSPR SNR.
+
+### Planned (not built yet)
+
+The fix package builds to this:
+
+- one row per spot; aggregation happens only in gold
+- era stated on every row: 'capture' (2026-09-26 on: every field as sent, all bands, full locators) or 'collector' (2026-02-10 to 09-26: HF only, 8 fields, grids partly erased)
+- what v2 can recover, by era. Capture: everything, from the files. Collector: callsigns, time, frequency, mode and SNR as recorded; an erased grid is lost and can only be imputed from the same station's capture-era or other measured position, flagged as imputed; the 5 dropped fields and the 2026-02-25 gap stay lost
+- rejected (not in silver, counted per class): clocks off by years or at epoch zero, SNR outside ±50, off every amateur band, unparsable lines, capture event lines
+- flagged (kept): position imputed, position missing, singleton, a repeat of the same spot
+- SNR labelled with its mode; the decoder isn't in the feed, so the mix is stated, not corrected
+- station identity kept on every row
+
+### Derived from
+
+- Tables: `pskr.capture_bronze`, `pskr.bronze`
+
+**Reproducible:** yes; rebuilt from the two bronze tables at any time
+
+### Writer
+
+one curation program, defined by the fix package
+
+### Consumers
+
+| Consumer | Use |
+|---|---|
+| PSKR signature build (v2) | its only input |
+| ham-stats.com | public PSK Reporter figures, instead of bronze |
+
+### Columns
+
+| Column | Type | Unit | Meaning | Values | Empty / zero means | Checked against source |
+|---|---|---|---|---|---|---|
+| `era` | Enum: capture, collector |  | which recording the row comes from | one of the two |  |  |
+| `timestamp` | DateTime | UTC | report time (rx where the report time is missing) | 2026-02-10 to now |  |  |
+| `sequence` | Nullable(UInt64) |  | PSK Reporter's sequence number | capture era only | NULL: collector era, not kept |  |
+| `sender_call` | String |  | transmitting station | present |  |  |
+| `receiver_call` | String |  | receiving station | present |  |  |
+| `sender_grid` | Nullable(FixedString(10)) |  | sender's locator | Maidenhead 4 to 10 | NULL: not known |  |
+| `receiver_grid` | Nullable(FixedString(10)) |  | receiver's locator | Maidenhead 4 to 10 | NULL: not known |  |
+| `grid_quality` | Enum: measured, imputed, missing |  | for the pair: measured as sent, imputed from another record of the station, or missing | one of the three |  |  |
+| `sender_dxcc` | Nullable(UInt16) |  | sender's ADIF DXCC entity | 1-522 | NULL: collector era |  |
+| `receiver_dxcc` | Nullable(UInt16) |  | receiver's ADIF DXCC entity | 1-522 | NULL: collector era |  |
+| `frequency_hz` | UInt64 | Hz | received frequency | inside an amateur band |  |  |
+| `band` | Int32 |  | IONIS band code | an amateur band |  |  |
+| `mode` | LowCardinality(String) |  | mode as sent | FT8, FT4, WSPR, CW, JS8 and others |  |  |
+| `snr` | Int8 | dB | SNR as the receiving software reported it; decoders differ | -50 to 50 |  |  |
+| `distance_km` | Nullable(UInt32) | km | distance between the locators | 0 to 20038 | NULL: a position missing |  |
+| `is_singleton` | Bool |  | only receiver of this sender in its cycle and band | true or false |  |  |
+
+### Freshness
+
+- **Expected lag:** as pskr.capture_bronze, plus the curation run
+- **Check:** silver's newest spot within a day of capture's
+
+### Reconciliation
+
+- Against **pskr.capture_bronze and pskr.bronze:** silver rows plus rejected rows (by class) equal the two bronze tables' message rows
+
+### Published
+
+Not published itself; ham-stats.com's PSK Reporter figures move here from bronze.
+
+## `pskr.signatures`
+
+**Layer:** gold · **Status:** active
+
+PSK Reporter propagation signatures for February 2026 only: every sender square, receiver square, HF band, UTC hour and month with at least 3 spots, reduced to the median SNR. About 8.4 million rows, built once on 2026-02-26. Published as the PSKR signatures dataset (v1.0).
+
+**Open:** It can't be rebuilt (the build script asks solar.silver for columns it doesn't have), and it covers one month. Whether v2 has a PSKR set at all, and from which era, is decided with pskr.silver: the capture era is complete; the earlier era has its grids erased.
+
+### Planned (not built yet)
+
+The fix package builds to this:
+
+- built from pskr.silver, capture era first; pre-capture rows only where both ends have a position, imputed positions flagged
+- kept a separate source: PSK Reporter SNR mixes WSJT-X, JTDX and other decoders and is never pooled with WSPR SNR without its own normalisation
+- per signature: distinct senders, distinct receivers, the top station's share, a coverage count
+- station identity carried through (hashed when published)
+- avg_sfi and avg_kp NULL, not 0, when no solar row matches; built on solar.silver
+- split by mode (FT8, FT4, WSPR, CW...), never one pool
+
+### Derived from
+
+- Tables: `pskr.bronze`, `solar.bronze (retired)`
+
+**Reproducible:** no; its solar input is retired and the build script is broken
+
+### Writer
+
+ionis-core scripts/populate_pskr_signatures.py, run by hand
+
+| Today | Repo | Input | Scheduled |
+|---|---|---|---|
+| `populate_pskr_signatures.py` | IONIS-AI/ionis-core | pskr.bronze, solar | no |
+
+### Consumers
+
+| Consumer | Use |
+|---|---|
+| PSKR signatures dataset | published as pskr-signatures (v1.0) |
+| validation.model_results | copied its solar values (see OURS-1) |
+
+### Storage
+
+MergeTree, partitioned by `none`, ordered by `(band, hour, tx_grid_4, rx_grid_4)`. 
+
+### Columns
+
+| Column | Type | Unit | Meaning | Values | Empty / zero means | Checked against source |
+|---|---|---|---|---|---|---|
+| `tx_grid_4` | FixedString(4) |  | sender's square | field A-R, square 0-9 |  |  |
+| `rx_grid_4` | FixedString(4) |  | receiver's square | field A-R, square 0-9 |  |  |
+| `band` | Int32 |  | IONIS band code | 102-111 |  |  |
+| `hour` | UInt8 | UTC | hour of day | 0-23 |  |  |
+| `month` | UInt8 |  | month | 2 (February 2026 only) |  |  |
+| `median_snr` | Float32 | dB | median SNR, all modes and decoders pooled | -50 to +50 |  |  |
+| `spot_count` | UInt32 |  | spots in the bucket | 3 or more |  |  |
+| `snr_std` | Float32 | dB | SNR standard deviation | 0 to 50 |  |  |
+| `reliability` | Float32 |  | fraction of spots above -20 dB | 0 to 1 |  |  |
+| `avg_sfi` | Float32 | solar flux units | mean flux from the former solar.bronze | 50 to 400 | 0: the join missed (OURS-1) |  |
+| `avg_kp` | Float32 |  | mean Kp from the former solar.bronze | 0 to 9 | 0 is also what a missed join gives (OURS-1) |  |
+| `avg_distance` | UInt32 | km | distance between the square centres | 1 to 20038 |  |  |
+| `avg_azimuth` | UInt16 | degrees | bearing between the square centres | 0 to 359 |  |  |
+
+### Defects: ours (to fix)
+
+| Id | Defect | Rows | Detail | Fix |
+|---|---|--:|---|---|
+| OURS-1 | missed solar joins stored as 0 | 3,490,233 | avg_kp is 0 on 3,490,233 rows (41.3%), evenly across the hours, against 2.3% of real Kp intervals that month. avg_sfi is 0 on 79,842 rows and 0 to 50 on 12,767 (zeros averaged with real readings). A missed join becomes 0 twice: in the stored zeros and in the build's own fallback. validation.model_results copied the values. | NULL, built on solar.silver |
+| OURS-2 | built only from spots with both grids |  | inherits pskr.bronze OURS-1: most spots had a grid erased, so the signatures cover the minority that kept both | build from the capture era |
+| OURS-3 | modes and decoders pooled |  | FT8, FT4, WSPR, CW and others, from WSJT-X, JTDX and other software, in one median | split by mode; state the decoder mix |
+| OURS-4 | the build script can't run |  | it asks solar.silver for date and observed_flux | rewrite against solar.silver |
+
+### Freshness
+
+- **Expected lag:** none: built once, 2026-02-26
+- **Check:** none
+
+### Reconciliation
+
+- Against **pskr.bronze:** spot_count summed per band equals February 2026's spots with both grids that pass the build's filters
+
+### Published
+
+| Figure | Where | Meaning | Query |
+|---|---|---|---|
+| pskr-signatures (v1.0) | SourceForge | this table as built, February 2026 only, defects above included | `SELECT * FROM pskr.signatures` |
+
+## `pskr.capture_ingest_log`
+
+**Layer:** meta · **Status:** active
+
+The load log for pskr.capture_bronze, one row per capture file, so a file isn't loaded twice.
+
+### Derived from
+
+
+**Reproducible:** no; it recorded loads as they happened
+
+### Writer
+
+pskr-capture-ingest
+
+| Today | Repo | Input | Scheduled |
+|---|---|---|---|
+| `pskr-capture-ingest` | IONIS-AI/ionis-apps | the capture files | yes |
+
+### Consumers
+
+| Consumer | Use |
+|---|---|
+| pskr-capture-ingest | skips files already loaded |
+
+### Storage
+
+ReplacingMergeTree, partitioned by `none`, ordered by `(file_path)`. 
+
+### Columns
+
+| Column | Type | Unit | Meaning | Values | Empty / zero means | Checked against source |
+|---|---|---|---|---|---|---|
+| `file_path` | String |  | the capture file | YYYY/MM/DD/capture-HHMMSS.jsonl.gz |  |  |
+| `file_size` | UInt64 | bytes | its size when loaded | positive |  |  |
+| `row_count` | UInt64 |  | lines loaded | positive |  |  |
+| `skipped_rows` | UInt64 |  | lines not loaded | 0 (none so far) |  |  |
+| `loaded_at` | DateTime | UTC | when it was loaded | not in the future |  |  |
+| `elapsed_ms` | UInt32 | ms | how long the load took | under 10 minutes |  |  |
+| `hostname` | LowCardinality(String) |  | the loading machine | present |  |  |
+
+### Freshness
+
+- **Expected lag:** as pskr.capture_bronze
+- **Check:** none
+
+### Reconciliation
+
+- Against **pskr.capture_bronze:** row counts sum to the table's rows
+
+### Published
+
+Not published.
+
+## `pskr.ingest_log`
+
+**Layer:** meta · **Status:** active
+
+The load log for pskr.bronze, one row per collector file. Frozen with pskr.bronze on 2026-09-26.
+
+### Derived from
+
+
+**Reproducible:** no; it recorded loads as they happened
+
+### Writer
+
+none (retired)
+
+| Today | Repo | Input | Scheduled |
+|---|---|---|---|
+| `pskr-ingest (removed in ionis-apps 4.9.0)` | IONIS-AI/ionis-apps | the collector files | no |
+
+### Consumers
+
+| Consumer | Use |
+|---|---|
+| service-intelligence | monitoring |
+
+### Storage
+
+ReplacingMergeTree, partitioned by `none`, ordered by `(file_path)`. 
+
+### Columns
+
+| Column | Type | Unit | Meaning | Values | Empty / zero means | Checked against source |
+|---|---|---|---|---|---|---|
+| `file_path` | String |  | the collector file | YYYY/MM/DD/spots-HHMMSS.jsonl.gz |  |  |
+| `file_size` | UInt64 | bytes | its size when loaded | positive |  |  |
+| `row_count` | UInt64 |  | rows loaded | positive |  |  |
+| `loaded_at` | DateTime | UTC | when it was loaded | not after 2026-09-26 |  |  |
+| `elapsed_ms` | UInt32 | ms | how long the load took | under 10 minutes |  |  |
+| `hostname` | LowCardinality(String) |  | the loading machine | present |  |  |
+
+### Freshness
+
+- **Expected lag:** none: frozen
+- **Check:** none
+
+### Reconciliation
+
+- Against **pskr.bronze:** row counts sum to the table's rows
+
+### Published
+
+Not published.
 
 ## `rbn.bronze`
 
@@ -115,9 +552,9 @@ MergeTree, partitioned by `toYYYYMM(timestamp)`, ordered by `(timestamp, band, d
 
 ### Published
 
-| Figure | Meaning | Query |
-|---|---|---|
-| RBN spot totals (ham-stats.com) | rows in this table, duplicates (OURS-2) included until fixed | `SELECT count() FROM rbn.bronze` |
+| Figure | Where | Meaning | Query |
+|---|---|---|---|
+| RBN spot totals (ham-stats.com) | ham-stats.com | rows in this table, duplicates (OURS-2) included until fixed | `SELECT count() FROM rbn.bronze` |
 
 ## `rbn.dxpedition_paths`
 
@@ -345,9 +782,9 @@ MergeTree, partitioned by `none`, ordered by `(band, hour, tx_grid_4, rx_grid_4)
 
 ### Published
 
-| Figure | Meaning | Query |
-|---|---|---|
-| dxpedition-signatures (v1.0) | this table as built for v1.0, defects above included | `SELECT * FROM rbn.dxpedition_signatures` |
+| Figure | Where | Meaning | Query |
+|---|---|---|---|
+| dxpedition-signatures (v1.0) | Hugging Face, SourceForge | this table as built for v1.0, defects above included | `SELECT * FROM rbn.dxpedition_signatures` |
 
 ## `rbn.signatures`
 
@@ -441,9 +878,9 @@ MergeTree, partitioned by `none`, ordered by `(band, hour, tx_grid_4, rx_grid_4)
 
 ### Published
 
-| Figure | Meaning | Query |
-|---|---|---|
-| rbn-signatures (v1.0) | this table as built for v1.0, defects above included | `SELECT * FROM rbn.signatures` |
+| Figure | Where | Meaning | Query |
+|---|---|---|---|
+| rbn-signatures (v1.0) | SourceForge | this table as built for v1.0, defects above included | `SELECT * FROM rbn.signatures` |
 
 ## `rbn.ingest_log`
 
@@ -844,9 +1281,9 @@ MergeTree, partitioned by `none`, ordered by `(callsign, flag_date)`.
 
 ### Published
 
-| Figure | Meaning | Query |
-|---|---|---|
-| balloon callsign list (v1.0 tools) | this table as built for v1.0, both flag kinds | `SELECT * FROM wspr.balloon_callsigns_v2` |
+| Figure | Where | Meaning | Query |
+|---|---|---|---|
+| balloon callsign list (v1.0 tools) | SourceForge | this table as built for v1.0, both flag kinds | `SELECT * FROM wspr.balloon_callsigns_v2` |
 
 ## `wspr.callsign_grid`
 
@@ -1270,9 +1707,9 @@ MergeTree, partitioned by `none`, ordered by `(updated_at)`.
 
 ### Published
 
-| Figure | Meaning | Query |
-|---|---|---|
-| current conditions (ham-stats.com) | the newest row: Kp, ap, flux, X-ray and summary as fetched | `SELECT * FROM wspr.live_conditions ORDER BY updated_at DESC LIMIT 1` |
+| Figure | Where | Meaning | Query |
+|---|---|---|---|
+| current conditions (ham-stats.com) | ham-stats.com | the newest row: Kp, ap, flux, X-ray and summary as fetched | `SELECT * FROM wspr.live_conditions ORDER BY updated_at DESC LIMIT 1` |
 
 ## `wspr.signatures_v1`
 
@@ -1440,9 +1877,9 @@ MergeTree, partitioned by `none`, ordered by `(band, hour, tx_grid_4, rx_grid_4)
 
 ### Published
 
-| Figure | Meaning | Query |
-|---|---|---|
-| wspr_signatures_v2.parquet (signatures v1.0) | this table as built for v1.0, unchanged. avg_sfi is the mean of raw DRAO readings per 3-hour slot (see avg_sfi), and the defects above are present in it | `SELECT * FROM wspr.signatures_v2_terrestrial` |
+| Figure | Where | Meaning | Query |
+|---|---|---|---|
+| wspr_signatures_v2.parquet (signatures v1.0) | Hugging Face, SourceForge | this table as built for v1.0, unchanged. avg_sfi is the mean of raw DRAO readings per 3-hour slot (see avg_sfi), and the defects above are present in it | `SELECT * FROM wspr.signatures_v2_terrestrial` |
 
 ## `wspr.ingest_log`
 

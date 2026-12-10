@@ -41,4 +41,4 @@ defects:
 freshness: {expected_lag: none; rebuilt before each signature build, check: the signature build refuses fewer than 100 rows}
 reconciliation: []
 published:
-  - {figure: balloon callsign list (v1.0 tools), meaning: "this table as built for v1.0, both flag kinds", query: "SELECT * FROM wspr.balloon_callsigns_v2"}
+  - {where: [SourceForge], figure: balloon callsign list (v1.0 tools), meaning: "this table as built for v1.0, both flag kinds", query: "SELECT * FROM wspr.balloon_callsigns_v2"}

@@ -42,4 +42,4 @@ freshness: {expected_lag: 15 minutes, check: the newest row is under 30 minutes 
 reconciliation:
   - {against: NOAA SWPC, how: none yet}
 published:
-  - {figure: current conditions (ham-stats.com), meaning: "the newest row: Kp, ap, flux, X-ray and summary as fetched", query: "SELECT * FROM wspr.live_conditions ORDER BY updated_at DESC LIMIT 1"}
+  - {where: [ham-stats.com], figure: current conditions (ham-stats.com), meaning: "the newest row: Kp, ap, flux, X-ray and summary as fetched", query: "SELECT * FROM wspr.live_conditions ORDER BY updated_at DESC LIMIT 1"}
