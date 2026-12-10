@@ -15,6 +15,7 @@ they hold no observations.
 | [`wspr.wsprdaemon_raw`](#wsprwsprdaemon_raw) | bronze | active |
 | [`wspr.balloon_callsigns_v2`](#wsprballoon_callsigns_v2) | silver | active |
 | [`wspr.callsign_grid`](#wsprcallsign_grid) | silver | active |
+| [`wspr.silver`](#wsprsilver) | silver | planned |
 | [`wspr.gold_continuous`](#wsprgold_continuous) | gold | retired |
 | [`wspr.gold_stratified`](#wsprgold_stratified) | gold | retired |
 | [`wspr.gold_v6`](#wsprgold_v6) | gold | retired |
@@ -412,7 +413,7 @@ ReplacingMergeTree(last_seen), partitioned by `none`, ordered by `(callsign)`. o
 
 | Id | Defect | Rows | Detail | Fix |
 |---|---|--:|---|---|
-| OURS-1 | a second writer replaces measured rows with contest-log rows | 23,680 | contest-ingest --enrich inserts a grid from a contest log's header with spot_count 0 and last_seen set to the day it ran (2026-02-08). The table keeps the row with the latest last_seen, so these replace the WSPR-measured grid for any callsign last heard on WSPR before that day. It also pads a 4-character grid with "MM", inventing a subsquare: 1,372 rows. | one writer; contest-log grids go to their own table, as a separate source |
+| OURS-1 | a second writer replaces measured rows with contest-log rows | 23,680 | contest-ingest --enrich inserts a grid from a contest log's header with spot_count 0 and last_seen set to the day it ran (2026-02-08). The table keeps the row with the latest last_seen, so these replace the WSPR-measured grid for any callsign last heard on WSPR before that day. It also pads a 4-character grid with "MM", inventing a subsquare: 1,372 rows. | one writer; enrichment never overwrites a measured row. Contest-log grids go to their own table, as a separate source |
 | OURS-2 | garbage from bronze reaches a curated table | 328 | invalid grids (326) and lower-case callsigns (2) | build from silver |
 
 ### Freshness
@@ -426,6 +427,83 @@ ReplacingMergeTree(last_seen), partitioned by `none`, ordered by `(callsign)`. o
 ### Published
 
 Not published.
+
+## `wspr.silver`
+
+**Layer:** silver · **Status:** planned
+
+Every WSPR spot that's a real observation, one row per spot, cleaned and flagged but never aggregated: the curated layer every WSPR signature and figure is built from. Not built yet. Rows that aren't real spots (telemetry, impossible values) are rejected and counted; rows that could be real but are unusual (singletons, long path, re-uploads) are kept and flagged.
+
+### Planned (not built yet)
+
+The fix package builds to this:
+
+- one row per spot; aggregation happens only in gold
+- rejected (not in silver, counted per class): telemetry callsigns (Q, 0, or 1 without a real callsign's structure, plus the balloon lists), invalid locators, SNR outside -50..+50, power outside 0..60, drift outside -4..+4, out of every amateur band, off the mode's minute grid
+- flagged (kept): singleton, long-path class (60, 40, 30 and 17 m), re-upload, minute 0-9 in the depleted months (coverage unknown)
+- transmit power and station identity kept on every row
+- mode decoded from the source's code, with a flag where it's ambiguous (FST4W-120 and -900 sent as 1 before 2023-01-16)
+- distance and bearing recomputed from the locators, short path, with the long-path class beside them
+- frequency in Hz from the raw files (wspr.bronze OURS-1 fixed upstream)
+- room for opportunity rows: receiver listening and transmitter active but not decoded, with a trial state of decoded, not decoded or unknown, filled later from WsprDaemon noise records
+- a source tag: WSPRnet archive, wspr.live, or WsprDaemon
+
+### Derived from
+
+- Tables: `wspr.bronze`, `wspr.wsprdaemon_raw`, `wspr.balloon_callsigns_v2`
+
+**Reproducible:** yes; silver is rebuilt from bronze and the WsprDaemon table at any time
+
+### Writer
+
+one curation program, defined by the fix package, from bronze only
+
+### Consumers
+
+| Consumer | Use |
+|---|---|
+| WSPR signature build (v2) | the only input to wspr.signatures_v2 |
+| IONIS model training (V28) | spot-level rows for narrow time buckets and opportunity counts |
+| ham-stats.com | public WSPR figures, instead of bronze |
+
+### Columns
+
+| Column | Type | Unit | Meaning | Values | Empty / zero means | Checked against source |
+|---|---|---|---|---|---|---|
+| `spot_id` | UInt64 |  | the source's spot id (WSPRnet's; WsprDaemon rows get one derived from the spot) | unique per spot |  |  |
+| `source` | Enum: wsprnet, wspr_live, wsprdaemon |  | where the spot came from | one of the three |  |  |
+| `trial_state` | Enum: decoded, not_decoded, unknown |  | decoded for a spot; the other two for opportunity rows (planned) | one of the three |  |  |
+| `timestamp` | DateTime | UTC | start of the transmission window | on the mode's minute grid |  |  |
+| `mode` | Enum: WSPR-2, WSPR-15, FST4W-120, FST4W-300, FST4W-900, FST4W-1800 |  | the mode | one of the six |  |  |
+| `mode_ambiguous` | Bool |  | true before 2023-01-16 when the source sent 1, which also covered FST4W-120 and -900 | true or false |  |  |
+| `tx_call` | String |  | transmitting station | a real callsign's structure |  |  |
+| `rx_call` | String |  | receiving station (receiver suffix kept) | a real callsign's structure |  |  |
+| `tx_grid` | FixedString(6) |  | transmitter locator | Maidenhead 4 or 6 |  |  |
+| `rx_grid` | FixedString(6) |  | receiver locator | Maidenhead 4 or 6 |  |  |
+| `band` | Int32 |  | IONIS band code | an amateur band |  |  |
+| `frequency_hz` | UInt64 | Hz | received frequency | inside the band |  |  |
+| `snr` | Nullable(Int8) | dB in 2500 Hz | signal-to-noise ratio | -50 to +50 | NULL on an opportunity row (not decoded) |  |
+| `power_dbm` | Int8 | dBm | transmit power as the WSPR message encodes it | 0 to 60 |  |  |
+| `drift` | Int8 | Hz per minute | drift as decoded | -4 to +4 |  |  |
+| `distance_km` | UInt32 | km | short-path great-circle distance between the locators | 0 to 20038 |  |  |
+| `azimuth` | UInt16 | degrees | short-path bearing | 0 to 359 |  |  |
+| `path_class` | Enum: same_square, short, long_possible |  | how the spot may have travelled; long_possible on 60, 40, 30 and 17 m where the evidence says so | one of the three |  |  |
+| `is_singleton` | Bool |  | only receiver of this transmitter in its cycle and band | true or false |  |  |
+| `is_reupload` | Bool |  | repeats an earlier spot (receiver, transmitter, time, frequency, SNR) under a new id | true or false |  |  |
+| `coverage_unknown` | Bool |  | minutes 0-9 in a month WSPRnet under-reported | true or false |  |  |
+
+### Freshness
+
+- **Expected lag:** as wspr.bronze, plus the curation run
+- **Check:** silver's newest spot within a day of bronze's
+
+### Reconciliation
+
+- Against **wspr.bronze:** silver rows plus rejected rows (by class) equal bronze rows
+
+### Published
+
+Not published itself; ham-stats.com's WSPR figures move here from bronze.
 
 ## `wspr.gold_continuous`
 
@@ -795,6 +873,19 @@ Not published.
 WSPR propagation signatures: every transmitter square, receiver square, HF band, UTC hour and month with at least 5 spots over 500 km, reduced to its median SNR, reliability and the solar conditions it was heard under. About 93.6 million rows. The model trains on it, and it is published as the WSPR signatures dataset (v1.0).
 
 **Open:** The build script now joins solar.silver, but the published v1.0 was built from the former solar.bronze (retired 2026-09-22). Rebuilding today would not reproduce v1.0, so the next build is v2, with the curation defects below fixed.
+
+### Planned (not built yet)
+
+The fix package builds to this:
+
+- built from wspr.silver, never from bronze, so silver's rejections and flags apply
+- WSPR-2 only; FST4W kept in its own signature set, not discarded (it carries frequency-spread information)
+- per signature: distinct transmitters, distinct receivers, the top station's share of spots, a coverage count, and transmit-power statistics (mean, median, spread)
+- station identity carried through (hashed in the published dataset), so training can split by path or station and model station effects
+- avg_sfi NULL, not 0, when no solar row matches; built on solar.silver's burst-screened flux
+- bearing from the square centres or a circular mean, never a linear mean of bearings
+- singleton, long-path and re-upload counts per signature from silver's flags; a 'dominated by few stations' flag
+- schema room for opportunity counts (decoded, not decoded, unknown) once silver carries opportunity rows
 
 ### Derived from
 

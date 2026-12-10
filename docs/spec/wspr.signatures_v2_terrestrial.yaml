@@ -14,6 +14,16 @@ open: >-
   solar.bronze (retired 2026-09-22). Rebuilding today would not reproduce v1.0, so the next build
   is v2, with the curation defects below fixed.
 
+planned:
+  - "built from wspr.silver, never from bronze, so silver's rejections and flags apply"
+  - "WSPR-2 only; FST4W kept in its own signature set, not discarded (it carries frequency-spread information)"
+  - "per signature: distinct transmitters, distinct receivers, the top station's share of spots, a coverage count, and transmit-power statistics (mean, median, spread)"
+  - "station identity carried through (hashed in the published dataset), so training can split by path or station and model station effects"
+  - "avg_sfi NULL, not 0, when no solar row matches; built on solar.silver's burst-screened flux"
+  - "bearing from the square centres or a circular mean, never a linear mean of bearings"
+  - "singleton, long-path and re-upload counts per signature from silver's flags; a 'dominated by few stations' flag"
+  - "schema room for opportunity counts (decoded, not decoded, unknown) once silver carries opportunity rows"
+
 derived_from:
   tables: [wspr.bronze, solar.silver, wspr.balloon_callsigns_v2]
   sources: []

@@ -16,7 +16,7 @@ OUT = HERE.parent / "IONIS-DATA-SPEC-TABLES.md"
 REQUIRED = ["table", "layer", "status", "summary", "derived_from", "writer", "consumers", "columns",
             "defects", "freshness", "reconciliation", "published"]
 LAYERS = {"raw", "bronze", "silver", "gold", "meta"}
-STATUSES = {"active", "retired"}
+STATUSES = {"active", "retired", "planned"}
 COLUMN_KEYS = {"type", "meaning", "values"}
 
 
@@ -56,6 +56,9 @@ def render(spec):
     L = [f"## `{t}`", "", f"**Layer:** {spec['layer']} · **Status:** {spec['status']}", "", cell(spec["summary"]), ""]
     if spec.get("open"):
         L += [f"**Open:** {cell(spec['open'])}", ""]
+    if spec.get("planned"):
+        L += ["### Planned (not built yet)", "", "The fix package builds to this:", ""]
+        L += [f"- {cell(x)}" for x in spec["planned"]] + [""]
 
     d = spec["derived_from"]
     L += ["### Derived from", ""]

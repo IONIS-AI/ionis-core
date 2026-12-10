@@ -1,0 +1,68 @@
+# Table spec: wspr.silver (planned). Format: docs/spec/README.md.
+# Requirements: the V28 data review of ionis-training#3 (2026-12-10).
+
+table: wspr.silver
+layer: silver
+status: planned
+summary: >-
+  Every WSPR spot that's a real observation, one row per spot, cleaned and flagged but never
+  aggregated: the curated layer every WSPR signature and figure is built from. Not built yet.
+  Rows that aren't real spots (telemetry, impossible values) are rejected and counted; rows that
+  could be real but are unusual (singletons, long path, re-uploads) are kept and flagged.
+
+derived_from:
+  tables: [wspr.bronze, wspr.wsprdaemon_raw, wspr.balloon_callsigns_v2]
+  reproducible: yes; silver is rebuilt from bronze and the WsprDaemon table at any time
+
+writer:
+  target: one curation program, defined by the fix package, from bronze only
+  today: []
+
+consumers:
+  - {name: WSPR signature build (v2), use: "the only input to wspr.signatures_v2"}
+  - {name: IONIS model training (V28), use: "spot-level rows for narrow time buckets and opportunity counts"}
+  - {name: ham-stats.com, use: "public WSPR figures, instead of bronze"}
+
+planned:
+  - "one row per spot; aggregation happens only in gold"
+  - "rejected (not in silver, counted per class): telemetry callsigns (Q, 0, or 1 without a real callsign's structure, plus the balloon lists), invalid locators, SNR outside -50..+50, power outside 0..60, drift outside -4..+4, out of every amateur band, off the mode's minute grid"
+  - "flagged (kept): singleton, long-path class (60, 40, 30 and 17 m), re-upload, minute 0-9 in the depleted months (coverage unknown)"
+  - "transmit power and station identity kept on every row"
+  - "mode decoded from the source's code, with a flag where it's ambiguous (FST4W-120 and -900 sent as 1 before 2023-01-16)"
+  - "distance and bearing recomputed from the locators, short path, with the long-path class beside them"
+  - "frequency in Hz from the raw files (wspr.bronze OURS-1 fixed upstream)"
+  - "room for opportunity rows: receiver listening and transmitter active but not decoded, with a trial state of decoded, not decoded or unknown, filled later from WsprDaemon noise records"
+  - "a source tag: WSPRnet archive, wspr.live, or WsprDaemon"
+
+columns:
+  spot_id: {type: UInt64, meaning: "the source's spot id (WSPRnet's; WsprDaemon rows get one derived from the spot)", values: unique per spot}
+  source: {type: "Enum: wsprnet, wspr_live, wsprdaemon", meaning: where the spot came from, values: one of the three}
+  trial_state: {type: "Enum: decoded, not_decoded, unknown", meaning: "decoded for a spot; the other two for opportunity rows (planned)", values: one of the three}
+  timestamp: {type: DateTime, unit: UTC, meaning: start of the transmission window, values: on the mode's minute grid}
+  mode: {type: "Enum: WSPR-2, WSPR-15, FST4W-120, FST4W-300, FST4W-900, FST4W-1800", meaning: the mode, decoded from the source's code, values: one of the six}
+  mode_ambiguous: {type: Bool, meaning: "true before 2023-01-16 when the source sent 1, which also covered FST4W-120 and -900", values: true or false}
+  tx_call: {type: String, meaning: transmitting station, values: a real callsign's structure}
+  rx_call: {type: String, meaning: receiving station (receiver suffix kept), values: a real callsign's structure}
+  tx_grid: {type: FixedString(6), meaning: transmitter locator, values: Maidenhead 4 or 6}
+  rx_grid: {type: FixedString(6), meaning: receiver locator, values: Maidenhead 4 or 6}
+  band: {type: Int32, meaning: IONIS band code, values: an amateur band}
+  frequency_hz: {type: UInt64, unit: Hz, meaning: received frequency, values: inside the band}
+  snr: {type: Nullable(Int8), unit: dB in 2500 Hz, meaning: signal-to-noise ratio, values: -50 to +50, empty_means: NULL on an opportunity row (not decoded)}
+  power_dbm: {type: Int8, unit: dBm, meaning: transmit power as the WSPR message encodes it, values: 0 to 60}
+  drift: {type: Int8, unit: Hz per minute, meaning: drift as decoded, values: -4 to +4}
+  distance_km: {type: UInt32, unit: km, meaning: short-path great-circle distance between the locators, values: 0 to 20038}
+  azimuth: {type: UInt16, unit: degrees, meaning: short-path bearing, transmitter to receiver, values: 0 to 359}
+  path_class: {type: "Enum: same_square, short, long_possible", meaning: "how the spot may have travelled; long_possible on 60, 40, 30 and 17 m where the evidence says so", values: one of the three}
+  is_singleton: {type: Bool, meaning: "only receiver of this transmitter in its cycle and band", values: true or false}
+  is_reupload: {type: Bool, meaning: "repeats an earlier spot (receiver, transmitter, time, frequency, SNR) under a new id", values: true or false}
+  coverage_unknown: {type: Bool, meaning: "minutes 0-9 in a month WSPRnet under-reported", values: true or false}
+
+defects:
+  ours: []
+  source: []
+
+freshness: {expected_lag: "as wspr.bronze, plus the curation run", check: "silver's newest spot within a day of bronze's"}
+reconciliation:
+  - {against: wspr.bronze, how: "silver rows plus rejected rows (by class) equal bronze rows"}
+published:
+  none_directly: Not published itself; ham-stats.com's WSPR figures move here from bronze.
