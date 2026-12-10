@@ -111,7 +111,7 @@ echo "------------------------------------------------------------"
 %{_datadir}/%{name}/pg/*.sql
 
 %changelog
-* Sun Sep 27 2026 Bob <bob@ipa.home.arpa> - 4.6.1-1
+* Sun Sep 27 2026 KI7MT <ki7mt@yahoo.com> - 4.6.1-1
 - The generated ADIF DDL now upgrades an EXISTING database, not only a fresh one (Atlas
   SPEC R17, IONIS-AI/ionis-ai-atlas#41). Re-applied on every start, each step idempotent:
   new columns added (ADD COLUMN IF NOT EXISTS), a column whose values stopped fitting its
@@ -123,7 +123,7 @@ echo "------------------------------------------------------------"
   those three changes, upgraded in place and loaded fresh in throwaway PostgreSQL; both must
   audit clean and end with the same shape, and the generator on main must fail (control).
 
-* Sat Sep 26 2026 Bob <bob@ipa.home.arpa> - 4.6.0-1
+* Sat Sep 26 2026 KI7MT <ki7mt@yahoo.com> - 4.6.0-1
 - ADIF reference tier for PG-1 (the one `ionis` database; Judge 2026-09-26). New
   scripts/adif_tier.py generates the `adif` schema and each version's load from ADIF's
   published all.json, refusing any file whose SHA-256 differs from adif.org's (pins in
@@ -138,7 +138,7 @@ echo "------------------------------------------------------------"
 - adif.current: the single lab-wide current-version pointer (spec rev 42). One row,
   enforced; loading a version never moves it; `adif_tier.py set-current` does, and
   refuses a version that is not loaded.
-* Sat Sep 26 2026 Bob <bob@ipa.home.arpa> - 4.5.3-1
+* Sat Sep 26 2026 KI7MT <ki7mt@yahoo.com> - 4.5.3-1
 - 22-pskr_schema_v1.sql: pskr.bronze is FROZEN (2026-02-10 .. 2026-09-26 15:24:47 UTC,
   7,246,715,981 rows; pskr-collector and pskr-ingest retired in ionis-apps 4.9.0).
   Table comment says so and points to pskr.capture_bronze; sender_grid / receiver_grid
@@ -149,26 +149,26 @@ echo "------------------------------------------------------------"
   not a failure, for PENDING minutes (default 70, one ingest period plus margin); older
   than that it still fails. The audit no longer fails for most of every hour.
 - DATA-DICTIONARY.md: pskr.bronze row and coverage marked frozen.
-* Sat Sep 26 2026 Bob <bob@ipa.home.arpa> - 4.5.2-1
+* Sat Sep 26 2026 KI7MT <ki7mt@yahoo.com> - 4.5.2-1
 - verify_kp_ingest.sh, verify_ssn_ingest.sh, verify_sfi_ingest.sh: balance by count, sum
   and XOR of line numbers (file side by gawk, table side by SQL), replacing the comm(1)
   set-diff -- one idiom across every line audit, no sort order to get wrong (Watson).
   Each re-verified live (exit 0) and against an in-place equal-count swap (exit 1).
 - 11-contest_schema_v1.sql: document that the GRID-LOCATOR header (enrichment only, not
   in bronze) accepts 4/6-character grids, case-insensitively.
-* Sat Sep 26 2026 Bob <bob@ipa.home.arpa> - 4.5.1-1
+* Sat Sep 26 2026 KI7MT <ki7mt@yahoo.com> - 4.5.1-1
 - verify_pskr_capture_ingest.sh: sq gaps are reported as an UPPER BOUND on capture loss,
   not as messages "that never reached us". A second independent client over the same
   90 s (2026-09-26) missed the same 606 of 43,718 numbers, and the capture missed 0
   that the other client received: PSK Reporter numbers more than it publishes on MQTT.
-* Sat Sep 26 2026 Bob <bob@ipa.home.arpa> - 4.5.0-1
+* Sat Sep 26 2026 KI7MT <ki7mt@yahoo.com> - 4.5.0-1
 - 50-pskr_capture_bronze.sql: pskr.capture_bronze (every line of pskr-capture's files)
   and pskr.capture_ingest_log (IONIS-AI/ionis-apps#37).
 - verify_pskr_capture_ingest.sh: BALANCE -- per file, zcat|awk line count vs count(),
   sum(line_no), XOR(line_no) (exact; catches an equal-count swap); COVERAGE -- gaps
   between files, crashed hours, events, sq gaps; states that completeness against the
   live feed is not provable.
-* Fri Sep 25 2026 Bob <bob@ipa.home.arpa> - 4.4.0-1
+* Fri Sep 25 2026 KI7MT <ki7mt@yahoo.com> - 4.4.0-1
 - 42-solar_kp_bronze.sql, 44-solar_ssn_bronze.sql: plain MergeTree, one row per file
   line, every source column (Kp: hour_mid, days, days_mid; SSN: decimal_year), line_no,
   raw_line, parse_error. Existing host: DROP TABLE, apply, run the refresh service.
@@ -177,14 +177,14 @@ echo "------------------------------------------------------------"
 - verify_sfi_ingest.sh: FIX -- comm was fed numerically sorted line numbers, so its
   missing/extra counts could be wrong (it warned "not in sorted order"). Both sides are
   now sorted in C collation. Found by the equal-count swap test.
-* Fri Sep 25 2026 Bob <bob@ipa.home.arpa> - 4.3.1-1
+* Fri Sep 25 2026 KI7MT <ki7mt@yahoo.com> - 4.3.1-1
 - 43-solar_sfi_bronze.sql: plain MergeTree, one row per file line, with julian, line_no,
   raw_line, parse_error; Nullable values. Replaces a ReplacingMergeTree that collapsed 49
   real observations sharing a rounded fluxtime (IONIS-AI/ionis-apps#46). Existing host:
   DROP TABLE solar.sfi_bronze, apply, run solar-sfi-refresh.
 - verify_sfi_ingest.sh: file data lines == table rows AND identical line-number sets
   (file side read with awk); coverage lists days with no observation.
-* Fri Sep 25 2026 Bob <bob@ipa.home.arpa> - 4.3.0-1
+* Fri Sep 25 2026 KI7MT <ki7mt@yahoo.com> - 4.3.0-1
 - 49-solar_goes_xrs_bronze.sql: solar.goes_xrs_1m_bronze, NOAA NCEI GOES X-ray 1-minute
   science archive, GOES-16/17/18/19 from 2017. Every record, every variable as the file
   names it, _FillValue as NULL, all satellites tagged (IONIS-AI/ionis-apps#36).
@@ -192,7 +192,7 @@ echo "------------------------------------------------------------"
   populate_solar_silver.sh still reads it and will fail until silver is repointed.
 - verify_goes_xrs_ingest.sh: records (read with ncdump, not the ingester) == bronze rows
   per satellite and year; plus a coverage section listing every day with no file.
-* Thu Sep 24 2026 Bob <bob@ipa.home.arpa> - 4.2.0-1
+* Thu Sep 24 2026 KI7MT <ki7mt@yahoo.com> - 4.2.0-1
 - 48-solar_dscovr_archive.sql: solar.dscovr_f1m_bronze and solar.dscovr_m1m_bronze, the
   NOAA NCEI DSCOVR archive (2016-07-26-), one row per record, missing as NULL, flags in a
   Map; and solar.ingest_log, the watermark for solar archive ingesters (#35).
@@ -200,11 +200,11 @@ echo "------------------------------------------------------------"
   stored as 0. Existing host: ALTER TABLE ... MODIFY COLUMN ... Nullable(Float32).
 - verify_dscovr_ingest.sh: archive records == bronze rows per product and year; the
   archive side is read from each file's header with od, not with the ingester's code.
-* Wed Sep 23 2026 Bob <bob@ipa.home.arpa> - 4.1.1-1
+* Wed Sep 23 2026 KI7MT <ki7mt@yahoo.com> - 4.1.1-1
 - Retire solar.v_daily_indices and 03-solar_silver.sql. It read the dropped
   solar.bronze and failed UNKNOWN_TABLE; the globbed DDL would have recreated it on
   every schema apply (Watson; IONIS-AI/ionis-apps#34).
-* Wed Sep 23 2026 Bob <bob@ipa.home.arpa> - 4.1.0-1
+* Wed Sep 23 2026 KI7MT <ki7mt@yahoo.com> - 4.1.0-1
 - contest.bronze gets every QSO: line upstream served (Judge: ingest is packaging).
   Adds file_path, line_no, declared_year, raw_line, patches and parse_error;
   timestamp, frequency and band become Nullable; archive order (source, file_path,
@@ -214,7 +214,7 @@ echo "------------------------------------------------------------"
 - verify_contest_ingest.sh checks archive == bronze; no quarantine or skip terms.
 - VERSION was stuck at 3.3.0 while the spec moved to 4.0.x, so `make install`
   stamped 3.3.0 into every script it installed. Now matches the spec.
-* Wed Sep 23 2026 Bob <bob@ipa.home.arpa> - 4.0.8-1
+* Wed Sep 23 2026 KI7MT <ki7mt@yahoo.com> - 4.0.8-1
 - verify_contest_ingest.sh reads ingest_log without FINAL. It is a
   ReplacingMergeTree, so a file_path can appear twice until a background merge
   collapses it, and a duplicated row adds its skipped_rows twice -- shrinking the
@@ -226,13 +226,13 @@ echo "------------------------------------------------------------"
   this one script: column anchor, then whitespace class, now case. Match the PROGRAM's
   rule, not a reasonable-looking approximation of it.
 
-* Wed Sep 23 2026 Bob <bob@ipa.home.arpa> - 4.0.7-1
+* Wed Sep 23 2026 KI7MT <ki7mt@yahoo.com> - 4.0.7-1
 - Fix the 4.0.6 changelog: it wrote %%install unescaped at the start of a line, so
   rpm read it as a second %%install section and the spec stopped parsing --
   "error: line 105: second %%install". v4.0.6 was tagged and could not be built.
   A changelog is prose to a human and spec syntax to rpm; a leading %% is the latter.
 
-* Wed Sep 23 2026 Bob <bob@ipa.home.arpa> - 4.0.6-1
+* Wed Sep 23 2026 KI7MT <ki7mt@yahoo.com> - 4.0.6-1
 - Package the audits. verify_schema_complete.sh, verify_contest_ingest.sh and
   verify_dictionary_complete.sh were installed by nothing -- the %%install loops
   matched only populate_*, so the scripts existed in a git checkout and nowhere
@@ -244,7 +244,7 @@ echo "------------------------------------------------------------"
   that undercounts the archive reports a series as balanced when it is not, which is the
   one failure mode a gate must not have. Archive total was 387,652,077; it is 387,891,762.
 
-* Tue Sep 22 2026 Bob <bob@ipa.home.arpa> - 4.0.5-1
+* Tue Sep 22 2026 KI7MT <ki7mt@yahoo.com> - 4.0.5-1
 - contest.parse_rejects: new table holding every QSO line the parser could not
   read -- file, line number, category, full parser error and the raw line. A skip
   was previously a counter printed to stdout and nothing else, which is how three
@@ -256,7 +256,7 @@ echo "------------------------------------------------------------"
 - contest.ingest_log gains skipped_rows: the DURABLE per-file count, never capped,
   where parse_rejects samples at 100 lines per file.
 
-* Tue Sep 22 2026 Bob <bob@ipa.home.arpa> - 4.0.4-1
+* Tue Sep 22 2026 KI7MT <ki7mt@yahoo.com> - 4.0.4-1
 - REQUIRED alongside ionis-apps 4.2.0. solar.bronze is superseded by four
   per-source tables; the 4.0.3 populate scripts still reference it and will FAIL
   against the live schema until this lands.
@@ -283,7 +283,7 @@ echo "------------------------------------------------------------"
   a few hundred thousand rows, and a 209-year series exceeds
   max_partitions_per_insert_block at yearly grain.
 
-* Mon Sep 22 2026 Bob <bob@ipa.home.arpa> - 4.0.3-1
+* Mon Sep 22 2026 KI7MT <ki7mt@yahoo.com> - 4.0.3-1
 - Host-neutrality, the fleet-zfs-backup pattern (KI7MT/fleet-ops#183) applied here.
   Sixteen populate scripts each carried CH_HOST="${CH_HOST:-192.168.1.90}" and
   populate_stratified.sh carried CH_HOST="192.168.1.90" with no override at all --
