@@ -1,0 +1,24 @@
+# Table specs
+
+One YAML file per IONIS table, named after the table (`wspr.bronze.yaml`). These files are the spec;
+[`../IONIS-DATA-SPEC-TABLES.md`](../IONIS-DATA-SPEC-TABLES.md) is generated from them by `specgen.py`.
+`specgen.py --check` fails when a spec is incomplete or the page is out of date.
+
+| Key | What it says |
+|---|---|
+| `table`, `layer`, `status` | the table; raw, bronze, silver or gold; active or retired |
+| `summary` | what the table is, for a reader of ionis-ai.com |
+| `derived_from` | its sources (raw files or tables), how they're kept, and whether it can be rebuilt from them |
+| `writer` | the one program that should write it, what writes it today, and what's to be retired |
+| `consumers` | every program, page or report that reads it, by role or product name |
+| `storage` | engine, partitioning and ordering |
+| `columns` | for every column: `type`, `meaning`, `values` (range or allowed values); optional `unit`, `empty_means`, `source_check` |
+| `defects.ours` | damage the pipeline did: `id`, `title`, `rows`, `detail`, `fix` |
+| `defects.source` | garbage that arrives: `id`, `title`, `rows`, and `curation`, which says how curation handles it |
+| `freshness` | the expected lag and the check |
+| `reconciliation` | what it's checked against upstream, and how |
+| `published` | each public figure it produces: what it means and the query; or why it publishes nothing directly |
+
+**What stays out of these files:** this repository is public. Consumers are named by role or product,
+never by host, address, port, credential path, database user or person. The lab's own checks, and
+where the data is stored, live in the lab's private records.
