@@ -77,7 +77,7 @@ columns:
   parse_error:
     type: String
     meaning: why the line could not be read
-    values: none
+    values: empty (no line has failed)
   source_file:
     type: LowCardinality(String)
     meaning: source file name

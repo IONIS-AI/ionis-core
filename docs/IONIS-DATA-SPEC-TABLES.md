@@ -1861,7 +1861,7 @@ MergeTree, partitioned by `none`, ordered by `(source_file, line_no)`.
 | `definitive` | Nullable(UInt8) |  | D: 1 definitive, 0 provisional | as sent |  |  |
 | `line_no` | UInt32 |  | line in the file | after the 30 comment lines |  |  |
 | `raw_line` | String |  | the line as the file holds it | ten fields |  |  |
-| `parse_error` | String |  | why the line could not be read | none |  |  |
+| `parse_error` | String |  | why the line could not be read | empty (no line has failed) |  |  |
 | `source_file` | LowCardinality(String) |  | source file name | gfz_kp_ap_since_1932.txt |  |  |
 | `ingested_at` | DateTime |  | load time | not in the future |  |  |
 
@@ -1922,7 +1922,7 @@ MergeTree, partitioned by `none`, ordered by `(source_file, line_no)`.
 | `ursi_flux` | Nullable(Float32) | solar flux units | fluxursi | as sent |  |  |
 | `line_no` | UInt32 |  | line in the file | after the two header lines |  |  |
 | `raw_line` | String |  | the line as the file holds it | seven fields |  |  |
-| `parse_error` | String |  | why the line could not be read | none |  |  |
+| `parse_error` | String |  | why the line could not be read | empty (no line has failed) |  |  |
 | `source_file` | LowCardinality(String) |  | source file name | penticton_fluxtable.txt |  |  |
 | `ingested_at` | DateTime |  | load time | not in the future |  |  |
 
@@ -1990,7 +1990,7 @@ MergeTree, partitioned by `none`, ordered by `(source_file, line_no)`.
 | `definitive` | Nullable(UInt8) |  | 1 definitive, 0 provisional | as sent |  |  |
 | `line_no` | UInt32 |  | line in the file | positive |  |  |
 | `raw_line` | String |  | the line as the file holds it | eight fields |  |  |
-| `parse_error` | String |  | why the line could not be read | none |  |  |
+| `parse_error` | String |  | why the line could not be read | empty (no line has failed) |  |  |
 | `source_file` | LowCardinality(String) |  | source file name | sidc_ssn_daily.csv |  |  |
 | `ingested_at` | DateTime |  | load time | not in the future |  |  |
 
