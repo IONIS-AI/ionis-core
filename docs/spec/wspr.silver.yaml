@@ -52,7 +52,13 @@ columns:
   drift: {type: Int8, unit: Hz per minute, meaning: drift as decoded, values: -4 to +4}
   distance_km: {type: UInt32, unit: km, meaning: short-path great-circle distance between the locators, values: 0 to 20038}
   azimuth: {type: UInt16, unit: degrees, meaning: short-path bearing, transmitter to receiver, values: 0 to 359}
-  path_class: {type: "Enum: same_square, short, long_possible", meaning: "how the spot may have travelled; long_possible on 60, 40, 30 and 17 m where the evidence says so", values: one of the three}
+  path_class:
+    type: "Enum: same_square, short, long_possible"
+    meaning: >-
+      how the spot may have travelled. long_possible follows VK7JJ's heuristic: short path longer
+      than about 4,000 km, the path's midpoint within about 3 hours of local noon, on 60, 40, 30
+      or 17 m. It is a classification, not proof that the signal took the long path
+    values: one of the three
   is_singleton: {type: Bool, meaning: "only receiver of this transmitter in its cycle and band", values: true or false}
   is_reupload: {type: Bool, meaning: "repeats an earlier spot (receiver, transmitter, time, frequency, SNR) under a new id", values: true or false}
   coverage_unknown: {type: Bool, meaning: "minutes 0-9 in a month WSPRnet under-reported", values: true or false}

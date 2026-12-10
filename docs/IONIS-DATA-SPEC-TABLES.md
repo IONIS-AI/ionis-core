@@ -487,7 +487,7 @@ one curation program, defined by the fix package, from bronze only
 | `drift` | Int8 | Hz per minute | drift as decoded | -4 to +4 |  |  |
 | `distance_km` | UInt32 | km | short-path great-circle distance between the locators | 0 to 20038 |  |  |
 | `azimuth` | UInt16 | degrees | short-path bearing | 0 to 359 |  |  |
-| `path_class` | Enum: same_square, short, long_possible |  | how the spot may have travelled; long_possible on 60, 40, 30 and 17 m where the evidence says so | one of the three |  |  |
+| `path_class` | Enum: same_square, short, long_possible |  | how the spot may have travelled. long_possible follows VK7JJ's heuristic: short path longer than about 4,000 km, the path's midpoint within about 3 hours of local noon, on 60, 40, 30 or 17 m. It is a classification, not proof that the signal took the long path | one of the three |  |  |
 | `is_singleton` | Bool |  | only receiver of this transmitter in its cycle and band | true or false |  |  |
 | `is_reupload` | Bool |  | repeats an earlier spot (receiver, transmitter, time, frequency, SNR) under a new id | true or false |  |  |
 | `coverage_unknown` | Bool |  | minutes 0-9 in a month WSPRnet under-reported | true or false |  |  |
