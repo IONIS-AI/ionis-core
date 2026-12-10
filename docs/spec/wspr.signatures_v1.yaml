@@ -3,6 +3,7 @@
 table: wspr.signatures_v1
 layer: gold
 status: retired
+changed_in: 1.0.0
 summary: >-
   The first WSPR signature build, the same aggregation as wspr.signatures_v2_terrestrial but with
   balloon and telemetry spots still in it. Superseded by v2; kept, not used. About 93.6 million rows.

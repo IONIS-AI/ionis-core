@@ -3,6 +3,7 @@
 table: contest.silver
 layer: silver
 status: active
+changed_in: 1.0.0
 summary: >-
   contest.bronze with exact duplicate rows removed: the curated contest QSOs. Empty since the
   contest reload of 2026-09-22; the rebuild that should have followed never ran.

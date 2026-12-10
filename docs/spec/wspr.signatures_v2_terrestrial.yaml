@@ -4,6 +4,7 @@
 table: wspr.signatures_v2_terrestrial
 layer: gold
 status: active
+changed_in: 1.0.0
 summary: >-
   WSPR propagation signatures: every transmitter square, receiver square, HF band, UTC hour and
   month with at least 5 spots over 500 km, reduced to its median SNR, reliability and the solar
@@ -131,6 +132,7 @@ reconciliation:
 published:
   - where: [Hugging Face, SourceForge]
     figure: wspr_signatures_v2.parquet (signatures v1.0)
+    conforms_to: "none: v1.0 predates the spec"
     meaning: >-
       this table as built for v1.0, unchanged. avg_sfi is the mean of raw DRAO readings per 3-hour
       slot (see avg_sfi), and the defects above are present in it

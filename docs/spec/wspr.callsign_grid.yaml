@@ -3,6 +3,7 @@
 table: wspr.callsign_grid
 layer: silver
 status: active
+changed_in: 1.0.0
 summary: >-
   Each callsign's usual Maidenhead locator: the most common grid it reported on WSPR, as
   transmitter or receiver. It places RBN skimmers and contest stations, whose own data carry no

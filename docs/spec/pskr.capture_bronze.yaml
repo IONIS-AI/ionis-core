@@ -3,6 +3,7 @@
 table: pskr.capture_bronze
 layer: bronze
 status: active
+changed_in: 1.0.0
 summary: >-
   Every line pskr-capture recorded from the PSK Reporter MQTT feed since 2026-09-26, one row per
   line, every payload field as sent, all bands, plus the capture's own event lines (connects,

@@ -3,6 +3,7 @@
 table: validation.sfi_audit_runs
 layer: meta
 status: active
+changed_in: 1.0.0
 summary: 'The record of the 7 solar-flux clamp audit runs (2026-02-23 to 24): one row per training run
   under audit, with its recipe, clamp bounds, results and the measured SFI benefit and Kp cost. The record
   of how the clamp floor was decided.'

@@ -4,9 +4,14 @@ One YAML file per IONIS table, named after the table (`wspr.bronze.yaml`). These
 [`../IONIS-DATA-SPEC-TABLES.md`](../IONIS-DATA-SPEC-TABLES.md) is generated from them by `specgen.py`.
 `specgen.py --check` fails when a spec is incomplete or the page is out of date.
 
+**This is IONIS Data Spec 1.0.0** (the version is in [`VERSION`](VERSION); changes in
+[`CHANGELOG.md`](CHANGELOG.md)). The spec has its own version, separate from ionis-core's software
+version.
+
 | Key | What it says |
 |---|---|
 | `table`, `layer`, `status` | the table; raw, bronze, silver, gold, or meta (load logs and check views, no observations); active, retired or planned. Planned means specified but not built yet; retired means nothing current writes or reads it; it's kept, not deleted |
+| `changed_in` | the spec version that last changed this table's entry; never above `VERSION` |
 | `open` | optional: a decision still to be made about the table |
 | `planned` | optional, on a built table: what its next version must change, which the fix package builds to |
 | `summary` | what the table is, for a reader of ionis-ai.com |
@@ -19,7 +24,7 @@ One YAML file per IONIS table, named after the table (`wspr.bronze.yaml`). These
 | `defects.source` | garbage that arrives: `id`, `title`, `rows`, and `curation`, which says how curation handles it |
 | `freshness` | the expected lag and the check |
 | `reconciliation` | what it's checked against upstream, and how |
-| `published` | each public figure it produces: where (Hugging Face, SourceForge, ham-stats.com), what it means and the query; or why it publishes nothing directly |
+| `published` | each public figure it produces: where (Hugging Face, SourceForge, ham-stats.com), the spec version it conforms to (`conforms_to`), what it means and the query; or why it publishes nothing directly |
 
 **Reject or flag.** Curation **rejects** what's physically impossible or not a real spot: an SNR
 of -99, an invalid grid, a frequency outside every amateur band, telemetry, a time off the mode's
@@ -33,3 +38,19 @@ listening record); silver keeps it.
 **What stays out of these files:** this repository is public. Consumers are named by role or product,
 never by host, address, port, credential path, database user or person. The lab's own checks, and
 where the data is stored, live in the lab's private records.
+
+## Versions
+
+The spec follows semantic versioning:
+
+- **Patch:** wording, or refreshed counts.
+- **Minor:** a new table, column, defect or planned target.
+- **Major:** an existing column's meaning changes, or a layer rule does.
+
+A change to a table's entry sets its `changed_in` to the new version, and adds a line to
+`CHANGELOG.md`.
+
+**A published dataset names the spec version it was built to.** Its dataset card (Hugging Face,
+Zenodo or SourceForge) says, for example, "IONIS Data Spec 1.x", and its `published` entry here
+carries the same as `conforms_to`. The v1.0 datasets were built before the spec existed, so they
+say `none: v1.0 predates the spec`. Their defects are recorded in the tables they came from.

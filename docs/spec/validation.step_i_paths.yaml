@@ -3,6 +3,7 @@
 table: validation.step_i_paths
 layer: gold
 status: active
+changed_in: 1.0.0
 summary: 'Step I: IONIS V12 predictions for contest QSO paths, the recall head-to-head with VOACAP. Empty:
   the results were lost (OURS-1).'
 open: Re-run it; the inputs survive. Results now go to files as well as the table.

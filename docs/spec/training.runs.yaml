@@ -3,6 +3,7 @@
 table: training.runs
 layer: meta
 status: retired
+changed_in: 1.0.0
 summary: 'One row per training run up to the February 2026 runs (22 runs), with configuration, data range
   and results. Legacy: each version''s trainer inserted directly. The current training pipeline records
   each run as a folder of files and writes no table, so this one is frozen.'

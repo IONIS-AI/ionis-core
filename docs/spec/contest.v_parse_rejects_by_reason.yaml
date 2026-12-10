@@ -3,6 +3,7 @@
 table: contest.v_parse_rejects_by_reason
 layer: meta
 status: active
+changed_in: 1.0.0
 summary: contest.parse_rejects counted by reason and contest, with an example of each. A view.
 
 derived_from:

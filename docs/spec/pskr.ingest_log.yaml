@@ -3,6 +3,7 @@
 table: pskr.ingest_log
 layer: meta
 status: active
+changed_in: 1.0.0
 summary: The load log for pskr.bronze, one row per collector file. Frozen with pskr.bronze on 2026-09-26.
 
 derived_from:

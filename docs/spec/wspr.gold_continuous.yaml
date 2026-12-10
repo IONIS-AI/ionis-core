@@ -3,6 +3,7 @@
 table: wspr.gold_continuous
 layer: gold
 status: retired
+changed_in: 1.0.0
 summary: >-
   A 10-million-spot WSPR training sample from an earlier model phase, drawn from wspr.bronze with
   inverse-frequency weighting over sunspot number and latitude. Kept so the models trained on it

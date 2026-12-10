@@ -3,6 +3,7 @@
 table: validation.quality_test_voacap
 layer: gold
 status: active
+changed_in: 1.0.0
 summary: 'VOACAP (Method 30) predictions for the 100,000 quality_test_paths: the VOACAP side of the Step
   K comparison. Empty: the results were lost (OURS-1).'
 open: Re-run it; the inputs survive. Results now go to files as well as the table.

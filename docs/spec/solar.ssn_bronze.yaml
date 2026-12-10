@@ -3,6 +3,7 @@
 table: solar.ssn_bronze
 layer: bronze
 status: active
+changed_in: 1.0.0
 summary: Every line of SIDC's (Royal Observatory of Belgium) daily total sunspot number file since 1818,
   with its uncertainty, observation count and definitive flag. About 76,000 rows. Rebuilt as an exact
   copy each run.

@@ -3,6 +3,7 @@
 table: wspr.wsprdaemon_raw
 layer: bronze
 status: active
+changed_in: 1.0.0
 summary: >-
   WSPR spots from WsprDaemon receivers' own uploads, minutes 0-9 only, for the months WSPRnet
   under-reported (2023-10 to 2025-05). They restore about half of what WSPRnet's export lost, for

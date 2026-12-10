@@ -3,6 +3,7 @@
 table: validation.tst900_results
 layer: meta
 status: active
+changed_in: 1.0.0
 summary: Per-test outcomes of the TST-900 physics gate for those audit runs (43 rows), joined on audit_id.
 derived_from:
   tables: []

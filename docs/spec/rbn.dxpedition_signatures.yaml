@@ -3,6 +3,7 @@
 table: rbn.dxpedition_signatures
 layer: gold
 status: active
+changed_in: 1.0.0
 summary: >-
   Signatures of DXpedition paths: the RBN spots in rbn.dxpedition_paths, reduced the same way as
   rbn.signatures, with a floor of 5 spots. About 260,000 rows from rare and remote entities that
@@ -63,4 +64,4 @@ freshness: {expected_lag: none; rebuilt for each release, check: none}
 reconciliation:
   - {against: rbn.dxpedition_paths, how: "spot_count summed per band equals the paths that pass the build's filters"}
 published:
-  - {where: [Hugging Face, SourceForge], figure: dxpedition-signatures (v1.0), meaning: "this table as built for v1.0, defects above included", query: "SELECT * FROM rbn.dxpedition_signatures"}
+  - {where: [Hugging Face, SourceForge], conforms_to: "none: v1.0 predates the spec", figure: dxpedition-signatures (v1.0), meaning: "this table as built for v1.0, defects above included", query: "SELECT * FROM rbn.dxpedition_signatures"}

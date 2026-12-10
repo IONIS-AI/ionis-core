@@ -3,6 +3,7 @@
 table: validation.step_i_voacap
 layer: gold
 status: active
+changed_in: 1.0.0
 summary: 'Step I: VOACAP predictions for the same contest QSO paths. Empty: the results were lost (OURS-1).'
 open: Re-run it; the inputs survive. Results now go to files as well as the table.
 derived_from:

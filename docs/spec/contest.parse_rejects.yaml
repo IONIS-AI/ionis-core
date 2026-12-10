@@ -3,6 +3,7 @@
 table: contest.parse_rejects
 layer: meta
 status: active
+changed_in: 1.0.0
 summary: "The QSO lines the parser couldn't read, with the reason: a view over contest.bronze. 785 lines."
 
 derived_from:

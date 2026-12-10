@@ -3,6 +3,7 @@
 table: validation.quality_test_paths
 layer: gold
 status: active
+changed_in: 1.0.0
 summary: 100,000 held-out WSPR signature buckets, the ground truth for comparing IONIS with VOACAP (Step
   K). Each carries the path, band, hour, month, observed SNR and solar conditions.
 derived_from:
