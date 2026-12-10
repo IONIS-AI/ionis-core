@@ -3,7 +3,7 @@
 table: wspr.balloon_callsigns_v2
 layer: silver
 status: active
-changed_in: 1.0.0
+changed_in: 1.1.0
 summary: >-
   Transmitters flagged as balloons or telemetry, so the signature build can leave them out. Two
   kinds: a callsign heard from 45 or more different grid squares in one day (it's moving), and
@@ -35,11 +35,14 @@ columns:
   total_spots: {type: UInt64, meaning: spots behind the flag, values: positive}
 
 defects:
-  ours: []
+  ours:
+    - {id: OURS-1, title: "a published list of callsigns", detail: "published figures come only from gold tables, without station identifiers (the spec's privacy rule)", fix: "withdrawn from v2 (decided 2026-12-10). The rule is published instead, in the spec and docs: the callsign pattern, the velocity method, and the 1A structure check. Publish clean, teach the method. v1.0 stays as published"}
   source:
     - {id: SOURCE-1, title: moving transmitters (balloons), columns: [callsign], rows: 1495, curation: "this table is the curation: the flagged transmitters are excluded from the signatures"}
 
 freshness: {expected_lag: none; rebuilt before each signature build, check: the signature build refuses fewer than 100 rows}
 reconciliation: []
 published:
-  - {where: [SourceForge], conforms_to: "none: v1.0 predates the spec", figure: balloon callsign list (v1.0 tools), meaning: "this table as built for v1.0, both flag kinds", query: "SELECT * FROM wspr.balloon_callsigns_v2"}
+  none_directly: >-
+    Not published from v2: the list is withdrawn and the method is published instead (OURS-1). The v1.0
+    balloon callsign list (SourceForge, 1,495 callsigns) stays as published.

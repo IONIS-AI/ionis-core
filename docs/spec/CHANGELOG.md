@@ -4,6 +4,29 @@ Versions follow the rule in [README.md](README.md#versions): patch for wording o
 a new table, column, defect or planned target, major when an existing column's meaning or a layer
 rule changes.
 
+## 1.1.0 (2026-12)
+
+**Privacy: published data is anonymous** (our GDPR statement; Recital 26), and PSK Reporter's
+permission is recorded.
+- **Only gold is published.** Bronze and silver may hold station identifiers and are never published.
+  `--check` refuses a `published` entry on a non-gold table, and requires `privacy` on every one.
+- **Every published signature set**, planned v2 (WSPR, RBN, DXpedition, PSK Reporter, contest):
+  - no station identifier of any kind, plain or hashed;
+  - at least 3 distinct transmitting stations per published cell, with cells below that dropped or
+    merged, and counted.
+  This replaces 1.0.0's "station identity carried through (hashed when published)".
+- **Six figures published today from bronze or silver** are now defects (OURS), with fixes:
+  - ham-stats.com's RBN, PSK Reporter and contest totals, and its logging-program figures;
+  - the v1.0 dscovr dataset and ham-stats.com's solar-wind panel;
+  - the v1.0 balloon callsign list (1,495 callsigns): withdrawn from v2, with the method published
+    instead; v1.0 stays as published.
+- **DXpedition signatures: exempt from the transmitter rule.** A DXpedition is a public operation
+  meant to be heard, so it is published by name. Receivers appear only as grids, at least 3 distinct
+  receivers per cell, and individual QSO logs are never published.
+- **PSK Reporter:** the operator's permission (email, 2026-03-02) is the pskr entry's `terms`, in its
+  exact wording. A mode dimension is within it.
+- **`published` entries carry `privacy`,** and may carry `terms`.
+
 ## 1.0.0 (2026-12)
 
 The first version. The measured figures in it come from a field audit of every column in December 2026.

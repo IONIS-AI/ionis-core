@@ -3,7 +3,7 @@
 table: wspr.live_conditions
 layer: gold
 status: active
-changed_in: 1.0.0
+changed_in: 1.1.0
 summary: >-
   Current space-weather conditions for the public site, one row every 15 minutes: Kp, ap, solar
   flux, X-ray flux and a one-line summary. About 8,800 rows since 2026-09.
@@ -43,4 +43,4 @@ freshness: {expected_lag: 15 minutes, check: the newest row is under 30 minutes 
 reconciliation:
   - {against: NOAA SWPC, how: none yet}
 published:
-  - {where: [ham-stats.com], figure: current conditions (ham-stats.com), meaning: "the newest row: Kp, ap, flux, X-ray and summary as fetched", query: "SELECT * FROM wspr.live_conditions ORDER BY updated_at DESC LIMIT 1"}
+  - {privacy: "no station data: space weather", where: [ham-stats.com], figure: current conditions (ham-stats.com), meaning: "the newest row: Kp, ap, flux, X-ray and summary as fetched", query: "SELECT * FROM wspr.live_conditions ORDER BY updated_at DESC LIMIT 1"}

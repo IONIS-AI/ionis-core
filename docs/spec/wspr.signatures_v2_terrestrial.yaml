@@ -4,7 +4,7 @@
 table: wspr.signatures_v2_terrestrial
 layer: gold
 status: active
-changed_in: 1.0.0
+changed_in: 1.1.0
 summary: >-
   WSPR propagation signatures: every transmitter square, receiver square, HF band, UTC hour and
   month with at least 5 spots over 500 km, reduced to its median SNR, reliability and the solar
@@ -19,7 +19,8 @@ planned:
   - "built from wspr.silver, never from bronze, so silver's rejections and flags apply"
   - "WSPR-2 only; FST4W kept in its own signature set, not discarded (it carries frequency-spread information)"
   - "per signature: distinct transmitters, distinct receivers, the top station's share of spots, a coverage count, and transmit-power statistics (mean, median, spread)"
-  - "station identity carried through (hashed in the published dataset), so training can split by path or station and model station effects"
+  - "no station identifier of any kind in anything published, plain or hashed (the GDPR statement: a pseudonym is still personal data). Station ids stay in silver and internal, unpublished training extracts, so training can split by path or station and model station effects"
+  - "at least 3 distinct transmitting stations per published cell; cells below that are dropped or merged, and counted"
   - "avg_sfi NULL, not 0, when no solar row matches; built on solar.silver's burst-screened flux"
   - "bearing from the square centres or a circular mean, never a linear mean of bearings"
   - "singleton, long-path and re-upload counts per signature from silver's flags; a 'dominated by few stations' flag"
@@ -131,6 +132,7 @@ reconciliation:
 
 published:
   - where: [Hugging Face, SourceForge]
+    privacy: "anonymised in part: no station identifier. The 3-station rule applies from v2; v1.0 cells need 5 spots, not stations"
     figure: wspr_signatures_v2.parquet (signatures v1.0)
     conforms_to: "none: v1.0 predates the spec"
     meaning: >-

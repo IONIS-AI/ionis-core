@@ -1,6 +1,6 @@
 # IONIS data spec: tables
 
-**IONIS Data Spec 1.0.0.** Changes are listed in [docs/spec/CHANGELOG.md](spec/CHANGELOG.md).
+**IONIS Data Spec 1.1.0.** Changes are listed in [docs/spec/CHANGELOG.md](spec/CHANGELOG.md).
 
 Generated from `docs/spec/*.yaml` by `docs/spec/specgen.py`. Don't edit this page; edit the YAML.
 The design behind it is in [IONIS-DATA-SPEC.md](IONIS-DATA-SPEC.md).
@@ -72,7 +72,7 @@ they hold no observations.
 
 ## `contest.bronze`
 
-**Layer:** bronze · **Status:** active · **Changed in:** 1.0.0
+**Layer:** bronze · **Status:** active · **Changed in:** 1.1.0
 
 Every QSO line of every Cabrillo log in the contest archive: 824,860 public logs from 18 major HF contests, 2005 to 2026, with each line's file, line number and raw text beside the parsed fields. About 388 million rows. Each row is a two-way contact both stations logged: proof that a path was open, with no measured signal strength.
 
@@ -132,6 +132,7 @@ MergeTree, partitioned by `declared_year`, ordered by `(source, file_path, line_
 |---|---|--:|---|---|
 | OURS-1 | the parser changes values without tagging them | 225,169 | An empty patches doesn't mean the line was read as-is: 203,148 calls and 2,188 modes upper-cased, 16,762 calls with stray bytes removed, 2,407 times zero-padded, 275 US-style dates converted, 193 read past odd separators, 116 with a Z dropped, and 29 five-digit times cut to four (18105 to 1810), which is a guess that changes meaning. | tag every change in patches; the five-digit cut also flags the row |
 | OURS-2 | two files skipped without a record |  | an empty log and a printed (non-Cabrillo) log; neither holds a QSO line, but the loader doesn't record skipping them | log every skip in the ingest log |
+| OURS-3 | ham-stats.com publishes its contest totals from this bronze table |  | published figures come only from gold tables, without station identifiers (the spec's privacy rule) | the totals come from a gold table (#67), counting each contact once |
 
 ### Defects: source (garbage in, handled by curation)
 
@@ -155,13 +156,11 @@ MergeTree, partitioned by `declared_year`, ordered by `(source, file_path, line_
 
 ### Published
 
-| Figure | Where | Conforms to | Meaning | Query |
-|---|---|---|---|---|
-| contest QSO totals | ham-stats.com | — | rows in this table, duplicate QSOs (the same contact in both logs) counted twice | `SELECT count() FROM contest.bronze` |
+Not published under the spec's rule. Today ham-stats.com counts this table for its contest totals (OURS-3).
 
 ## `contest.log_metadata`
 
-**Layer:** bronze · **Status:** active · **Changed in:** 1.0.0
+**Layer:** bronze · **Status:** active · **Changed in:** 1.1.0
 
 The header of every Cabrillo log: contest, year, logging program, operator categories, location, claimed score and QSO count, one row per log. The logging station's callsign, club and name are read for validation only and never stored, by design, so a row can't be traced to its log.
 
@@ -217,6 +216,7 @@ MergeTree, partitioned by `none`, ordered by `(contest, year, logger, mode)`.
 | OURS-2 | one row fewer than the logs loaded |  | 824,859 against contest.ingest_log's 824,860 | one writer for headers and QSO lines (target) |
 | OURS-3 | a one-off script outside the loader |  | written once by hand; a reload doesn't refresh it | contest-ingest writes it |
 | OURS-4 | no column comments |  |  | add them |
+| OURS-5 | ham-stats.com publishes logging-program and category figures from this bronze table |  | published figures come only from gold tables, without station identifiers (the spec's privacy rule) | a gold aggregate with at least 3 logs per figure (#67) |
 
 ### Defects: source (garbage in, handled by curation)
 
@@ -235,9 +235,7 @@ MergeTree, partitioned by `none`, ordered by `(contest, year, logger, mode)`.
 
 ### Published
 
-| Figure | Where | Conforms to | Meaning | Query |
-|---|---|---|---|---|
-| logging-program and category figures | ham-stats.com | — | counts of logs by header values as written | `SELECT logger, count() FROM contest.log_metadata GROUP BY logger` |
+Not published under the spec's rule. Today ham-stats.com publishes logging-program and category counts from it (OURS-5).
 
 ## `contest.silver`
 
@@ -322,7 +320,7 @@ Not published.
 
 ## `contest.signatures`
 
-**Layer:** gold · **Status:** active · **Changed in:** 1.0.0
+**Layer:** gold · **Status:** active · **Changed in:** 1.1.0
 
 Contest path signatures: every station square, worked square, HF band, UTC hour and month with at least 3 SSB or RTTY contest QSOs from 2005 to 2025. A contest QSO proves the path was open but carries no measured SNR, so median_snr is an anchor, not a measurement: +10 dB for SSB, 0 for RTTY. The V22 model's contest input; published as the contest signatures dataset (v1.0). The table is empty: the published v1.0 file (5,737,139 rows) is the only surviving copy.
 
@@ -337,7 +335,8 @@ The fix package builds to this:
 - CW included as its own mode (186.6 million of 388 million QSOs, the largest share); its omission from v1.0 is history, not repeated
 - counts are unique contacts: one per qso_pair_id, direction kept, so a QSO both stations logged can't inflate a path
 - per signature: distinct stations each side, the top station's share, a coverage count, confirmed and unconfirmed counts
-- station identity carried through (hashed when published)
+- no station identifier of any kind in anything published, plain or hashed (the GDPR statement: a pseudonym is still personal data). Station ids stay in silver and internal, unpublished training extracts
+- at least 3 distinct transmitting stations per published cell; cells below that are dropped or merged, and counted
 - positions from the station's own log header or a measured WSPR or RBN position, with grid_source; never from wspr.callsign_grid's contest-log rows
 - avg_sfi and avg_kp NULL, not 0, when no solar row matches; built on solar.silver
 
@@ -409,6 +408,8 @@ MergeTree, partitioned by `none`, ordered by `(band, hour, tx_grid_4, rx_grid_4)
 | Figure | Where | Conforms to | Meaning | Query |
 |---|---|---|---|---|
 | contest-signatures (v1.0) | Hugging Face, SourceForge | none: v1.0 predates the spec | the table as built before it was emptied, 5,737,139 rows, anchored SNR | `the published file; the table no longer holds it` |
+
+**Privacy of contest-signatures (v1.0):** anonymised in part: no station identifier. The 3-station rule applies from v2; v1.0 cells need 3 spots, not stations
 
 ## `contest.ingest_log`
 
@@ -696,7 +697,7 @@ Not published.
 
 ## `pskr.bronze`
 
-**Layer:** bronze · **Status:** active · **Changed in:** 1.0.0
+**Layer:** bronze · **Status:** active · **Changed in:** 1.1.0
 
 PSK Reporter spots recorded by our former collector from 2026-02-10 to 2026-09-26, HF only, 8 of the feed's 13 fields. About 7.25 billion rows. Frozen on 2026-09-26, when pskr.capture_bronze replaced it. Its grids were damaged on the way in and can't be recovered (OURS-1).
 
@@ -748,6 +749,7 @@ MergeTree, partitioned by `toYYYYMM(timestamp)`, ordered by `(band, timestamp, s
 | OURS-2 | 5 of the feed's 13 fields dropped |  | sequence number, DXCC entities, report and transmit times among them; lost for this era | none for this era; pskr.capture_bronze keeps all of them |
 | OURS-3 | a 7¼-hour gap on 2026-02-25 |  | the collector stopped mid-write at 13:51:45 and resumed at 21:06:45; about 10 million spots never recorded | none; a stated gap |
 | OURS-4 | HF only |  | the collector discarded every other band | none for this era |
+| OURS-5 | ham-stats.com publishes its PSK Reporter totals from this bronze table |  | published figures come only from gold tables, without station identifiers (the spec's privacy rule) | the totals come from a gold table (#67) |
 
 ### Defects: source (garbage in, handled by curation)
 
@@ -768,9 +770,7 @@ MergeTree, partitioned by `toYYYYMM(timestamp)`, ordered by `(band, timestamp, s
 
 ### Published
 
-| Figure | Where | Conforms to | Meaning | Query |
-|---|---|---|---|---|
-| PSK Reporter spot totals | ham-stats.com | — | rows in this table, which covers 2026-02-10 to 2026-09-26 only | `SELECT count() FROM pskr.bronze` |
+Not published under the spec's rule. Today ham-stats.com counts this table for its PSK Reporter totals (OURS-5).
 
 ## `pskr.capture_bronze`
 
@@ -865,7 +865,7 @@ Not published yet; pskr.silver will feed the public figures.
 
 ## `pskr.silver`
 
-**Layer:** silver · **Status:** planned · **Changed in:** 1.0.0
+**Layer:** silver · **Status:** planned · **Changed in:** 1.1.0
 
 Every PSK Reporter spot that's a real observation, one row per spot, cleaned and flagged but never aggregated, with what's known about it stated per era. Not built yet. A separate, noisier source than WSPR: never pooled with WSPR SNR.
 
@@ -879,7 +879,7 @@ The fix package builds to this:
 - rejected (not in silver, counted per class): clocks off by years or at epoch zero, SNR outside ±50, off every amateur band, unparsable lines, capture event lines
 - flagged (kept): position imputed, position missing, singleton, a repeat of the same spot
 - SNR labelled with its mode; the decoder isn't in the feed, so the mix is stated, not corrected
-- station identity kept on every row
+- station identity kept on every row, for internal use only (training, analysis); never published, plain or hashed (PSK Reporter permission, see pskr.signatures)
 
 ### Derived from
 
@@ -930,11 +930,11 @@ one curation program, defined by the fix package
 
 ### Published
 
-Not published itself; ham-stats.com's PSK Reporter figures move here from bronze.
+Not published itself, and never as rows: the PSK Reporter permission covers aggregated signatures only. ham-stats.com's PSK Reporter figures move here from bronze, as aggregates.
 
 ## `pskr.signatures`
 
-**Layer:** gold · **Status:** active · **Changed in:** 1.0.0
+**Layer:** gold · **Status:** active · **Changed in:** 1.1.0
 
 PSK Reporter propagation signatures for February 2026 only: every sender square, receiver square, HF band, UTC hour and month with at least 3 spots, reduced to the median SNR. About 8.4 million rows, built once on 2026-02-26. Published as the PSKR signatures dataset (v1.0).
 
@@ -948,10 +948,11 @@ The fix package builds to this:
 - collector-era rows go in only where grid_quality is measured; imputed grids stay out of signatures (flagged in silver, usable for analysis, never presented as measured)
 - the set grows as the capture accumulates (about 34 million lines a day), so each release states its date range
 - kept a separate source: PSK Reporter SNR mixes WSJT-X, JTDX and other decoders and is never pooled with WSPR SNR without its own normalisation
-- per signature: distinct senders, distinct receivers, the top station's share, a coverage count
-- station identity carried through (hashed when published)
+- per signature: distinct senders, distinct receivers, the top station's share, a coverage count; counts only
+- no station identifier of any kind in anything published, plain or hashed: a pseudonym is still personal data (the GDPR statement) and would let one operator's activity be followed, which the PSK Reporter permission excludes. Station ids stay in pskr.silver and internal training extracts
+- a published cell needs at least 3 distinct transmitting stations; a one-station cell is that operator's activity. Cells below the threshold are dropped or merged, and counted
 - avg_sfi and avg_kp NULL, not 0, when no solar row matches; built on solar.silver
-- split by mode (FT8, FT4, WSPR, CW...), never one pool
+- split by mode (FT8, FT4, WSPR, CW...), never one pool; a mode dimension is within the permission, since no callsigns are provided
 
 ### Derived from
 
@@ -1018,7 +1019,11 @@ MergeTree, partitioned by `none`, ordered by `(band, hour, tx_grid_4, rx_grid_4)
 
 | Figure | Where | Conforms to | Meaning | Query |
 |---|---|---|---|---|
-| pskr-signatures (v1.0) | SourceForge | none: v1.0 predates the spec | this table as built, February 2026 only, defects above included | `SELECT * FROM pskr.signatures` |
+| pskr-signatures (v1.0) | SourceForge | none: v1.0 predates the spec | this table as built, February 2026 only, defects above included. No callsigns; cells need 3 spots, not 3 stations, so a cell may hold one station (the 3-station rule applies from v2) | `SELECT * FROM pskr.signatures` |
+
+**Privacy of pskr-signatures (v1.0):** anonymised in part: no station identifier. The 3-station rule applies from v2; v1.0 cells need 3 spots, not stations
+
+**Terms for pskr-signatures (v1.0):** PSK Reporter permission from its operator (email, 2026-03-02). Will distribute: aggregated signatures only (median SNR, spot count, reliability per grid-pair × band × hour × month); callsigns stripped during aggregation; no individual spots recoverable; CC BY 4.0 with attribution to Philip Gladstone and Tom Sevart (M0LTE) for the MQTT feed. Will NOT distribute: raw spots; individual callsign data; anything that could identify a specific operator's activity.
 
 ## `pskr.capture_ingest_log`
 
@@ -1129,7 +1134,7 @@ Not published.
 
 ## `rbn.bronze`
 
-**Layer:** bronze · **Status:** active · **Changed in:** 1.0.0
+**Layer:** bronze · **Status:** active · **Changed in:** 1.1.0
 
 Every Reverse Beacon Network spot, one row per line of RBN's daily archive files, as RBN sent it: CW, RTTY and PSK signals decoded by skimmers worldwide, with the SNR each skimmer measured. About 2.44 billion rows, 2009-02-21 to yesterday.
 
@@ -1186,6 +1191,7 @@ MergeTree, partitioned by `toYYYYMM(timestamp)`, ordered by `(timestamp, band, d
 | OURS-2 | 2026-01-01 to 02-18 loaded more than once | 58,078,732 | 2026-01-01 to 02-12 is held three times, 02-13 to 02-18 twice. The load log keeps one row per file and each reload replaced the previous record, so the log can't show it happened. | delete the extra copies; the loader refuses a file already loaded unless the old rows are removed first |
 | OURS-3 | a negative speed is stored as 0 |  | the source value is lost | keep it as sent (signed), or NULL |
 | OURS-4 | the DDL calls the truncated frequency "RBN native" |  | RBN's native form has tenths | correct the comment with OURS-1 |
+| OURS-5 | ham-stats.com publishes its RBN totals from this bronze table |  | published figures come only from gold tables, without station identifiers (the spec's privacy rule) | the totals come from a gold table (#67) |
 
 ### Defects: source (garbage in, handled by curation)
 
@@ -1210,9 +1216,7 @@ MergeTree, partitioned by `toYYYYMM(timestamp)`, ordered by `(timestamp, band, d
 
 ### Published
 
-| Figure | Where | Conforms to | Meaning | Query |
-|---|---|---|---|---|
-| RBN spot totals (ham-stats.com) | ham-stats.com | — | rows in this table, duplicates (OURS-2) included until fixed | `SELECT count() FROM rbn.bronze` |
+Not published under the spec's rule. Today ham-stats.com counts this table for its RBN totals (OURS-5).
 
 ## `rbn.dxpedition_paths`
 
@@ -1352,7 +1356,7 @@ Not published itself.
 
 ## `rbn.dxpedition_signatures`
 
-**Layer:** gold · **Status:** active · **Changed in:** 1.0.0
+**Layer:** gold · **Status:** active · **Changed in:** 1.1.0
 
 Signatures of DXpedition paths: the RBN spots in rbn.dxpedition_paths, reduced the same way as rbn.signatures, with a floor of 5 spots. About 260,000 rows from rare and remote entities that WSPR barely covers. The V22 model's RBN input, and published as the DXpedition signatures dataset (v1.0).
 
@@ -1365,7 +1369,8 @@ The fix package builds to this:
 - built from rbn.silver, never from bronze
 - same-square cells (groundwave) flagged, not dropped (decided 2026-12-10)
 - per signature: distinct transmitters, distinct skimmers, the top station's share, a coverage count
-- station identity carried through (hashed when published)
+- privacy exemption for the transmitter (decided 2026-12-10): a DXpedition is a publicly announced group operation whose purpose is to be heard, so the expedition is published by name. A DXpedition publishes its own call and grid. We publish that, and the grids the network heard it in. Receivers appear only as grids, and each cell needs ≥ 3 distinct receivers. Never published: individual QSO logs (Club Log uploads etc.), which are the operators' own records.
+- cells with fewer than 3 distinct receivers are dropped or merged, and counted (the transmitter rule does not apply)
 - station squares from measured positions only; contest-log grids and invented subsquares never used (wspr.callsign_grid OURS-1)
 - avg_sfi NULL, not 0, when no solar row matches; built on solar.silver's burst-screened flux
 - RBN SNR kept as its own measure, never pooled with WSPR SNR without its own normalisation
@@ -1444,9 +1449,11 @@ MergeTree, partitioned by `none`, ordered by `(band, hour, tx_grid_4, rx_grid_4)
 |---|---|---|---|---|
 | dxpedition-signatures (v1.0) | Hugging Face, SourceForge | none: v1.0 predates the spec | this table as built for v1.0, defects above included | `SELECT * FROM rbn.dxpedition_signatures` |
 
+**Privacy of dxpedition-signatures (v1.0):** v1.0: no station identifier. From v2, the DXpedition exemption: A DXpedition publishes its own call and grid. We publish that, and the grids the network heard it in. Receivers appear only as grids, and each cell needs ≥ 3 distinct receivers. Never published: individual QSO logs (Club Log uploads etc.), which are the operators' own records.
+
 ## `rbn.signatures`
 
-**Layer:** gold · **Status:** active · **Changed in:** 1.0.0
+**Layer:** gold · **Status:** active · **Changed in:** 1.1.0
 
 RBN propagation signatures: every transmitter square, skimmer square, HF band, UTC hour and month with at least 3 CW, RTTY or PSK31 spots from 2009 to 2025, reduced to the median skimmer SNR and the solar conditions. About 67.3 million rows. Published as the RBN signatures dataset (v1.0); earlier model versions trained on it (V22 did not).
 
@@ -1459,7 +1466,8 @@ The fix package builds to this:
 - built from rbn.silver, never from bronze
 - same-square cells (groundwave) flagged, not dropped (decided 2026-12-10)
 - per signature: distinct transmitters, distinct skimmers, the top station's share, a coverage count
-- station identity carried through (hashed when published)
+- no station identifier of any kind in anything published, plain or hashed (the GDPR statement: a pseudonym is still personal data). Station ids stay in silver and internal, unpublished training extracts
+- at least 3 distinct transmitting stations per published cell; cells below that are dropped or merged, and counted
 - station squares from measured positions only; contest-log grids and invented subsquares never used (wspr.callsign_grid OURS-1)
 - avg_sfi NULL, not 0, when no solar row matches; built on solar.silver's burst-screened flux
 - RBN SNR kept as its own measure, never pooled with WSPR SNR without its own normalisation
@@ -1540,6 +1548,8 @@ MergeTree, partitioned by `none`, ordered by `(band, hour, tx_grid_4, rx_grid_4)
 |---|---|---|---|---|
 | rbn-signatures (v1.0) | SourceForge | none: v1.0 predates the spec | this table as built for v1.0, defects above included | `SELECT * FROM rbn.signatures` |
 
+**Privacy of rbn-signatures (v1.0):** anonymised in part: no station identifier. The 3-station rule applies from v2; v1.0 cells need 3 spots, not stations
+
 ## `rbn.ingest_log`
 
 **Layer:** meta · **Status:** active · **Changed in:** 1.0.0
@@ -1602,7 +1612,7 @@ Not published.
 
 ## `solar.dscovr`
 
-**Layer:** bronze · **Status:** active · **Changed in:** 1.0.0
+**Layer:** bronze · **Status:** active · **Changed in:** 1.1.0
 
 NOAA SWPC's real-time solar wind, one row per minute: the interplanetary magnetic field and the plasma speed, density and temperature, from whichever spacecraft at L1 is active (DSCOVR, ACE or SOLAR-1). About 340,000 rows. Published as the DSCOVR dataset (v1.0).
 
@@ -1655,6 +1665,7 @@ ReplacingMergeTree(updated_at), partitioned by `none`, ordered by `(date, time)`
 | OURS-1 | 0 stored for missing before 2026-09-24 | 7,392 | bz 5,732, bt 5,426, bx 5,617, by 5,616, speed 7,392; a 0 can't be told from a real zero component | NULL where the feed sent no value; rewrite the old rows from the NCEI archive where it covers them |
 | OURS-2 | 66 days with no solar wind |  | 2026-07-01 to 2026-09-04: the old feed's last row is 2026-06-30, the new feed's first 2026-09-05, and the NCEI archive ends 2026-06-29; no table holds them | fill from NCEI when it publishes them; until then a stated gap |
 | OURS-3 | the feed's responses aren't kept |  | nothing to rebuild a row from | keep each poll as a raw file |
+| OURS-4 | published from bronze: the v1.0 dscovr dataset (SourceForge) and ham-stats.com's solar-wind panel |  | published figures come only from gold tables, without station identifiers (the spec's privacy rule) | publish from solar.silver; v1.0 stays as published |
 
 ### Defects: source (garbage in, handled by curation)
 
@@ -1673,10 +1684,7 @@ ReplacingMergeTree(updated_at), partitioned by `none`, ordered by `(date, time)`
 
 ### Published
 
-| Figure | Where | Conforms to | Meaning | Query |
-|---|---|---|---|---|
-| dscovr (v1.0) | SourceForge | none: v1.0 predates the spec | this table as exported, 0 for missing before 2026-09-24 | `SELECT * FROM solar.dscovr FINAL` |
-| solar-wind panel | ham-stats.com | — | the latest minutes | `SELECT * FROM solar.dscovr FINAL ORDER BY time DESC LIMIT 60` |
+Not published under the spec's rule. Today it is the v1.0 dscovr dataset (SourceForge) and ham-stats.com's solar-wind panel (OURS-4).
 
 ## `solar.dscovr_f1m_bronze`
 
@@ -2229,7 +2237,7 @@ Not published directly today (see open).
 
 ## `solar.iri_lookup`
 
-**Layer:** gold · **Status:** active · **Changed in:** 1.0.0
+**Layer:** gold · **Status:** active · **Changed in:** 1.1.0
 
 IRI-2020 model ionosphere, precomputed: the F2 critical frequency and peak height and the E-layer critical frequency for every 4-character grid square in the signature tables, each UTC hour, month and solar-flux bucket. About 319 million rows. A model output, not an observation. Published as the IRI atlas (v1.0).
 
@@ -2294,6 +2302,9 @@ ReplacingMergeTree, partitioned by `none`, ordered by `(grid_4, hour, month, sfi
 |---|---|---|---|---|
 | iri-atlas (v1.0) | SourceForge | none: v1.0 predates the spec | this table's values, exported to an array file | `SELECT * FROM solar.iri_lookup` |
 | ionosphere figures by grid | ham-stats.com | — | IRI-2020 model values, not observations | `SELECT foF2, hmF2, foE FROM solar.iri_lookup WHERE grid_4 = ? AND hour = ? AND month = ? AND sfi_bucket = ?` |
+
+**Privacy of iri-atlas (v1.0):** no station data: a model output
+**Privacy of ionosphere figures by grid:** no station data: a model output
 
 ## `solar.ingest_log`
 
@@ -3384,7 +3395,7 @@ Not published.
 
 ## `wspr.balloon_callsigns_v2`
 
-**Layer:** silver · **Status:** active · **Changed in:** 1.0.0
+**Layer:** silver · **Status:** active · **Changed in:** 1.1.0
 
 Transmitters flagged as balloons or telemetry, so the signature build can leave them out. Two kinds: a callsign heard from 45 or more different grid squares in one day (it's moving), and type-2 telemetry callsigns that never appear as a station. 1,495 rows.
 
@@ -3425,6 +3436,12 @@ MergeTree, partitioned by `none`, ordered by `(callsign, flag_date)`.
 | `daily_grids` | UInt16 |  | distinct 4-character squares that day | 45 or more for velocity_day; 0 for type2_telemetry |  |  |
 | `total_spots` | UInt64 |  | spots behind the flag | positive |  |  |
 
+### Defects: ours (to fix)
+
+| Id | Defect | Rows | Detail | Fix |
+|---|---|--:|---|---|
+| OURS-1 | a published list of callsigns |  | published figures come only from gold tables, without station identifiers (the spec's privacy rule) | withdrawn from v2 (decided 2026-12-10). The rule is published instead, in the spec and docs: the callsign pattern, the velocity method, and the 1A structure check. Publish clean, teach the method. v1.0 stays as published |
+
 ### Defects: source (garbage in, handled by curation)
 
 | Id | What arrives | Columns | Rows | Curation |
@@ -3441,9 +3458,7 @@ MergeTree, partitioned by `none`, ordered by `(callsign, flag_date)`.
 
 ### Published
 
-| Figure | Where | Conforms to | Meaning | Query |
-|---|---|---|---|---|
-| balloon callsign list (v1.0 tools) | SourceForge | none: v1.0 predates the spec | this table as built for v1.0, both flag kinds | `SELECT * FROM wspr.balloon_callsigns_v2` |
+Not published from v2: the list is withdrawn and the method is published instead (OURS-1). The v1.0 balloon callsign list (SourceForge, 1,495 callsigns) stays as published.
 
 ## `wspr.callsign_grid`
 
@@ -3807,7 +3822,7 @@ Not published.
 
 ## `wspr.live_conditions`
 
-**Layer:** gold · **Status:** active · **Changed in:** 1.0.0
+**Layer:** gold · **Status:** active · **Changed in:** 1.1.0
 
 Current space-weather conditions for the public site, one row every 15 minutes: Kp, ap, solar flux, X-ray flux and a one-line summary. About 8,800 rows since 2026-09.
 
@@ -3870,6 +3885,8 @@ MergeTree, partitioned by `none`, ordered by `(updated_at)`.
 | Figure | Where | Conforms to | Meaning | Query |
 |---|---|---|---|---|
 | current conditions (ham-stats.com) | ham-stats.com | — | the newest row: Kp, ap, flux, X-ray and summary as fetched | `SELECT * FROM wspr.live_conditions ORDER BY updated_at DESC LIMIT 1` |
+
+**Privacy of current conditions (ham-stats.com):** no station data: space weather
 
 ## `wspr.signatures_v1`
 
@@ -3947,7 +3964,7 @@ Not published.
 
 ## `wspr.signatures_v2_terrestrial`
 
-**Layer:** gold · **Status:** active · **Changed in:** 1.0.0
+**Layer:** gold · **Status:** active · **Changed in:** 1.1.0
 
 WSPR propagation signatures: every transmitter square, receiver square, HF band, UTC hour and month with at least 5 spots over 500 km, reduced to its median SNR, reliability and the solar conditions it was heard under. About 93.6 million rows. The model trains on it, and it is published as the WSPR signatures dataset (v1.0).
 
@@ -3960,7 +3977,8 @@ The fix package builds to this:
 - built from wspr.silver, never from bronze, so silver's rejections and flags apply
 - WSPR-2 only; FST4W kept in its own signature set, not discarded (it carries frequency-spread information)
 - per signature: distinct transmitters, distinct receivers, the top station's share of spots, a coverage count, and transmit-power statistics (mean, median, spread)
-- station identity carried through (hashed in the published dataset), so training can split by path or station and model station effects
+- no station identifier of any kind in anything published, plain or hashed (the GDPR statement: a pseudonym is still personal data). Station ids stay in silver and internal, unpublished training extracts, so training can split by path or station and model station effects
+- at least 3 distinct transmitting stations per published cell; cells below that are dropped or merged, and counted
 - avg_sfi NULL, not 0, when no solar row matches; built on solar.silver's burst-screened flux
 - bearing from the square centres or a circular mean, never a linear mean of bearings
 - singleton, long-path and re-upload counts per signature from silver's flags; a 'dominated by few stations' flag
@@ -4040,6 +4058,8 @@ MergeTree, partitioned by `none`, ordered by `(band, hour, tx_grid_4, rx_grid_4)
 | Figure | Where | Conforms to | Meaning | Query |
 |---|---|---|---|---|
 | wspr_signatures_v2.parquet (signatures v1.0) | Hugging Face, SourceForge | none: v1.0 predates the spec | this table as built for v1.0, unchanged. avg_sfi is the mean of raw DRAO readings per 3-hour slot (see avg_sfi), and the defects above are present in it | `SELECT * FROM wspr.signatures_v2_terrestrial` |
+
+**Privacy of wspr_signatures_v2.parquet (signatures v1.0):** anonymised in part: no station identifier. The 3-station rule applies from v2; v1.0 cells need 5 spots, not stations
 
 ## `wspr.ingest_log`
 
