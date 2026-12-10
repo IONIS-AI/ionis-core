@@ -3,7 +3,7 @@
 table: contest.log_metadata
 layer: bronze
 status: active
-changed_in: 1.0.0
+changed_in: 1.1.0
 summary: >-
   The header of every Cabrillo log: contest, year, logging program, operator categories, location,
   claimed score and QSO count, one row per log. The logging station's callsign, club and name are
@@ -47,6 +47,7 @@ defects:
     - {id: OURS-2, title: one row fewer than the logs loaded, detail: "824,859 against contest.ingest_log's 824,860", fix: "one writer for headers and QSO lines (target)"}
     - {id: OURS-3, title: a one-off script outside the loader, detail: "written once by hand; a reload doesn't refresh it", fix: "contest-ingest writes it"}
     - {id: OURS-4, title: no column comments, fix: add them}
+    - {id: OURS-5, title: "ham-stats.com publishes logging-program and category figures from this bronze table", detail: "published figures come only from gold tables, without station identifiers (the spec's privacy rule)", fix: "a gold aggregate with at least 3 logs per figure (#67)"}
   source:
     - {id: SOURCE-1, title: logs with no CONTEST header, columns: [contest], rows: 5, curation: "take the contest from the archive directory"}
 
@@ -54,4 +55,5 @@ freshness: {expected_lag: "none; written 2026-09-23", check: "rows equal contest
 reconciliation:
   - {against: contest.ingest_log, how: "one row per loaded log"}
 published:
-  - {where: [ham-stats.com], figure: logging-program and category figures, meaning: "counts of logs by header values as written", query: "SELECT logger, count() FROM contest.log_metadata GROUP BY logger"}
+  none_directly: >-
+    Not published under the spec's rule. Today ham-stats.com publishes logging-program and category counts from it (OURS-5).
