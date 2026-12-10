@@ -10,6 +10,13 @@ they hold no observations.
 
 | Table | Layer | Status |
 |---|---|---|
+| [`contest.bronze`](#contestbronze) | bronze | active |
+| [`contest.log_metadata`](#contestlog_metadata) | bronze | active |
+| [`contest.silver`](#contestsilver) | silver | active |
+| [`contest.signatures`](#contestsignatures) | gold | active |
+| [`contest.ingest_log`](#contestingest_log) | meta | active |
+| [`contest.parse_rejects`](#contestparse_rejects) | meta | active |
+| [`contest.v_parse_rejects_by_reason`](#contestv_parse_rejects_by_reason) | meta | active |
 | [`pskr.bronze`](#pskrbronze) | bronze | active |
 | [`pskr.capture_bronze`](#pskrcapture_bronze) | bronze | active |
 | [`pskr.silver`](#pskrsilver) | silver | planned |
@@ -37,6 +44,501 @@ they hold no observations.
 | [`wspr.ingest_log`](#wspringest_log) | meta | active |
 | [`wspr.v_data_integrity`](#wsprv_data_integrity) | meta | active |
 | [`wspr.v_schema_contract`](#wsprv_schema_contract) | meta | active |
+
+## `contest.bronze`
+
+**Layer:** bronze · **Status:** active
+
+Every QSO line of every Cabrillo log in the contest archive: 824,860 public logs from 18 major HF contests, 2005 to 2026, with each line's file, line number and raw text beside the parsed fields. About 388 million rows. Each row is a two-way contact both stations logged: proof that a path was open, with no measured signal strength.
+
+### Derived from
+
+- **contest sponsors' public log archives:** one Cabrillo file per submitted log, by contest and year. Kept: every file unaltered, in the archive's current copy.
+
+**Reproducible:** yes, from the archive; every QSO line of every log is held with the right line number and text (audit, 2026-12-10)
+
+### Writer
+
+ionis-apps contest-ingest, run when the archive is reloaded
+
+| Today | Repo | Input | Scheduled |
+|---|---|---|---|
+| `contest-ingest` | IONIS-AI/ionis-apps | the Cabrillo archive | no |
+
+### Consumers
+
+| Consumer | Use |
+|---|---|
+| ham-stats.com | contest QSO counts and activity figures |
+| contest signature build | its input (contest.signatures) |
+| contest.silver | its input |
+| service-intelligence and the daily health check | monitoring |
+
+### Storage
+
+MergeTree, partitioned by `declared_year`, ordered by `(source, file_path, line_no)`. 
+
+### Columns
+
+| Column | Type | Unit | Meaning | Values | Empty / zero means | Checked against source |
+|---|---|---|---|---|---|---|
+| `timestamp` | Nullable(DateTime) | UTC | QSO time as logged | in the contest's year | NULL: unreadable or out of range, with the reason in patches |  |
+| `frequency` | Nullable(UInt32) | kHz | frequency as logged; a band designator (e.g. 2.3G) maps to the band's lower edge | 1800 to 30000 for HF | NULL: the line couldn't be read |  |
+| `band` | Nullable(Int32) |  | IONIS band code from frequency | a contest band: 160, 80, 40, 20, 15 or 10 m |  |  |
+| `mode` | LowCardinality(String) |  | Cabrillo mode | CW, PH, RY, DG or FM | unreadable |  |
+| `call_1` | String |  | the logging station | a callsign |  |  |
+| `call_2` | String |  | the station worked | a callsign |  |  |
+| `rst_sent` | String |  | report sent | as logged |  |  |
+| `exch_sent` | String |  | exchange sent | as logged |  |  |
+| `rst_rcvd` | String |  | report received | as logged |  |  |
+| `exch_rcvd` | String |  | exchange received | as logged |  |  |
+| `contest` | LowCardinality(String) |  | canonical contest label, from the archive's directory (CQ-WW-CW...) | one of 18 |  |  |
+| `source` | LowCardinality(String) |  | the archive directory, e.g. cq-ww/2005cw | the file's directory |  |  |
+| `file_path` | String |  | the log file in the archive | contest/year/file.log |  |  |
+| `line_no` | UInt32 |  | the line in the file | positive |  |  |
+| `declared_year` | UInt16 |  | the year the directory names | 2005 to now | 0: the directory names none |  |
+| `raw_line` | String |  | the line as the file holds it, without a CRLF terminator | a QSO line |  |  |
+| `patches` | Array(LowCardinality(String)) |  | normalisations applied and facts found (e.g. off-declared-year) | known tags |  |  |
+| `parse_error` | String |  | why the line couldn't be read | empty on a read line |  |  |
+
+### Defects: ours (to fix)
+
+| Id | Defect | Rows | Detail | Fix |
+|---|---|--:|---|---|
+| OURS-1 | the parser changes values without tagging them | 225,169 | An empty patches doesn't mean the line was read as-is: 203,148 calls and 2,188 modes upper-cased, 16,762 calls with stray bytes removed, 2,407 times zero-padded, 275 US-style dates converted, 193 read past odd separators, 116 with a Z dropped, and 29 five-digit times cut to four (18105 to 1810), which is a guess that changes meaning. | tag every change in patches; the five-digit cut also flags the row |
+| OURS-2 | two files skipped without a record |  | an empty log and a printed (non-Cabrillo) log; neither holds a QSO line, but the loader doesn't record skipping them | log every skip in the ingest log |
+
+### Defects: source (garbage in, handled by curation)
+
+| Id | What arrives | Columns | Rows | Curation |
+|---|---|---|--:|---|
+| SOURCE-1 | logger clocks outside the contest's year | timestamp | 538,004 | tagged off-declared-year; reject from silver unless the date fits the contest weekend |
+| SOURCE-2 | off-band or WARC frequencies | band, frequency | 3,683 | reject from silver |
+| SOURCE-3 | non-Cabrillo modes (PK | mode | 1,044 | map where the meaning is clear (SSB to PH), else reject |
+| SOURCE-4 | lines that can't be read kept with the reason (see contest.parse_rejects) |  | 785 | reject from silver |
+| SOURCE-5 | callsigns holding bytes that aren't valid text | call_2 | 171 | reject from silver |
+
+### Freshness
+
+- **Expected lag:** none; the archive is reloaded by hand when sponsors publish a year
+- **Check:** files loaded equal files in the archive
+
+### Reconciliation
+
+- Against **the Cabrillo archive:** every QSO line of every log is held with the right line number and text
+- Against **contest.ingest_log:** rows per file equal the logged count
+
+### Published
+
+| Figure | Where | Meaning | Query |
+|---|---|---|---|
+| contest QSO totals | ham-stats.com | rows in this table, duplicate QSOs (the same contact in both logs) counted twice | `SELECT count() FROM contest.bronze` |
+
+## `contest.log_metadata`
+
+**Layer:** bronze · **Status:** active
+
+The header of every Cabrillo log: contest, year, logging program, operator categories, location, claimed score and QSO count, one row per log. The logging station's callsign, club and name are read for validation only and never stored, by design, so a row can't be traced to its log.
+
+### Derived from
+
+- **the contest log archive:** each log's header lines. Kept: the archive itself.
+
+**Reproducible:** yes, from the archive
+
+### Writer
+
+contest-ingest, reading headers in the same pass as the QSO lines (one writer)
+
+| Today | Repo | Input | Scheduled |
+|---|---|---|---|
+| `ingest_log_metadata.py (one-off, 2026-09-23)` | IONIS-AI/ionis-devel | the Cabrillo archive | no |
+
+### Consumers
+
+| Consumer | Use |
+|---|---|
+| ham-stats.com | logging-program and category figures |
+
+### Storage
+
+MergeTree, partitioned by `none`, ordered by `(contest, year, logger, mode)`. 
+
+### Columns
+
+| Column | Type | Unit | Meaning | Values | Empty / zero means | Checked against source |
+|---|---|---|---|---|---|---|
+| `contest` | LowCardinality(String) |  | the CONTEST header as the logger wrote it ('CQ-WW-SSB 2005'), not the canonical label bronze uses | present |  |  |
+| `year` | UInt16 |  | year of the log | 2005 to now |  |  |
+| `mode` | LowCardinality(String) |  | the mode header as written | free text |  |  |
+| `created_by_raw` | String |  | the CREATED-BY header as written | free text |  |  |
+| `logger` | LowCardinality(String) |  | the logging program, normalised | present |  |  |
+| `category_operator` | LowCardinality(String) |  | CATEGORY-OPERATOR as written | free text |  |  |
+| `category_assisted` | LowCardinality(String) |  | CATEGORY-ASSISTED as written | free text |  |  |
+| `category_power` | LowCardinality(String) |  | CATEGORY-POWER as written | free text |  |  |
+| `category_band` | LowCardinality(String) |  | CATEGORY-BAND as written | free text |  |  |
+| `category_transmitter` | LowCardinality(String) |  | CATEGORY-TRANSMITTER as written | free text |  |  |
+| `category_station` | LowCardinality(String) |  | CATEGORY-STATION as written | free text |  |  |
+| `category_overlay` | LowCardinality(String) |  | CATEGORY-OVERLAY as written | free text |  |  |
+| `location` | LowCardinality(String) |  | the LOCATION header as written | free text |  |  |
+| `claimed_score` | UInt32 |  | the CLAIMED-SCORE header | 0 or more |  |  |
+| `qso_count` | UInt32 |  | QSO lines in the log | at most 30000 |  |  |
+
+### Defects: ours (to fix)
+
+| Id | Defect | Rows | Detail | Fix |
+|---|---|--:|---|---|
+| OURS-1 | a claimed score of -1 wraps to 4294967295 | 2 |  | a signed type, or NULL |
+| OURS-2 | one row fewer than the logs loaded |  | 824,859 against contest.ingest_log's 824,860 | one writer for headers and QSO lines (target) |
+| OURS-3 | a one-off script outside the loader |  | written once by hand; a reload doesn't refresh it | contest-ingest writes it |
+| OURS-4 | no column comments |  |  | add them |
+
+### Defects: source (garbage in, handled by curation)
+
+| Id | What arrives | Columns | Rows | Curation |
+|---|---|---|--:|---|
+| SOURCE-1 | logs with no CONTEST header | contest | 5 | take the contest from the archive directory |
+
+### Freshness
+
+- **Expected lag:** none; written 2026-09-23
+- **Check:** rows equal contest.ingest_log's
+
+### Reconciliation
+
+- Against **contest.ingest_log:** one row per loaded log
+
+### Published
+
+| Figure | Where | Meaning | Query |
+|---|---|---|---|
+| logging-program and category figures | ham-stats.com | counts of logs by header values as written | `SELECT logger, count() FROM contest.log_metadata GROUP BY logger` |
+
+## `contest.silver`
+
+**Layer:** silver · **Status:** active
+
+contest.bronze with exact duplicate rows removed: the curated contest QSOs. Empty since the contest reload of 2026-09-22; the rebuild that should have followed never ran.
+
+**Open:** Rebuilt to the planned shape below, not to its current one.
+
+### Planned (not built yet)
+
+The fix package builds to this:
+
+- one row per logged QSO line, never aggregated; aggregation happens only in gold
+- rejected (counted per class): unreadable lines, off-band or WARC, dates outside the contest weekend, invalid callsigns
+- flagged (kept): confirmed (the other station's log holds the same contact), unconfirmed, a value the parser changed (from patches, once bronze tags them all)
+- the line's file and line number kept, so every row traces to bronze
+- positions only where measured, with their source; never from wspr.callsign_grid's contest-log rows, which come from these same logs
+- no SNR: a contest QSO proves a path was open and says nothing about signal strength
+
+### Derived from
+
+- Tables: `contest.bronze`
+
+**Reproducible:** yes; rebuilt from bronze at any time
+
+### Writer
+
+ionis-core scripts/populate_contest_silver.sh, after every contest reload
+
+| Today | Repo | Input | Scheduled |
+|---|---|---|---|
+| `populate_contest_silver.sh` | IONIS-AI/ionis-core | contest.bronze | no |
+
+### Consumers
+
+| Consumer | Use |
+|---|---|
+| none | empty; nothing reads it |
+
+### Storage
+
+MergeTree, partitioned by `toYYYYMM(timestamp)`, ordered by `(timestamp, band, call_1, call_2)`. 
+
+### Columns
+
+| Column | Type | Unit | Meaning | Values | Empty / zero means | Checked against source |
+|---|---|---|---|---|---|---|
+| `timestamp` | DateTime | UTC | QSO time | 2005 to now |  |  |
+| `frequency` | UInt32 | kHz | frequency as logged | 1800 to 30000 |  |  |
+| `band` | Int32 |  | IONIS band code | 102, 103, 105, 107, 109, 111 (the contest bands) |  |  |
+| `mode` | LowCardinality(String) |  | Cabrillo mode | CW, PH, RY, DG or FM |  |  |
+| `call_1` | String |  | the logging station | a callsign |  |  |
+| `call_2` | String |  | the station worked | a callsign |  |  |
+| `rst_sent` | String |  | report sent | as logged |  |  |
+| `exch_sent` | String |  | exchange sent | as logged |  |  |
+| `rst_rcvd` | String |  | report received | as logged |  |  |
+| `exch_rcvd` | String |  | exchange received | as logged |  |  |
+| `contest` | LowCardinality(String) |  | canonical label | one of 18 |  |  |
+| `source` | LowCardinality(String) |  | archive directory | present |  |  |
+
+### Defects: ours (to fix)
+
+| Id | Defect | Rows | Detail | Fix |
+|---|---|--:|---|---|
+| OURS-1 | empty since 2026-09-22 |  | the reload emptied it and the rebuild never ran | rebuild to the planned shape |
+| OURS-2 | removes exact duplicates only, and loses the trace to bronze |  | no file or line number, so a silver row can't be traced; no rejection of the source classes | the planned shape |
+
+### Freshness
+
+- **Expected lag:** none; rebuilt after each reload
+- **Check:** rows plus rejected rows equal bronze rows
+
+### Reconciliation
+
+- Against **contest.bronze:** silver rows plus rejected rows (by class) equal bronze rows
+
+### Published
+
+Not published.
+
+## `contest.signatures`
+
+**Layer:** gold · **Status:** active
+
+Contest path signatures: every station square, worked square, HF band, UTC hour and month with at least 3 SSB or RTTY contest QSOs from 2005 to 2025. A contest QSO proves the path was open but carries no measured SNR, so median_snr is an anchor, not a measurement: +10 dB for SSB, 0 for RTTY. The V22 model's contest input; published as the contest signatures dataset (v1.0). The table is empty: the published v1.0 file (5,737,139 rows) is the only surviving copy.
+
+**Open:** The table was emptied during the contest reload (2026-09-22/23) and its build script can't run (it asks solar.silver for columns it doesn't have). v2 rebuilds it to the planned shape; v1.0 is kept as published.
+
+### Planned (not built yet)
+
+The fix package builds to this:
+
+- built from contest.silver, never from bronze
+- no invented SNR: the anchor is dropped, and the signature carries QSO counts and an 'open' indicator instead; a model that wants an anchor applies it, stated, at training time
+- CW included (186.6 million CW QSOs in bronze, left out of v1.0), split by mode
+- per signature: distinct stations each side, the top station's share, a coverage count, confirmed and unconfirmed counts
+- station identity carried through (hashed when published)
+- positions only where measured; never from wspr.callsign_grid's contest-log rows
+- avg_sfi and avg_kp NULL, not 0, when no solar row matches; built on solar.silver
+
+### Derived from
+
+- Tables: `contest.bronze`, `wspr.callsign_grid`, `solar.bronze (retired)`
+
+**Reproducible:** no; the table is empty, its solar input is retired and the build script is broken
+
+### Writer
+
+ionis-core scripts/populate_contest_signatures.sh, run by hand
+
+| Today | Repo | Input | Scheduled |
+|---|---|---|---|
+| `populate_contest_signatures.sh` | IONIS-AI/ionis-core | contest.bronze, wspr.callsign_grid, solar | no |
+
+### Consumers
+
+| Consumer | Use |
+|---|---|
+| IONIS model training | the contest input of V22 (from the table before it was emptied) |
+| contest signatures dataset | published as contest-signatures (v1.0) |
+| ham-stats.com | signature counts by band (now 0) |
+
+### Storage
+
+MergeTree, partitioned by `none`, ordered by `(band, hour, tx_grid_4, rx_grid_4)`. 
+
+### Columns
+
+| Column | Type | Unit | Meaning | Values | Empty / zero means | Checked against source |
+|---|---|---|---|---|---|---|
+| `tx_grid_4` | FixedString(4) |  | the logging station's square, from wspr.callsign_grid | field A-R, square 0-9 |  |  |
+| `rx_grid_4` | FixedString(4) |  | the worked station's square, from wspr.callsign_grid | field A-R, square 0-9 |  |  |
+| `band` | Int32 |  | IONIS band code | 102, 103, 105, 107, 109, 111 |  |  |
+| `hour` | UInt8 | UTC | hour of day | 0-23 |  |  |
+| `month` | UInt8 |  | month | 1-12 |  |  |
+| `median_snr` | Float32 | dB | an anchor, not a measurement: +10 for SSB, 0 for RTTY | 10 or 0 |  |  |
+| `spot_count` | UInt32 |  | QSOs in the bucket | 3 or more |  |  |
+| `snr_std` | Float32 | dB | always 0 (anchored values) | 0 |  |  |
+| `reliability` | Float32 |  | always 1: a logged QSO is a proven path | 1 |  |  |
+| `avg_sfi` | Float32 | solar flux units | mean flux from the former solar.bronze | 50 to 400 | 0: the join missed |  |
+| `avg_kp` | Float32 |  | mean Kp | 0 to 9 |  |  |
+| `avg_distance` | UInt32 | km | distance between the square centres | 1 to 20038 |  |  |
+| `avg_azimuth` | UInt16 | degrees | bearing between the square centres | 0 to 359 |  |  |
+
+### Defects: ours (to fix)
+
+| Id | Defect | Rows | Detail | Fix |
+|---|---|--:|---|---|
+| OURS-1 | emptied and not rebuilt |  | TRUNCATE at 2026-09-22 23:59 UTC and twice more on 09-23 during the contest reload; the build had broken about two hours earlier. Only the published v1.0 file survives | rebuild to the planned shape; keep v1.0 as published |
+| OURS-2 | median_snr is invented |  | +10 for SSB and 0 for RTTY are anchors; a model reading them as measured SNR learns the anchor | drop the anchor (planned) |
+| OURS-3 | CW left out |  | the build takes PH and RY only; CW is about half the contest QSOs | include CW, split by mode |
+| OURS-4 | positions from wspr.callsign_grid |  | whose contest-log rows were written from these same logs (wspr.callsign_grid OURS-1) | measured positions only |
+| OURS-5 | the build script can't run |  | it asks solar.silver for date and observed_flux | rewrite against solar.silver |
+
+### Freshness
+
+- **Expected lag:** none; rebuilt for each release
+- **Check:** the table holds rows
+
+### Reconciliation
+
+- Against **contest.silver:** spot_count summed per band equals the silver QSOs that pass the build's filters
+
+### Published
+
+| Figure | Where | Meaning | Query |
+|---|---|---|---|
+| contest-signatures (v1.0) | Hugging Face, SourceForge | the table as built before it was emptied, 5,737,139 rows, anchored SNR | `the published file; the table no longer holds it` |
+
+## `contest.ingest_log`
+
+**Layer:** meta · **Status:** active
+
+The load log for contest.bronze, one row per Cabrillo log loaded.
+
+### Derived from
+
+
+**Reproducible:** no; it records loads as they happen
+
+### Writer
+
+contest-ingest
+
+| Today | Repo | Input | Scheduled |
+|---|---|---|---|
+| `contest-ingest` | IONIS-AI/ionis-apps | the Cabrillo archive | no |
+
+### Consumers
+
+| Consumer | Use |
+|---|---|
+| contest-ingest | skips logs already loaded |
+| service-intelligence | monitoring |
+
+### Storage
+
+ReplacingMergeTree, partitioned by `none`, ordered by `(file_path)`. 
+
+### Columns
+
+| Column | Type | Unit | Meaning | Values | Empty / zero means | Checked against source |
+|---|---|---|---|---|---|---|
+| `file_path` | String |  | the log file in the archive | contest/year/file.log |  |  |
+| `file_size` | UInt64 | bytes | its size when loaded | positive |  |  |
+| `row_count` | UInt64 |  | QSO lines loaded | positive |  |  |
+| `skipped_rows` | UInt64 |  | QSO lines the parser couldn't read | at most row_count |  |  |
+| `loaded_at` | DateTime | UTC | when it was loaded | not in the future |  |  |
+| `elapsed_ms` | UInt32 | ms | how long the load took | under 10 minutes |  |  |
+| `hostname` | LowCardinality(String) |  | the loading machine | present |  |  |
+
+### Freshness
+
+- **Expected lag:** as contest.bronze
+- **Check:** none
+
+### Reconciliation
+
+- Against **contest.bronze:** row counts sum to the table's rows
+
+### Published
+
+Not published.
+
+## `contest.parse_rejects`
+
+**Layer:** meta · **Status:** active
+
+The QSO lines the parser couldn't read, with the reason: a view over contest.bronze. 785 lines.
+
+### Derived from
+
+- Tables: `contest.bronze`
+
+**Reproducible:** yes; it's a view
+
+### Writer
+
+ionis-core src/47-contest_parse_rejects.sql
+
+| Today | Repo | Input | Scheduled |
+|---|---|---|---|
+| `47-contest_parse_rejects.sql` | IONIS-AI/ionis-core | contest.bronze | no |
+
+### Consumers
+
+| Consumer | Use |
+|---|---|
+| parser maintenance | what the parser can't read yet |
+
+### Columns
+
+| Column | Type | Unit | Meaning | Values | Empty / zero means | Checked against source |
+|---|---|---|---|---|---|---|
+| `file_path` | String |  | the log file | present |  |  |
+| `line_no` | UInt32 |  | line in the file | positive |  |  |
+| `reason` | String |  | the reason category | present |  |  |
+| `detail` | String |  | the parser's full error | present |  |  |
+| `raw_line` | String |  | the line | a QSO line |  |  |
+| `contest` | LowCardinality(String) |  | canonical label | present |  |  |
+| `source` | LowCardinality(String) |  | archive directory | present |  |  |
+| `declared_year` | UInt16 |  | year the directory names | 2005 to now |  |  |
+
+### Freshness
+
+- **Expected lag:** none; computed when read
+- **Check:** none
+
+### Reconciliation
+
+- Against **contest.bronze:** every bronze row with a parse_error, and no other
+
+### Published
+
+Not published.
+
+## `contest.v_parse_rejects_by_reason`
+
+**Layer:** meta · **Status:** active
+
+contest.parse_rejects counted by reason and contest, with an example of each. A view.
+
+### Derived from
+
+- Tables: `contest.parse_rejects`
+
+**Reproducible:** yes; it's a view
+
+### Writer
+
+ionis-core src/47-contest_parse_rejects.sql
+
+| Today | Repo | Input | Scheduled |
+|---|---|---|---|
+| `47-contest_parse_rejects.sql` | IONIS-AI/ionis-core | contest.parse_rejects | no |
+
+### Consumers
+
+| Consumer | Use |
+|---|---|
+| parser maintenance | which failures to fix first |
+
+### Columns
+
+| Column | Type | Unit | Meaning | Values | Empty / zero means | Checked against source |
+|---|---|---|---|---|---|---|
+| `reason` | String |  | the reason category | present |  |  |
+| `contest` | LowCardinality(String) |  | canonical label | present |  |  |
+| `lines` | UInt64 |  | lines with this reason | positive |  |  |
+| `files` | UInt64 |  | files with this reason | 1 to lines |  |  |
+| `sample_line` | String |  | an example line | present |  |  |
+| `sample_detail` | String |  | an example error | present |  |  |
+
+### Freshness
+
+- **Expected lag:** none; computed when read
+- **Check:** none
+
+### Reconciliation
+
+- Against **contest.parse_rejects:** lines summed equal its rows
+
+### Published
+
+Not published.
 
 ## `pskr.bronze`
 
