@@ -1,0 +1,57 @@
+# Table spec: validation.mode_thresholds. Format: docs/spec/README.md.
+
+table: validation.mode_thresholds
+layer: meta
+status: active
+changed_in: 1.0.0
+summary: 'The SNR each of 15 modes needs to be usable (FT8, CW, SSB...): the reference for turning a predicted
+  SNR into ''workable or not''.'
+derived_from:
+  tables: []
+  reproducible: yes; seeded by ionis-core src/27-mode_thresholds.sql
+writer:
+  target: the seed in src/27-mode_thresholds.sql, applied once
+  today:
+  - program: 27-mode_thresholds.sql
+    repo: IONIS-AI/ionis-core
+    input: fixed values
+    scheduled: false
+consumers:
+- name: model validation and scoring
+  use: mode viability
+storage:
+  engine: MergeTree
+  partition_by: none
+  order_by:
+  - mode
+columns:
+  mode:
+    type: String
+    meaning: ADIF mode name
+    values: present
+  family:
+    type: LowCardinality(String)
+    meaning: threshold family
+    values: digital, cw, rtty or phone
+  threshold_db:
+    type: Float32
+    meaning: minimum SNR for a viable decode
+    values: -40 to +20
+  description:
+    type: String
+    meaning: human description
+    values: present
+defects:
+  ours:
+  - id: OURS-1
+    title: each mode three times
+    rows: 30
+    detail: 'the DDL seeds rows into a MergeTree and has been applied three times: 45 rows for 15 modes'
+    fix: a ReplacingMergeTree on mode, or seed only when empty; delete the extra rows
+  source: []
+freshness:
+  expected_lag: none; fixed values
+  check: one row per mode
+reconciliation: []
+published:
+  none_directly: Not published.

@@ -1,0 +1,89 @@
+# Table spec: training.epochs. Format: docs/spec/README.md.
+
+table: training.epochs
+layer: meta
+status: retired
+changed_in: 1.0.0
+summary: The per-epoch trace of each legacy training run (913 rows), frozen with training.runs.
+derived_from:
+  tables: []
+  reproducible: no; it recorded runs as they happened
+writer:
+  target: none (retired)
+  today:
+  - program: each version's trainer
+    repo: IONIS-AI/ionis-training
+    input: a training run
+    scheduled: false
+consumers:
+- name: none
+  use: only the backup export reads it
+storage:
+  engine: MergeTree
+  partition_by: none
+  order_by:
+  - run_id
+  - epoch
+columns:
+  run_id:
+    type: UUID
+    meaning: run
+    values: a run in training.runs
+  epoch:
+    type: UInt16
+    meaning: epoch number
+    values: at least 1
+  train_loss:
+    type: Float32
+    meaning: training loss
+    values: finite and positive
+  val_loss:
+    type: Float32
+    meaning: validation loss
+    values: finite and positive
+  val_rmse:
+    type: Float32
+    meaning: validation RMSE
+    values: finite and positive
+  val_pearson:
+    type: Float32
+    meaning: validation Pearson
+    values: -1..1
+  sfi_benefit:
+    type: Float32
+    meaning: SFI sidecar benefit
+    values: not negative
+  storm_cost:
+    type: Float32
+    meaning: Kp sidecar storm cost
+    values: not negative
+  epoch_seconds:
+    type: Float32
+    meaning: epoch wall time
+    values: positive
+  is_best:
+    type: UInt8
+    meaning: 1 if lowest val_loss so far
+    values: 0 or 1
+  recorded_at:
+    type: DateTime
+    meaning: insert time
+    values: not in the future
+defects:
+  ours:
+  - id: OURS-1
+    title: epochs with no run
+    columns:
+    - run_id
+    rows: 200
+    detail: two runs' epochs have no training.runs row
+    fix: none; recorded, not repaired
+  source: []
+freshness:
+  expected_lag: 'none: frozen'
+  check: none
+reconciliation:
+- against: training.runs
+  how: every run_id has a run (200 epochs don't)
+published:
+  none_directly: Not published.

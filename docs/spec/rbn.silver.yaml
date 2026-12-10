@@ -1,0 +1,58 @@
+# Table spec: rbn.silver (planned). Format: docs/spec/README.md.
+# Requirements: the V28 data review of ionis-training#3 (2026-12-10).
+
+table: rbn.silver
+layer: silver
+status: planned
+changed_in: 1.0.0
+summary: >-
+  Every RBN spot that's a real observation, one row per spot, cleaned and flagged but never
+  aggregated: the input to every RBN signature. Not built yet.
+
+derived_from:
+  tables: [rbn.bronze]
+  reproducible: yes; rebuilt from bronze at any time
+
+writer:
+  target: one curation program, defined by the fix package, from bronze only
+  today: []
+
+consumers:
+  - {name: RBN signature builds (v2), use: "the only input to rbn.signatures and the DXpedition paths"}
+  - {name: IONIS model training (V28), use: "spot-level skimmer SNR"}
+
+planned:
+  - "one row per spot; aggregation happens only in gold"
+  - "rejected (not in silver, counted per class): junk callsigns, SNR outside -50 to 100, off-band frequencies, rows from the 2026-01 to 02 duplicate loads"
+  - "flagged (kept): same square (groundwave), speed above 100, a spot RBN repeated"
+  - "frequency at RBN's full 0.1 kHz resolution, from the raw files"
+  - "station identity kept on every row; positions only where measured, with the source of each"
+  - "SNR kept as RBN's own measure, labelled so it is never pooled with WSPR or PSK Reporter SNR without its own normalisation"
+  - "no opportunity rows: RBN records only decodes, so reliability is not computable from it"
+
+columns:
+  timestamp: {type: DateTime, unit: UTC, meaning: spot time, values: 2009-02-21 to now}
+  skimmer_call: {type: String, meaning: the skimmer, values: a real callsign's structure}
+  dx_call: {type: String, meaning: the spotted station, values: a real callsign's structure}
+  skimmer_grid: {type: Nullable(FixedString(6)), meaning: the skimmer's position, values: Maidenhead 4 or 6, empty_means: "NULL: no measured position"}
+  dx_grid: {type: Nullable(FixedString(6)), meaning: the station's position, values: Maidenhead 4 or 6, empty_means: "NULL: no measured position"}
+  grid_source: {type: "Enum: wspr, contest_log, catalogue_entity, none", meaning: where the positions came from, values: one of the four}
+  band: {type: Int32, meaning: IONIS band code, values: an amateur band}
+  frequency_hz: {type: UInt64, unit: Hz, meaning: frequency at RBN's 0.1 kHz resolution, values: inside the band}
+  mode: {type: LowCardinality(String), meaning: mode as RBN sends it, values: "CW, RTTY, PSK31 and others; empty before 2011"}
+  spot_type: {type: LowCardinality(String), meaning: what the skimmer heard, values: "CQ, BEACON, DX or NCDXF B"}
+  snr: {type: Int16, unit: dB, meaning: "skimmer SNR, RBN's own measure", values: -50 to 100}
+  speed: {type: Nullable(Int16), meaning: "CW wpm or RTTY baud, as sent", values: any, empty_means: "NULL: absent"}
+  distance_km: {type: Nullable(UInt32), unit: km, meaning: great-circle distance between the positions, values: 0 to 20038}
+  is_same_square: {type: Bool, meaning: "both stations in the same 4-character square (groundwave)", values: true or false}
+  is_repeat: {type: Bool, meaning: "RBN sent the same spot more than once", values: true or false}
+
+defects:
+  ours: []
+  source: []
+
+freshness: {expected_lag: "as rbn.bronze, plus the curation run", check: "silver's newest spot within a day of bronze's"}
+reconciliation:
+  - {against: rbn.bronze, how: "silver rows plus rejected rows (by class) equal bronze rows"}
+published:
+  none_directly: Not published itself.

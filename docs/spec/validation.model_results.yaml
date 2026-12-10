@@ -1,0 +1,145 @@
+# Table spec: validation.model_results. Format: docs/spec/README.md.
+
+table: validation.model_results
+layer: gold
+status: active
+changed_in: 1.0.0
+summary: A model's predicted SNR against the observed SNR for every signature path it was scored on, with
+  the path's solar conditions. About 33.5 million rows from the February 2026 scoring runs, PSK Reporter signatures scored twice
+  (source pskr_sig and pskr_sig_no_override, 16.7 million each).
+derived_from:
+  tables:
+  - pskr.signatures
+  - the scored model
+  reproducible: only with the same model and pskr.signatures as built in February 2026
+writer:
+  target: ionis-training tools/score_model.py
+  today:
+  - program: score_model.py
+    repo: IONIS-AI/ionis-training
+    input: a trained model, pskr.signatures
+    scheduled: false
+consumers:
+- name: model evaluation
+  use: error by band, hour, path and source
+storage:
+  engine: MergeTree
+  partition_by: none
+  order_by:
+  - source
+  - band
+  - hour
+  - tx_grid_4
+  - rx_grid_4
+columns:
+  run_id:
+    type: UUID
+    meaning: scoring run
+    values: not nil
+  run_timestamp:
+    type: DateTime
+    meaning: when the run scored
+    values: not in the future
+  model_version:
+    type: LowCardinality(String)
+    meaning: model identifier
+    values: vNN
+  source:
+    type: LowCardinality(String)
+    meaning: ground-truth source
+    values: a named source
+  profile:
+    type: LowCardinality(String)
+    meaning: station profile for the link budget
+    values: present
+  tx_grid_4:
+    type: FixedString(4)
+    meaning: transmitter grid square
+    values: a real grid square
+  rx_grid_4:
+    type: FixedString(4)
+    meaning: receiver grid square
+    values: a real grid square
+  band:
+    type: Int32
+    meaning: IONIS band code
+    values: 102-111
+  hour:
+    type: UInt8
+    meaning: UTC hour
+    values: 0-23
+  month:
+    type: UInt8
+    meaning: month
+    values: 1-12
+  distance_km:
+    type: UInt32
+    meaning: great-circle distance
+    values: 1-20038 km
+  azimuth:
+    type: UInt16
+    meaning: bearing
+    values: 0-359
+  actual_snr:
+    type: Float32
+    meaning: observed SNR
+    values: within ±50 dB
+  actual_mode:
+    type: LowCardinality(String)
+    meaning: observed mode
+    values: a mode in validation.mode_thresholds
+  predicted_snr:
+    type: Float32
+    meaning: model prediction
+    values: finite, within ±60 dB
+  snr_error:
+    type: Float32
+    meaning: predicted_snr - actual_snr
+    values: equals predicted - actual
+  ft8_viable:
+    type: UInt8
+    meaning: 1 if the predicted SNR clears the mode's threshold (validation.mode_thresholds)
+    values: 0 or 1
+  cw_viable:
+    type: UInt8
+    meaning: 1 if the predicted SNR clears the mode's threshold (validation.mode_thresholds)
+    values: 0 or 1
+  rtty_viable:
+    type: UInt8
+    meaning: 1 if the predicted SNR clears the mode's threshold (validation.mode_thresholds)
+    values: 0 or 1
+  ssb_viable:
+    type: UInt8
+    meaning: 1 if the predicted SNR clears the mode's threshold (validation.mode_thresholds)
+    values: 0 or 1
+  mode_hit:
+    type: UInt8
+    meaning: 1 if the model predicted viable for the actual mode
+    values: 0 or 1
+  avg_sfi:
+    type: Float32
+    meaning: SFI of the scored bucket, carried from the signature table
+    values: within 50-400 sfu
+  avg_kp:
+    type: Float32
+    meaning: Kp of the scored bucket, carried from the signature table
+    values: 0-9
+defects:
+  ours:
+  - id: OURS-1
+    title: fake zeros copied from pskr.signatures
+    columns:
+    - avg_kp
+    - avg_sfi
+    detail: avg_kp 0 on 41.7% of rows against 2.3% of real intervals that month; avg_sfi below 50 on 51,068
+      rows (down to 3.4, zeros averaged with readings). See pskr.signatures OURS-1
+    fix: score against signatures built with NULL for missed joins
+  source: []
+freshness:
+  expected_lag: none; written by scoring runs
+  check: none
+reconciliation:
+- against: pskr.signatures
+  how: one row per scored signature
+published:
+  none_directly: Not published.

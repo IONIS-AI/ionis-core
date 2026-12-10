@@ -1,0 +1,51 @@
+# Table spec: wspr.signatures_v1. Format: docs/spec/README.md.
+
+table: wspr.signatures_v1
+layer: gold
+status: retired
+changed_in: 1.0.0
+summary: >-
+  The first WSPR signature build, the same aggregation as wspr.signatures_v2_terrestrial but with
+  balloon and telemetry spots still in it. Superseded by v2; kept, not used. About 93.6 million rows.
+
+derived_from:
+  tables: [wspr.bronze, solar.bronze (retired)]
+  reproducible: no; its solar input is retired
+
+writer:
+  target: none (retired)
+  today:
+    - {program: populate_signatures.sh, repo: IONIS-AI/ionis-core, input: "wspr.bronze, the former solar.bronze", scheduled: false}
+
+consumers:
+  - {name: none, use: "nothing has read it since 2026-09 except a one-off check on 2026-09-22"}
+
+storage: {engine: MergeTree, partition_by: none, order_by: [band, hour, tx_grid_4, rx_grid_4]}
+
+columns:
+  tx_grid_4: {type: FixedString(4), meaning: transmitter's Maidenhead field and square, values: "field A-R, square 0-9"}
+  rx_grid_4: {type: FixedString(4), meaning: receiver's Maidenhead field and square, values: "field A-R, square 0-9"}
+  band: {type: Int32, meaning: IONIS band code, values: 102-111}
+  hour: {type: UInt8, unit: UTC, meaning: hour of day, values: 0-23}
+  month: {type: UInt8, meaning: month of year, values: 1-12}
+  median_snr: {type: Float32, unit: dB, meaning: median SNR, values: -50 to +50}
+  spot_count: {type: UInt32, meaning: spots in the bucket, values: 5 or more}
+  snr_std: {type: Float32, unit: dB, meaning: SNR standard deviation, values: 0 to 50}
+  reliability: {type: Float32, meaning: fraction of spots above -20 dB, values: 0 to 1}
+  avg_sfi: {type: Float32, unit: solar flux units, meaning: mean raw DRAO flux per 3-hour slot, values: 50 to 400, empty_means: 0 means the solar join missed}
+  avg_kp: {type: Float32, meaning: mean Kp, values: 0 to 9}
+  avg_distance: {type: UInt32, unit: km, meaning: mean short-path distance, values: 500 to 20038}
+  avg_azimuth: {type: UInt16, unit: degrees, meaning: bearing, values: 0 to 360}
+
+defects:
+  ours:
+    - {id: OURS-1, title: the same curation defects as signatures_v2_terrestrial, detail: "linear-mean azimuth (399,129 rows), invalid squares (3,928), SNR -99 medians (19)", fix: none; retired}
+    - {id: OURS-2, title: a missed solar join becomes avg_sfi 0, columns: [avg_sfi], rows: 10168085, detail: "10.9% of rows", fix: none; retired}
+    - {id: OURS-3, title: balloon and telemetry spots included, detail: "the reason v2 replaced it", fix: none; retired}
+  source:
+    - {id: SOURCE-1, title: avg_sfi outside 50-400, columns: [avg_sfi], rows: 7124334, curation: none; retired}
+
+freshness: {expected_lag: none (retired), check: none}
+reconciliation: []
+published:
+  none_directly: Not published.

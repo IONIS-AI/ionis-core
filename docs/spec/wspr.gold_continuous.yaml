@@ -1,0 +1,52 @@
+# Table spec: wspr.gold_continuous. Format: docs/spec/README.md.
+
+table: wspr.gold_continuous
+layer: gold
+status: retired
+changed_in: 1.0.0
+summary: >-
+  A 10-million-spot WSPR training sample from an earlier model phase, drawn from wspr.bronze with
+  inverse-frequency weighting over sunspot number and latitude. Kept so the models trained on it
+  stay reproducible; nothing current reads it.
+
+derived_from:
+  tables: [wspr.bronze, solar.bronze (retired)]
+  reproducible: no; its solar input is retired
+
+writer:
+  target: none (retired)
+  today:
+    - {program: populate_continuous.sh, repo: IONIS-AI/ionis-core, input: "wspr.bronze, the former solar.bronze", scheduled: false}
+
+consumers:
+  - {name: none, use: "earlier model phases; nothing has read it since 2026-09"}
+
+storage: {engine: MergeTree, partition_by: none, order_by: ["band", "cityHash64(tx_grid, rx_grid)"]}
+
+columns:
+  snr: {type: Int8, unit: dB, meaning: SNR of the spot, values: -50 to +50}
+  distance: {type: UInt32, unit: km, meaning: short-path distance, values: 1 to 20038}
+  band: {type: Int32, meaning: IONIS band code, values: 102-111}
+  hour: {type: UInt8, unit: UTC, meaning: hour of day, values: 0-23}
+  month: {type: UInt8, meaning: month, values: 1-12}
+  azimuth: {type: UInt16, unit: degrees, meaning: short-path bearing, values: 0 to 360}
+  tx_grid: {type: String, meaning: transmitter's Maidenhead locator, values: 4 or 6 characters}
+  rx_grid: {type: String, meaning: receiver's Maidenhead locator, values: 4 or 6 characters}
+  ssn: {type: Float32, meaning: sunspot number, values: 0 to 600}
+  sfi: {type: Float32, unit: solar flux units, meaning: 10.7 cm solar flux, values: 50 to 400, empty_means: 0 means the solar join missed}
+  kp: {type: Float32, meaning: planetary Kp, values: 0 to 9}
+  midpoint_lat: {type: Float32, unit: degrees, meaning: mean latitude of the two grid centres, values: -90 to +90}
+  sampling_weight: {type: Float32, meaning: "1 / sqrt(density(ssn, latitude))", values: finite and positive}
+  sfi_dist_interact: {type: Float32, meaning: "sfi × log10(distance)", values: as the formula}
+
+defects:
+  ours:
+    - {id: OURS-1, title: invalid grids passed into the sample, columns: [tx_grid, rx_grid], rows: 3232, detail: "and from them midpoint_lat beyond ±90 (833 rows)", fix: none; retired}
+    - {id: OURS-2, title: a missed solar join becomes sfi 0, columns: [sfi], rows: 47910, fix: none; retired}
+  source:
+    - {id: SOURCE-1, title: sfi outside 50-400, columns: [sfi], rows: 10922, curation: none; retired}
+
+freshness: {expected_lag: none (retired), check: none}
+reconciliation: []
+published:
+  none_directly: Not published.

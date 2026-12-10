@@ -4,6 +4,7 @@
 table: wspr.bronze
 layer: bronze
 status: active
+changed_in: 1.0.0
 summary: >-
   Every WSPR spot published by WSPRnet since March 2008: one row per spot, as the source reported
   it. About 13.24 billion rows. Bronze keeps the source's values, garbage included. Curated
@@ -217,7 +218,10 @@ defects:
         2023-10 to 2025-05 except 2025-01, with 2025-02 and 2025-05 partly affected. WSPRnet's
         export keeps few minute 0-9 spots, and wspr.live is depleted the same way. It's permanent
         upstream; the backfill has recovered every id wspr.live still holds for those minutes.
-      curation: time-of-day work uses wspr.bronze_uniform (minutes 10-59)
+      curation: >-
+        time-of-day work uses wspr.bronze_uniform (minutes 10-59). WsprDaemon's own uploads restore
+        about half the minute 0-9 spots for WsprDaemon receivers (about 195 million in the depleted
+        months); they go into a separate table tagged with their source, never into bronze
     - {id: SOURCE-2, title: receiver name isn't a callsign, columns: [reporter], rows: 56309434, curation: reject from silver}
     - {id: SOURCE-3, title: transmitter name isn't a callsign, columns: [callsign], rows: 1550, curation: reject from silver}
     - {id: SOURCE-4, title: invalid Maidenhead locator, columns: [reporter_grid, grid], rows: 213161, curation: reject from silver}
@@ -234,8 +238,8 @@ defects:
     - id: SOURCE-15
       title: balloon and telemetry transmitters, not stations
       columns: [callsign]
-      rows: 12152177
-      measured: 2025, HF, distance 500 km or more
+      rows: 47597461
+      measured: "2008-03 to 2026-12-10, HF, 500 km or more; rising fast: 12,152,177 in 2025 and 18,831,779 in 2026 so far"
       detail: >-
         Telemetry from balloons and other trackers uses transmitter "callsigns" starting with Q,
         0 or 1 that encode data, not a station. The existing balloon lists catch about 0.02% of

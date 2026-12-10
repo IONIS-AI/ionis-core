@@ -1,0 +1,183 @@
+# Table spec: training.runs. Format: docs/spec/README.md.
+
+table: training.runs
+layer: meta
+status: retired
+changed_in: 1.0.0
+summary: 'One row per training run up to the February 2026 runs (22 runs), with configuration, data range
+  and results. Legacy: each version''s trainer inserted directly. The current training pipeline records
+  each run as a folder of files and writes no table, so this one is frozen.'
+derived_from:
+  tables: []
+  reproducible: no; it recorded runs as they happened
+writer:
+  target: none (retired; the pipeline records runs as files)
+  today:
+  - program: each version's trainer (e.g. versions/v23/train_v23.py)
+    repo: IONIS-AI/ionis-training
+    input: a training run
+    scheduled: false
+consumers:
+- name: none
+  use: only the backup export reads it
+storage:
+  engine: ReplacingMergeTree
+  partition_by: none
+  order_by:
+  - run_id
+columns:
+  run_id:
+    type: UUID
+    meaning: run identifier
+    values: not nil
+  version:
+    type: LowCardinality(String)
+    meaning: model version
+    values: present
+  variant:
+    type: String
+    meaning: run variant
+    values: lower-case words (may be empty)
+  status:
+    type: LowCardinality(String)
+    meaning: running
+    values: one of the three
+  hostname:
+    type: LowCardinality(String)
+    meaning: training host
+    values: present
+  git_sha:
+    type: String
+    meaning: commit trained from
+    values: recorded
+  started_at:
+    type: DateTime
+    meaning: start
+    values: not in the future
+  completed_at:
+    type: Nullable(DateTime)
+    meaning: end
+    values: present exactly when completed
+  wall_seconds:
+    type: Nullable(UInt32)
+    meaning: wall-clock seconds
+    values: present when completed
+  config_json:
+    type: String
+    meaning: the run's config file
+    values: recorded (not empty or {})
+  dnn_dim:
+    type: UInt8
+    meaning: trunk input dimension
+    values: positive
+  hidden_dim:
+    type: UInt16
+    meaning: hidden dimension
+    values: positive
+  input_dim:
+    type: UInt8
+    meaning: total input dimension
+    values: at least dnn_dim
+  training_epochs:
+    type: UInt16
+    meaning: configured epochs
+    values: positive
+  batch_size:
+    type: UInt32
+    meaning: batch size
+    values: positive
+  trunk_lr:
+    type: Float64
+    meaning: trunk learning rate
+    values: in (0, 1)
+  sidecar_lr:
+    type: Float64
+    meaning: sidecar learning rate
+    values: in (0, 1)
+  wspr_sample:
+    type: UInt32
+    meaning: WSPR rows sampled
+    values: positive
+  rbn_full_sample:
+    type: UInt32
+    meaning: RBN rows sampled (0 = disabled)
+    values: at most 1e9
+  rbn_dx_upsample:
+    type: UInt16
+    meaning: DXpedition upsample factor
+    values: at least 1
+  contest_upsample:
+    type: UInt16
+    meaning: contest upsample factor
+    values: at least 1
+  total_train_rows:
+    type: UInt32
+    meaning: training rows after split
+    values: positive when completed
+  total_val_rows:
+    type: UInt32
+    meaning: validation rows
+    values: positive when completed
+  data_date_min:
+    type: Nullable(Date)
+    meaning: earliest training date
+    values: recorded when completed
+  data_date_max:
+    type: Nullable(Date)
+    meaning: latest training date
+    values: recorded when completed
+  features:
+    type: Array(String)
+    meaning: ordered feature list
+    values: not empty
+  val_rmse:
+    type: Nullable(Float32)
+    meaning: best validation RMSE
+    values: present when completed, positive
+  val_pearson:
+    type: Nullable(Float32)
+    meaning: best validation Pearson
+    values: -1..1
+  sfi_benefit:
+    type: Nullable(Float32)
+    meaning: SFI sidecar benefit
+    values: not negative
+  storm_cost:
+    type: Nullable(Float32)
+    meaning: Kp sidecar storm cost
+    values: not negative
+  best_epoch:
+    type: Nullable(UInt16)
+    meaning: epoch with the lowest validation loss
+    values: within the configured epochs
+  tst_900_score:
+    type: String
+    meaning: TST-900 result, n/m
+    values: empty or n/m
+  tst_901_delta:
+    type: Nullable(Float32)
+    meaning: 10 m day/night SNR delta
+    values: within ±30 dB
+  notes:
+    type: String
+    meaning: free-form notes
+    values: under 10,000 characters
+  updated_at:
+    type: DateTime
+    meaning: version key
+    values: not before started_at
+defects:
+  ours:
+  - id: OURS-1
+    title: gaps in the record
+    detail: git_sha for 1 of 22 runs; config_json empty for 4; data dates missing on 5 completed runs;
+      6 runs still marked running from 2026-02-23/24; one completed v26 row with zeros for epochs, learning
+      rates and samples
+    fix: none; recorded, not repaired (frozen). The pipeline's run folders replace it
+  source: []
+freshness:
+  expected_lag: 'none: frozen'
+  check: none
+reconciliation: []
+published:
+  none_directly: Not published.

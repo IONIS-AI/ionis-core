@@ -1,0 +1,72 @@
+# Table spec: contest.signatures. Format: docs/spec/README.md.
+
+table: contest.signatures
+layer: gold
+status: active
+changed_in: 1.0.0
+summary: >-
+  Contest path signatures: every station square, worked square, HF band, UTC hour and month with
+  at least 3 SSB or RTTY contest QSOs from 2005 to 2025. A contest QSO proves the path was open but
+  carries no measured SNR, so median_snr is an anchor, not a measurement: +10 dB for SSB, 0 for
+  RTTY. The V22 model's contest input; published as the contest signatures dataset (v1.0). The
+  table is empty: the published v1.0 file (5,737,139 rows) is the only surviving copy.
+open: >-
+  The table was emptied during the contest reload (2026-09-22/23) and its build script can't run
+  (it asks solar.silver for columns it doesn't have). v2 rebuilds it to the planned shape; v1.0 is
+  kept as published.
+
+planned:
+  - "built from contest.silver, never from bronze"
+  - "no invented SNR: the anchor is dropped, and the signature carries QSO counts and an 'open' indicator instead; a model that wants an anchor applies it at training time and states it in the run config"
+  - "CW included as its own mode (186.6 million of 388 million QSOs, the largest share); its omission from v1.0 is history, not repeated"
+  - "counts are unique contacts: one per qso_pair_id, direction kept, so a QSO both stations logged can't inflate a path"
+  - "per signature: distinct stations each side, the top station's share, a coverage count, confirmed and unconfirmed counts"
+  - "station identity carried through (hashed when published)"
+  - "positions from the station's own log header or a measured WSPR or RBN position, with grid_source; never from wspr.callsign_grid's contest-log rows"
+  - "avg_sfi and avg_kp NULL, not 0, when no solar row matches; built on solar.silver"
+
+derived_from:
+  tables: [contest.bronze, wspr.callsign_grid, solar.bronze (retired)]
+  reproducible: no; the table is empty, its solar input is retired and the build script is broken
+
+writer:
+  target: ionis-core scripts/populate_contest_signatures.sh, run by hand
+  today:
+    - {program: populate_contest_signatures.sh, repo: IONIS-AI/ionis-core, input: "contest.bronze, wspr.callsign_grid, solar", scheduled: false}
+
+consumers:
+  - {name: IONIS model training, use: "the contest input of V22 (from the table before it was emptied)"}
+  - {name: contest signatures dataset, use: "published as contest-signatures (v1.0)"}
+  - {name: ham-stats.com, use: "signature counts by band (now 0)"}
+
+storage: {engine: MergeTree, partition_by: none, order_by: [band, hour, tx_grid_4, rx_grid_4]}
+
+columns:
+  tx_grid_4: {type: FixedString(4), meaning: "the logging station's square, from wspr.callsign_grid", values: "field A-R, square 0-9"}
+  rx_grid_4: {type: FixedString(4), meaning: "the worked station's square, from wspr.callsign_grid", values: "field A-R, square 0-9"}
+  band: {type: Int32, meaning: IONIS band code, values: "102, 103, 105, 107, 109, 111"}
+  hour: {type: UInt8, unit: UTC, meaning: hour of day, values: 0-23}
+  month: {type: UInt8, meaning: month, values: 1-12}
+  median_snr: {type: Float32, unit: dB, meaning: "an anchor, not a measurement: +10 for SSB, 0 for RTTY", values: 10 or 0}
+  spot_count: {type: UInt32, meaning: QSOs in the bucket, values: 3 or more}
+  snr_std: {type: Float32, unit: dB, meaning: "always 0 (anchored values)", values: 0}
+  reliability: {type: Float32, meaning: "always 1: a logged QSO is a proven path", values: 1}
+  avg_sfi: {type: Float32, unit: solar flux units, meaning: mean flux from the former solar.bronze, values: 50 to 400, empty_means: "0: the join missed"}
+  avg_kp: {type: Float32, meaning: mean Kp, values: 0 to 9}
+  avg_distance: {type: UInt32, unit: km, meaning: distance between the square centres, values: 1 to 20038}
+  avg_azimuth: {type: UInt16, unit: degrees, meaning: bearing between the square centres, values: 0 to 359}
+
+defects:
+  ours:
+    - {id: OURS-1, title: emptied and not rebuilt, detail: "TRUNCATE at 2026-09-22 23:59 UTC and twice more on 09-23 during the contest reload; the build had broken about two hours earlier. Only the published v1.0 file survives", fix: "rebuild to the planned shape; keep v1.0 as published"}
+    - {id: OURS-2, title: median_snr is invented, columns: [median_snr, snr_std], detail: "+10 for SSB and 0 for RTTY are anchors; a model reading them as measured SNR learns the anchor", fix: "drop the anchor (planned)"}
+    - {id: OURS-3, title: CW left out, detail: "the build takes PH and RY only; CW is about half the contest QSOs", fix: "include CW, split by mode"}
+    - {id: OURS-4, title: positions from wspr.callsign_grid, detail: "whose contest-log rows were written from these same logs (wspr.callsign_grid OURS-1)", fix: "the station's own log header or a measured WSPR/RBN position, with grid_source"}
+    - {id: OURS-5, title: the build script can't run, detail: "it asks solar.silver for date and observed_flux", fix: "rewrite against solar.silver"}
+  source: []
+
+freshness: {expected_lag: "none; rebuilt for each release", check: "the table holds rows"}
+reconciliation:
+  - {against: contest.silver, how: "spot_count summed per band equals the silver QSOs that pass the build's filters"}
+published:
+  - {where: [Hugging Face, SourceForge], conforms_to: "none: v1.0 predates the spec", figure: contest-signatures (v1.0), meaning: "the table as built before it was emptied, 5,737,139 rows, anchored SNR", query: "the published file; the table no longer holds it"}

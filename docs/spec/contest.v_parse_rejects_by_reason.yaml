@@ -1,0 +1,37 @@
+# Table spec: contest.v_parse_rejects_by_reason. Format: docs/spec/README.md.
+
+table: contest.v_parse_rejects_by_reason
+layer: meta
+status: active
+changed_in: 1.0.0
+summary: contest.parse_rejects counted by reason and contest, with an example of each. A view.
+
+derived_from:
+  tables: [contest.parse_rejects]
+  reproducible: yes; it's a view
+
+writer:
+  target: "ionis-core src/47-contest_parse_rejects.sql"
+  today:
+    - {program: 47-contest_parse_rejects.sql, repo: IONIS-AI/ionis-core, input: contest.parse_rejects, scheduled: false}
+
+consumers:
+  - {name: parser maintenance, use: "which failures to fix first"}
+
+columns:
+  reason: {type: String, meaning: the reason category, values: present}
+  contest: {type: LowCardinality(String), meaning: canonical label, values: present}
+  lines: {type: UInt64, meaning: lines with this reason, values: positive}
+  files: {type: UInt64, meaning: files with this reason, values: 1 to lines}
+  sample_line: {type: String, meaning: an example line, values: present}
+  sample_detail: {type: String, meaning: an example error, values: present}
+
+defects:
+  ours: []
+  source: []
+
+freshness: {expected_lag: none; computed when read, check: none}
+reconciliation:
+  - {against: contest.parse_rejects, how: "lines summed equal its rows"}
+published:
+  none_directly: Not published.

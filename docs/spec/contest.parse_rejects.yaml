@@ -1,0 +1,39 @@
+# Table spec: contest.parse_rejects. Format: docs/spec/README.md.
+
+table: contest.parse_rejects
+layer: meta
+status: active
+changed_in: 1.0.0
+summary: "The QSO lines the parser couldn't read, with the reason: a view over contest.bronze. 785 lines."
+
+derived_from:
+  tables: [contest.bronze]
+  reproducible: yes; it's a view
+
+writer:
+  target: "ionis-core src/47-contest_parse_rejects.sql"
+  today:
+    - {program: 47-contest_parse_rejects.sql, repo: IONIS-AI/ionis-core, input: contest.bronze, scheduled: false}
+
+consumers:
+  - {name: parser maintenance, use: "what the parser can't read yet"}
+
+columns:
+  file_path: {type: String, meaning: the log file, values: present}
+  line_no: {type: UInt32, meaning: line in the file, values: positive}
+  reason: {type: String, meaning: the reason category, values: present}
+  detail: {type: String, meaning: the parser's full error, values: present}
+  raw_line: {type: String, meaning: the line, values: a QSO line}
+  contest: {type: LowCardinality(String), meaning: canonical label, values: present}
+  source: {type: LowCardinality(String), meaning: archive directory, values: present}
+  declared_year: {type: UInt16, meaning: year the directory names, values: 2005 to now, or 0}
+
+defects:
+  ours: []
+  source: []
+
+freshness: {expected_lag: none; computed when read, check: none}
+reconciliation:
+  - {against: contest.bronze, how: "every bronze row with a parse_error, and no other"}
+published:
+  none_directly: Not published.

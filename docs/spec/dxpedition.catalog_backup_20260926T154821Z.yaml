@@ -1,0 +1,73 @@
+# Table spec: dxpedition.catalog_backup_20260926T154821Z. Format: docs/spec/README.md.
+
+table: dxpedition.catalog_backup_20260926T154821Z
+layer: bronze
+status: retired
+changed_in: 1.0.0
+summary: A hand backup of dxpedition.catalog taken 2026-09-26, identical to it, with no definition in
+  the repository.
+open: Drop it; the daily result export already backs up the catalogue.
+derived_from:
+  tables:
+  - dxpedition.catalog
+  reproducible: yes; it's a copy
+writer:
+  target: none (retired)
+  today:
+  - program: a hand copy
+    repo: none
+    input: dxpedition.catalog
+    scheduled: false
+consumers:
+- name: none
+  use: only the backup export reads it
+storage:
+  engine: MergeTree
+  partition_by: none
+  order_by:
+  - callsign
+  - start_ts
+columns:
+  callsign:
+    type: String
+    meaning: DXpedition callsign, as the catalog records it
+    values: a single callsign
+  entity:
+    type: String
+    meaning: DXCC entity
+    values: present
+  grid:
+    type: String
+    meaning: entity-level grid square
+    values: a real grid square
+  year:
+    type: UInt16
+    meaning: year of operation
+    values: 2005 to now
+  qsos:
+    type: UInt32
+    meaning: QSOs GDXF reports
+    values: positive
+  start_ts:
+    type: DateTime
+    meaning: operation start
+    values: 2005 to now
+  end_ts:
+    type: DateTime
+    meaning: operation end
+    values: after start, within 200 days (VK9NK 2020 ran 174)
+defects:
+  ours:
+  - id: OURS-1
+    title: a duplicate with no purpose
+    detail: identical to dxpedition.catalog, carrying its defects
+    fix: drop it
+  source: []
+freshness:
+  expected_lag: none (retired)
+  check: none
+reconciliation:
+- against: dxpedition.catalog
+  how: identical
+published:
+  none_directly: Not published.

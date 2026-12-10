@@ -1,0 +1,139 @@
+# Table spec: validation.sfi_audit_runs. Format: docs/spec/README.md.
+
+table: validation.sfi_audit_runs
+layer: meta
+status: active
+changed_in: 1.0.0
+summary: 'The record of the 7 solar-flux clamp audit runs (2026-02-23 to 24): one row per training run
+  under audit, with its recipe, clamp bounds, results and the measured SFI benefit and Kp cost. The record
+  of how the clamp floor was decided.'
+derived_from:
+  tables: []
+  reproducible: no; created by hand during the investigation and kept as history. Its DDL is now ionis-core
+    src/39-validation_sfi_audit.sql
+writer:
+  target: 'none: an audit history, appended by hand during the 2026-02 investigation'
+  today:
+  - program: the AUDIT-03 experiments (by hand)
+    repo: IONIS-AI/ionis-training
+    input: the audited training runs
+    scheduled: false
+consumers:
+- name: model validation history
+  use: what was audited and when
+storage:
+  engine: MergeTree
+  partition_by: none
+  order_by:
+  - audit_id
+  - run_timestamp
+columns:
+  audit_id:
+    type: String
+    meaning: audit run id
+    values: present
+  run_timestamp:
+    type: DateTime
+    meaning: run time
+    values: not in the future
+  description:
+    type: String
+    meaning: description
+    values: present
+  recipe:
+    type: String
+    meaning: training recipe
+    values: present
+  dnn_dim:
+    type: UInt8
+    meaning: trunk input dimension
+    values: positive
+  iri_buckets:
+    type: UInt8
+    meaning: 0 none, 18 ten-unit, 35 five-unit
+    values: 0, 18 or 35
+  clamp_min:
+    type: Float32
+    meaning: sidecar clamp bound
+    values: 0-10
+  clamp_max:
+    type: Float32
+    meaning: sidecar clamp bound
+    values: 0-10
+  epochs:
+    type: UInt16
+    meaning: epochs run
+    values: positive
+  best_rmse:
+    type: Float32
+    meaning: best RMSE
+    values: positive
+  best_pearson:
+    type: Float32
+    meaning: best Pearson
+    values: -1..1
+  final_sfi_benefit:
+    type: Float32
+    meaning: SFI benefit
+    values: not negative
+  final_kp_cost:
+    type: Float32
+    meaning: Kp cost
+    values: not negative
+  sun_fc1_min:
+    type: Float32
+    meaning: sidecar clamp bound
+    values: 0-10
+  sun_fc1_max:
+    type: Float32
+    meaning: sidecar clamp bound
+    values: 0-10
+  sun_fc2_min:
+    type: Float32
+    meaning: sidecar clamp bound
+    values: 0-10
+  sun_fc2_max:
+    type: Float32
+    meaning: sidecar clamp bound
+    values: 0-10
+  storm_fc1_min:
+    type: Float32
+    meaning: sidecar clamp bound
+    values: 0-10
+  storm_fc1_max:
+    type: Float32
+    meaning: sidecar clamp bound
+    values: 0-10
+  storm_fc2_min:
+    type: Float32
+    meaning: sidecar clamp bound
+    values: 0-10
+  storm_fc2_max:
+    type: Float32
+    meaning: sidecar clamp bound
+    values: 0-10
+  tst900_passed:
+    type: UInt8
+    meaning: TST-900 tests passed
+    values: at most the total
+  tst900_total:
+    type: UInt8
+    meaning: TST-900 tests run
+    values: 0-20
+  training_minutes:
+    type: Float32
+    meaning: training time
+    values: not negative
+  notes:
+    type: String
+    meaning: notes
+    values: present
+defects:
+  ours: []
+  source: []
+freshness:
+  expected_lag: none; written per audit
+  check: none
+reconciliation: []
+published:
+  none_directly: Not published.
