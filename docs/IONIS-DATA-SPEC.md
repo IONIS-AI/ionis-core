@@ -1,5 +1,7 @@
 > **Source of truth.** This file is the IONIS-AI data specification. It was moved here on 2026-09-26 from the Claude Doc "ADIF-Anchored Dimensions" (revision 43), unchanged. From now on it changes only by pull request to ionis-core; there is no other copy.
 
+> **Per table.** What each IONIS table holds, column by column, with its writer, consumers and known defects, is in [IONIS-DATA-SPEC-TABLES.md](IONIS-DATA-SPEC-TABLES.md), generated from `docs/spec/*.yaml`. This file is the design behind it.
+
 # ADIF-Anchored Dimensions
 
 Sep 26, 2026 · @Greg
