@@ -229,8 +229,9 @@ The fix package builds to this:
 - one row per logged QSO line, never aggregated; aggregation happens only in gold
 - rejected (counted per class): unreadable lines, off-band or WARC, dates outside the contest weekend, invalid callsigns
 - flagged (kept): confirmed (the other station's log holds the same contact), unconfirmed, a value the parser changed (from patches, once bronze tags them all)
+- qso_pair_id links the two sides of a mutually logged QSO, so signatures count unique contacts (one per pair, direction kept), not rows
 - the line's file and line number kept, so every row traces to bronze
-- positions only where measured, with their source; never from wspr.callsign_grid's contest-log rows, which come from these same logs
+- positions from the station's own log header (GRID-LOCATOR) or a measured WSPR or RBN position, with grid_source as in rbn.silver; never from wspr.callsign_grid's contest-log rows, which come from these same logs
 - no SNR: a contest QSO proves a path was open and says nothing about signal strength
 
 ### Derived from
@@ -307,11 +308,12 @@ Contest path signatures: every station square, worked square, HF band, UTC hour 
 The fix package builds to this:
 
 - built from contest.silver, never from bronze
-- no invented SNR: the anchor is dropped, and the signature carries QSO counts and an 'open' indicator instead; a model that wants an anchor applies it, stated, at training time
-- CW included (186.6 million CW QSOs in bronze, left out of v1.0), split by mode
+- no invented SNR: the anchor is dropped, and the signature carries QSO counts and an 'open' indicator instead; a model that wants an anchor applies it at training time and states it in the run config
+- CW included as its own mode (186.6 million of 388 million QSOs, the largest share); its omission from v1.0 is history, not repeated
+- counts are unique contacts: one per qso_pair_id, direction kept, so a QSO both stations logged can't inflate a path
 - per signature: distinct stations each side, the top station's share, a coverage count, confirmed and unconfirmed counts
 - station identity carried through (hashed when published)
-- positions only where measured; never from wspr.callsign_grid's contest-log rows
+- positions from the station's own log header or a measured WSPR or RBN position, with grid_source; never from wspr.callsign_grid's contest-log rows
 - avg_sfi and avg_kp NULL, not 0, when no solar row matches; built on solar.silver
 
 ### Derived from
@@ -365,7 +367,7 @@ MergeTree, partitioned by `none`, ordered by `(band, hour, tx_grid_4, rx_grid_4)
 | OURS-1 | emptied and not rebuilt |  | TRUNCATE at 2026-09-22 23:59 UTC and twice more on 09-23 during the contest reload; the build had broken about two hours earlier. Only the published v1.0 file survives | rebuild to the planned shape; keep v1.0 as published |
 | OURS-2 | median_snr is invented |  | +10 for SSB and 0 for RTTY are anchors; a model reading them as measured SNR learns the anchor | drop the anchor (planned) |
 | OURS-3 | CW left out |  | the build takes PH and RY only; CW is about half the contest QSOs | include CW, split by mode |
-| OURS-4 | positions from wspr.callsign_grid |  | whose contest-log rows were written from these same logs (wspr.callsign_grid OURS-1) | measured positions only |
+| OURS-4 | positions from wspr.callsign_grid |  | whose contest-log rows were written from these same logs (wspr.callsign_grid OURS-1) | the station's own log header or a measured WSPR/RBN position, with grid_source |
 | OURS-5 | the build script can't run |  | it asks solar.silver for date and observed_flux | rewrite against solar.silver |
 
 ### Freshness
