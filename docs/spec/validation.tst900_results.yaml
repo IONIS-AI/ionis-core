@@ -1,0 +1,69 @@
+# Table spec: validation.tst900_results. Format: docs/spec/README.md.
+
+table: validation.tst900_results
+layer: meta
+status: active
+summary: Per-test outcomes of the TST-900 physics gate for those audit runs (43 rows), joined on audit_id.
+derived_from:
+  tables: []
+  reproducible: no; created by hand during the investigation and kept as history. Its DDL is now ionis-core
+    src/39-validation_sfi_audit.sql
+writer:
+  target: 'none: an audit history, appended by hand during the 2026-02 investigation'
+  today:
+  - program: the AUDIT-03 experiments (by hand)
+    repo: IONIS-AI/ionis-training
+    input: the audited training runs
+    scheduled: false
+consumers:
+- name: model validation history
+  use: gate results per test
+storage:
+  engine: MergeTree
+  partition_by: none
+  order_by:
+  - audit_id
+  - test_id
+columns:
+  audit_id:
+    type: String
+    meaning: audit run
+    values: a run in sfi_audit_runs
+  run_timestamp:
+    type: DateTime
+    meaning: run time
+    values: not in the future
+  test_id:
+    type: String
+    meaning: 'a TST-900 test id: TST-9nn, a lettered variant (TST-901b, defined in ionis-validate tests/test_tst900_band_time.py),
+      or a named gate (ACID, the V26 gate in ionis-training versions/v26-alpha/tests/test_tst900_band_time.py)'
+    values: TST-9nn, TST-9nn plus a letter, or ACID
+  test_name:
+    type: String
+    meaning: test name
+    values: present
+  passed:
+    type: UInt8
+    meaning: 1 passed
+    values: 0 or 1
+  measured_value:
+    type: Float32
+    meaning: measured value
+    values: finite
+  threshold:
+    type: Float32
+    meaning: pass threshold
+    values: finite
+  notes:
+    type: String
+    meaning: notes
+    values: present
+defects:
+  ours: []
+  source: []
+freshness:
+  expected_lag: none; written per gate run
+  check: none
+reconciliation: []
+published:
+  none_directly: Not published.

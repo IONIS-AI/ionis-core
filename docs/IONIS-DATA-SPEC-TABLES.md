@@ -17,6 +17,8 @@ they hold no observations.
 | [`contest.ingest_log`](#contestingest_log) | meta | active |
 | [`contest.parse_rejects`](#contestparse_rejects) | meta | active |
 | [`contest.v_parse_rejects_by_reason`](#contestv_parse_rejects_by_reason) | meta | active |
+| [`dxpedition.catalog`](#dxpeditioncatalog) | bronze | active |
+| [`dxpedition.catalog_backup_20260926T154821Z`](#dxpeditioncatalog_backup_20260926T154821Z) | bronze | retired |
 | [`pskr.bronze`](#pskrbronze) | bronze | active |
 | [`pskr.capture_bronze`](#pskrcapture_bronze) | bronze | active |
 | [`pskr.silver`](#pskrsilver) | silver | planned |
@@ -39,6 +41,17 @@ they hold no observations.
 | [`solar.silver`](#solarsilver) | silver | active |
 | [`solar.iri_lookup`](#solariri_lookup) | gold | active |
 | [`solar.ingest_log`](#solaringest_log) | meta | active |
+| [`training.epochs`](#trainingepochs) | meta | retired |
+| [`training.runs`](#trainingruns) | meta | retired |
+| [`validation.dxpedition_contest_paths`](#validationdxpedition_contest_paths) | gold | active |
+| [`validation.model_results`](#validationmodel_results) | gold | active |
+| [`validation.quality_test_paths`](#validationquality_test_paths) | gold | active |
+| [`validation.quality_test_voacap`](#validationquality_test_voacap) | gold | active |
+| [`validation.step_i_paths`](#validationstep_i_paths) | gold | active |
+| [`validation.step_i_voacap`](#validationstep_i_voacap) | gold | active |
+| [`validation.mode_thresholds`](#validationmode_thresholds) | meta | active |
+| [`validation.sfi_audit_runs`](#validationsfi_audit_runs) | meta | active |
+| [`validation.tst900_results`](#validationtst900_results) | meta | active |
 | [`wspr.bronze`](#wsprbronze) | bronze | active |
 | [`wspr.bronze_uniform`](#wsprbronze_uniform) | bronze | active |
 | [`wspr.wsprdaemon_raw`](#wsprwsprdaemon_raw) | bronze | active |
@@ -547,6 +560,133 @@ ionis-core src/47-contest_parse_rejects.sql
 ### Reconciliation
 
 - Against **contest.parse_rejects:** lines summed equal its rows
+
+### Published
+
+Not published.
+
+## `dxpedition.catalog`
+
+**Layer:** bronze · **Status:** active
+
+The DXpedition catalogue: 346 operations to rare DXCC entities, with callsign, entity, grid and operating window, compiled from the GDXF (German DX Foundation) list. It tells the RBN and contest builds which spots are DXpeditions and where they operated.
+
+### Derived from
+
+- **GDXF DXpedition list:** operations by callsign, entity and dates. Kept: the compiled catalogue.
+
+**Reproducible:** from the GDXF list, by the catalogue scripts
+
+### Writer
+
+ionis-core scripts/populate_dxpedition_catalog.sh, with derive_dxpedition_windows.py
+
+| Today | Repo | Input | Scheduled |
+|---|---|---|---|
+| `populate_dxpedition_catalog.sh` | IONIS-AI/ionis-core | GDXF list | no |
+
+### Consumers
+
+| Consumer | Use |
+|---|---|
+| rbn.dxpedition_paths build | which RBN spots are DXpeditions, and when |
+| validation.dxpedition_contest_paths build | the same, for contest logs |
+| service-intelligence | monitoring |
+
+### Storage
+
+MergeTree, partitioned by `none`, ordered by `(callsign, start_ts)`. 
+
+### Columns
+
+| Column | Type | Unit | Meaning | Values | Empty / zero means | Checked against source |
+|---|---|---|---|---|---|---|
+| `callsign` | String |  | DXpedition callsign, as the catalog records it | a single callsign |  |  |
+| `entity` | String |  | DXCC entity | present |  |  |
+| `grid` | String |  | entity-level grid square | a real grid square |  |  |
+| `year` | UInt16 |  | year of operation | 2005 to now |  |  |
+| `qsos` | UInt32 |  | QSOs GDXF reports | positive |  |  |
+| `start_ts` | DateTime |  | operation start | 2005 to now |  |  |
+| `end_ts` | DateTime |  | operation end | after start, within 200 days (VK9NK 2020 ran 174) |  |  |
+
+### Defects: ours (to fix)
+
+| Id | Defect | Rows | Detail | Fix |
+|---|---|--:|---|---|
+| OURS-1 | 49 entries aren't a single callsign | 49 | annotations or lists ('1A0C (2012)', '3D22, 3D2V', '5R8..'); the builds split on ', ' but annotated entries never match a spot | one callsign per row; notes in their own column |
+| OURS-2 | a wrong year | 1 | E51M: 2012, for an operation 2014-03-28 to 04-10 | correct it |
+| OURS-3 | grid is the entity's, not the operation's |  | one grid per DXCC entity; see rbn.dxpedition_signatures OURS-3 | the operating location where known, flagged where it's the entity's |
+
+### Freshness
+
+- **Expected lag:** none; updated by hand
+- **Check:** none
+
+### Reconciliation
+
+
+### Published
+
+Not published.
+
+## `dxpedition.catalog_backup_20260926T154821Z`
+
+**Layer:** bronze · **Status:** retired
+
+A hand backup of dxpedition.catalog taken 2026-09-26, identical to it, with no definition in the repository.
+
+**Open:** Drop it; the daily result export already backs up the catalogue.
+
+### Derived from
+
+- Tables: `dxpedition.catalog`
+
+**Reproducible:** yes; it's a copy
+
+### Writer
+
+none (retired)
+
+| Today | Repo | Input | Scheduled |
+|---|---|---|---|
+| `a hand copy` | none | dxpedition.catalog | no |
+
+### Consumers
+
+| Consumer | Use |
+|---|---|
+| none | only the backup export reads it |
+
+### Storage
+
+MergeTree, partitioned by `none`, ordered by `(callsign, start_ts)`. 
+
+### Columns
+
+| Column | Type | Unit | Meaning | Values | Empty / zero means | Checked against source |
+|---|---|---|---|---|---|---|
+| `callsign` | String |  | DXpedition callsign, as the catalog records it | a single callsign |  |  |
+| `entity` | String |  | DXCC entity | present |  |  |
+| `grid` | String |  | entity-level grid square | a real grid square |  |  |
+| `year` | UInt16 |  | year of operation | 2005 to now |  |  |
+| `qsos` | UInt32 |  | QSOs GDXF reports | positive |  |  |
+| `start_ts` | DateTime |  | operation start | 2005 to now |  |  |
+| `end_ts` | DateTime |  | operation end | after start, within 200 days (VK9NK 2020 ran 174) |  |  |
+
+### Defects: ours (to fix)
+
+| Id | Defect | Rows | Detail | Fix |
+|---|---|--:|---|---|
+| OURS-1 | a duplicate with no purpose |  | identical to dxpedition.catalog, carrying its defects | drop it |
+
+### Freshness
+
+- **Expected lag:** none (retired)
+- **Check:** none
+
+### Reconciliation
+
+- Against **dxpedition.catalog:** identical
 
 ### Published
 
@@ -2203,6 +2343,758 @@ ReplacingMergeTree, partitioned by `none`, ordered by `(file_path)`.
 ### Reconciliation
 
 - Against **solar.dscovr_f1m_bronze, dscovr_m1m_bronze and goes_xrs_1m_bronze:** every logged file's row count equals its rows in the table
+
+### Published
+
+Not published.
+
+## `training.epochs`
+
+**Layer:** meta · **Status:** retired
+
+The per-epoch trace of each legacy training run (913 rows), frozen with training.runs.
+
+### Derived from
+
+
+**Reproducible:** no; it recorded runs as they happened
+
+### Writer
+
+none (retired)
+
+| Today | Repo | Input | Scheduled |
+|---|---|---|---|
+| `each version's trainer` | IONIS-AI/ionis-training | a training run | no |
+
+### Consumers
+
+| Consumer | Use |
+|---|---|
+| none | only the backup export reads it |
+
+### Storage
+
+MergeTree, partitioned by `none`, ordered by `(run_id, epoch)`. 
+
+### Columns
+
+| Column | Type | Unit | Meaning | Values | Empty / zero means | Checked against source |
+|---|---|---|---|---|---|---|
+| `run_id` | UUID |  | run | a run in training.runs |  |  |
+| `epoch` | UInt16 |  | epoch number | at least 1 |  |  |
+| `train_loss` | Float32 |  | training loss | finite and positive |  |  |
+| `val_loss` | Float32 |  | validation loss | finite and positive |  |  |
+| `val_rmse` | Float32 |  | validation RMSE | finite and positive |  |  |
+| `val_pearson` | Float32 |  | validation Pearson | -1..1 |  |  |
+| `sfi_benefit` | Float32 |  | SFI sidecar benefit | not negative |  |  |
+| `storm_cost` | Float32 |  | Kp sidecar storm cost | not negative |  |  |
+| `epoch_seconds` | Float32 |  | epoch wall time | positive |  |  |
+| `is_best` | UInt8 |  | 1 if lowest val_loss so far | 0 or 1 |  |  |
+| `recorded_at` | DateTime |  | insert time | not in the future |  |  |
+
+### Defects: ours (to fix)
+
+| Id | Defect | Rows | Detail | Fix |
+|---|---|--:|---|---|
+| OURS-1 | epochs with no run | 200 | two runs' epochs have no training.runs row | none; recorded, not repaired |
+
+### Freshness
+
+- **Expected lag:** none: frozen
+- **Check:** none
+
+### Reconciliation
+
+- Against **training.runs:** every run_id has a run (200 epochs don't)
+
+### Published
+
+Not published.
+
+## `training.runs`
+
+**Layer:** meta · **Status:** retired
+
+One row per training run up to the February 2026 runs (22 runs), with configuration, data range and results. Legacy: each version's trainer inserted directly. The current training pipeline records each run as a folder of files and writes no table, so this one is frozen.
+
+### Derived from
+
+
+**Reproducible:** no; it recorded runs as they happened
+
+### Writer
+
+none (retired; the pipeline records runs as files)
+
+| Today | Repo | Input | Scheduled |
+|---|---|---|---|
+| `each version's trainer (e.g. versions/v23/train_v23.py)` | IONIS-AI/ionis-training | a training run | no |
+
+### Consumers
+
+| Consumer | Use |
+|---|---|
+| none | only the backup export reads it |
+
+### Storage
+
+ReplacingMergeTree, partitioned by `none`, ordered by `(run_id)`. 
+
+### Columns
+
+| Column | Type | Unit | Meaning | Values | Empty / zero means | Checked against source |
+|---|---|---|---|---|---|---|
+| `run_id` | UUID |  | run identifier | not nil |  |  |
+| `version` | LowCardinality(String) |  | model version | present |  |  |
+| `variant` | String |  | run variant | lower-case words (may be empty) |  |  |
+| `status` | LowCardinality(String) |  | running | one of the three |  |  |
+| `hostname` | LowCardinality(String) |  | training host | present |  |  |
+| `git_sha` | String |  | commit trained from | recorded |  |  |
+| `started_at` | DateTime |  | start | not in the future |  |  |
+| `completed_at` | Nullable(DateTime) |  | end | present exactly when completed |  |  |
+| `wall_seconds` | Nullable(UInt32) |  | wall-clock seconds | present when completed |  |  |
+| `config_json` | String |  | the run's config file | recorded (not empty or {}) |  |  |
+| `dnn_dim` | UInt8 |  | trunk input dimension | positive |  |  |
+| `hidden_dim` | UInt16 |  | hidden dimension | positive |  |  |
+| `input_dim` | UInt8 |  | total input dimension | at least dnn_dim |  |  |
+| `training_epochs` | UInt16 |  | configured epochs | positive |  |  |
+| `batch_size` | UInt32 |  | batch size | positive |  |  |
+| `trunk_lr` | Float64 |  | trunk learning rate | in (0, 1) |  |  |
+| `sidecar_lr` | Float64 |  | sidecar learning rate | in (0, 1) |  |  |
+| `wspr_sample` | UInt32 |  | WSPR rows sampled | positive |  |  |
+| `rbn_full_sample` | UInt32 |  | RBN rows sampled (0 = disabled) | at most 1e9 |  |  |
+| `rbn_dx_upsample` | UInt16 |  | DXpedition upsample factor | at least 1 |  |  |
+| `contest_upsample` | UInt16 |  | contest upsample factor | at least 1 |  |  |
+| `total_train_rows` | UInt32 |  | training rows after split | positive when completed |  |  |
+| `total_val_rows` | UInt32 |  | validation rows | positive when completed |  |  |
+| `data_date_min` | Nullable(Date) |  | earliest training date | recorded when completed |  |  |
+| `data_date_max` | Nullable(Date) |  | latest training date | recorded when completed |  |  |
+| `features` | Array(String) |  | ordered feature list | not empty |  |  |
+| `val_rmse` | Nullable(Float32) |  | best validation RMSE | present when completed, positive |  |  |
+| `val_pearson` | Nullable(Float32) |  | best validation Pearson | -1..1 |  |  |
+| `sfi_benefit` | Nullable(Float32) |  | SFI sidecar benefit | not negative |  |  |
+| `storm_cost` | Nullable(Float32) |  | Kp sidecar storm cost | not negative |  |  |
+| `best_epoch` | Nullable(UInt16) |  | epoch with the lowest validation loss | within the configured epochs |  |  |
+| `tst_900_score` | String |  | TST-900 result, n/m | empty or n/m |  |  |
+| `tst_901_delta` | Nullable(Float32) |  | 10 m day/night SNR delta | within ±30 dB |  |  |
+| `notes` | String |  | free-form notes | under 10,000 characters |  |  |
+| `updated_at` | DateTime |  | version key | not before started_at |  |  |
+
+### Defects: ours (to fix)
+
+| Id | Defect | Rows | Detail | Fix |
+|---|---|--:|---|---|
+| OURS-1 | gaps in the record |  | git_sha for 1 of 22 runs; config_json empty for 4; data dates missing on 5 completed runs; 6 runs still marked running from 2026-02-23/24; one completed v26 row with zeros for epochs, learning rates and samples | none; recorded, not repaired (frozen). The pipeline's run folders replace it |
+
+### Freshness
+
+- **Expected lag:** none: frozen
+- **Check:** none
+
+### Reconciliation
+
+
+### Published
+
+Not published.
+
+## `validation.dxpedition_contest_paths`
+
+**Layer:** gold · **Status:** active
+
+Contest QSOs with a DXpedition: each contest station's logged contact with a catalogued DXpedition during its operating window. About 81,500 rows. Proven paths from rare entities, held out to check the model against a source it didn't train on.
+
+### Derived from
+
+- Tables: `contest.bronze`, `dxpedition.catalog`, `wspr.callsign_grid`
+
+**Reproducible:** yes, from those tables
+
+### Writer
+
+ionis-core scripts/populate_dxpedition_contest_paths.sh, run by hand
+
+| Today | Repo | Input | Scheduled |
+|---|---|---|---|
+| `populate_dxpedition_contest_paths.sh` | IONIS-AI/ionis-core | contest.bronze, dxpedition.catalog, wspr.callsign_grid | no |
+
+### Consumers
+
+| Consumer | Use |
+|---|---|
+| model validation | cross-source checks on rare paths |
+
+### Storage
+
+ReplacingMergeTree, partitioned by `none`, ordered by `(dxe_callsign, ctr_callsign, band, timestamp)`. 
+
+### Columns
+
+| Column | Type | Unit | Meaning | Values | Empty / zero means | Checked against source |
+|---|---|---|---|---|---|---|
+| `dxe_callsign` | String |  | DXpedition callsign (GDXF catalog) | callsign shape |  |  |
+| `dxe_entity` | String |  | DXCC entity name | present |  |  |
+| `dxe_grid` | FixedString(4) |  | DXpedition grid square (catalog) | a real grid square |  |  |
+| `ctr_callsign` | String |  | contester callsign | callsign shape |  |  |
+| `ctr_grid` | FixedString(4) |  | contester grid square (wspr.callsign_grid) | a real grid square |  |  |
+| `band` | Int32 |  | IONIS band code | 102-111 |  |  |
+| `timestamp` | DateTime |  | observation time | 2005 to now |  |  |
+| `hour_utc` | UInt8 |  | hour of timestamp | equals toHour(timestamp) |  |  |
+| `month` | UInt8 |  | month of timestamp | equals toMonth(timestamp) |  |  |
+| `day_of_year` | UInt16 |  | day of year of timestamp | equals toDayOfYear(timestamp) |  |  |
+| `contest` | LowCardinality(String) |  | contest id | present |  |  |
+| `mode` | LowCardinality(String) |  | CW | one of the four |  |  |
+| `sfi` | Float32 |  | daily SFI | 50-400 sfu |  |  |
+| `kp` | Float32 |  | daily mean Kp | 0-9 |  |  |
+| `distance_km` | Float32 |  | great-circle distance | 1-20038 km |  |  |
+| `updated_at` | DateTime |  | build time | not in the future |  |  |
+
+### Defects: ours (to fix)
+
+| Id | Defect | Rows | Detail | Fix |
+|---|---|--:|---|---|
+| OURS-1 | one row off HF | 1 | band code 5 | build from contest.silver |
+| OURS-2 | two rows with no contest | 2 |  | build from contest.silver |
+| OURS-3 | positions from wspr.callsign_grid and the entity's grid |  | inherits wspr.callsign_grid OURS-1 and dxpedition.catalog OURS-3 | measured positions, with grid_source |
+
+### Freshness
+
+- **Expected lag:** none; rebuilt by hand
+- **Check:** none
+
+### Reconciliation
+
+- Against **contest.bronze:** every row matches a logged QSO with a catalogued callsign inside its window
+
+### Published
+
+Not published.
+
+## `validation.model_results`
+
+**Layer:** gold · **Status:** active
+
+A model's predicted SNR against the observed SNR for every signature path it was scored on, with the path's solar conditions. About 33.5 million rows from the February 2026 scoring runs, PSK Reporter signatures scored twice (source pskr_sig and pskr_sig_no_override, 16.7 million each).
+
+### Derived from
+
+- Tables: `pskr.signatures`, `the scored model`
+
+**Reproducible:** only with the same model and pskr.signatures as built in February 2026
+
+### Writer
+
+ionis-training tools/score_model.py
+
+| Today | Repo | Input | Scheduled |
+|---|---|---|---|
+| `score_model.py` | IONIS-AI/ionis-training | a trained model, pskr.signatures | no |
+
+### Consumers
+
+| Consumer | Use |
+|---|---|
+| model evaluation | error by band, hour, path and source |
+
+### Storage
+
+MergeTree, partitioned by `none`, ordered by `(source, band, hour, tx_grid_4, rx_grid_4)`. 
+
+### Columns
+
+| Column | Type | Unit | Meaning | Values | Empty / zero means | Checked against source |
+|---|---|---|---|---|---|---|
+| `run_id` | UUID |  | scoring run | not nil |  |  |
+| `run_timestamp` | DateTime |  | when the run scored | not in the future |  |  |
+| `model_version` | LowCardinality(String) |  | model identifier | vNN |  |  |
+| `source` | LowCardinality(String) |  | ground-truth source | a named source |  |  |
+| `profile` | LowCardinality(String) |  | station profile for the link budget | present |  |  |
+| `tx_grid_4` | FixedString(4) |  | transmitter grid square | a real grid square |  |  |
+| `rx_grid_4` | FixedString(4) |  | receiver grid square | a real grid square |  |  |
+| `band` | Int32 |  | IONIS band code | 102-111 |  |  |
+| `hour` | UInt8 |  | UTC hour | 0-23 |  |  |
+| `month` | UInt8 |  | month | 1-12 |  |  |
+| `distance_km` | UInt32 |  | great-circle distance | 1-20038 km |  |  |
+| `azimuth` | UInt16 |  | bearing | 0-359 |  |  |
+| `actual_snr` | Float32 |  | observed SNR | within ±50 dB |  |  |
+| `actual_mode` | LowCardinality(String) |  | observed mode | a mode in validation.mode_thresholds |  |  |
+| `predicted_snr` | Float32 |  | model prediction | finite, within ±60 dB |  |  |
+| `snr_error` | Float32 |  | predicted_snr - actual_snr | equals predicted - actual |  |  |
+| `ft8_viable` | UInt8 |  | 1 if the predicted SNR clears the mode's threshold (validation.mode_thresholds) | 0 or 1 |  |  |
+| `cw_viable` | UInt8 |  | 1 if the predicted SNR clears the mode's threshold (validation.mode_thresholds) | 0 or 1 |  |  |
+| `rtty_viable` | UInt8 |  | 1 if the predicted SNR clears the mode's threshold (validation.mode_thresholds) | 0 or 1 |  |  |
+| `ssb_viable` | UInt8 |  | 1 if the predicted SNR clears the mode's threshold (validation.mode_thresholds) | 0 or 1 |  |  |
+| `mode_hit` | UInt8 |  | 1 if the model predicted viable for the actual mode | 0 or 1 |  |  |
+| `avg_sfi` | Float32 |  | SFI of the scored bucket, carried from the signature table | within 50-400 sfu |  |  |
+| `avg_kp` | Float32 |  | Kp of the scored bucket, carried from the signature table | 0-9 |  |  |
+
+### Defects: ours (to fix)
+
+| Id | Defect | Rows | Detail | Fix |
+|---|---|--:|---|---|
+| OURS-1 | fake zeros copied from pskr.signatures |  | avg_kp 0 on 41.7% of rows against 2.3% of real intervals that month; avg_sfi below 50 on 51,068 rows (down to 3.4, zeros averaged with readings). See pskr.signatures OURS-1 | score against signatures built with NULL for missed joins |
+
+### Freshness
+
+- **Expected lag:** none; written by scoring runs
+- **Check:** none
+
+### Reconciliation
+
+- Against **pskr.signatures:** one row per scored signature
+
+### Published
+
+Not published.
+
+## `validation.quality_test_paths`
+
+**Layer:** gold · **Status:** active
+
+100,000 held-out WSPR signature buckets, the ground truth for comparing IONIS with VOACAP (Step K). Each carries the path, band, hour, month, observed SNR and solar conditions.
+
+### Derived from
+
+- Tables: `wspr.signatures_v2_terrestrial`
+
+**Reproducible:** from the signatures it was sampled from, with the script's seed
+
+### Writer
+
+ionis-core scripts/populate_quality_test_paths.sh
+
+| Today | Repo | Input | Scheduled |
+|---|---|---|---|
+| `populate_quality_test_paths.sh` | IONIS-AI/ionis-core | WSPR signatures | no |
+
+### Consumers
+
+| Consumer | Use |
+|---|---|
+| the VOACAP comparison (Step K) | its ground truth |
+
+### Storage
+
+MergeTree, partitioned by `none`, ordered by `(path_id)`. 
+
+### Columns
+
+| Column | Type | Unit | Meaning | Values | Empty / zero means | Checked against source |
+|---|---|---|---|---|---|---|
+| `path_id` | UInt32 |  | sequential id | 1-100000 |  |  |
+| `tx_grid_4` | String |  | transmitter grid square | a real grid square |  |  |
+| `rx_grid_4` | String |  | receiver grid square | a real grid square |  |  |
+| `tx_lat` | Float32 |  | latitude of the grid-square centre | within ±90 |  |  |
+| `tx_lon` | Float32 |  | longitude of the grid-square centre | within ±180 |  |  |
+| `rx_lat` | Float32 |  | latitude of the grid-square centre | within ±90 |  |  |
+| `rx_lon` | Float32 |  | longitude of the grid-square centre | within ±180 |  |  |
+| `band` | Int32 |  | IONIS band code | 102-111 |  |  |
+| `freq_mhz` | Float32 |  | VOACAP frequency for the band | 1.8-30 MHz |  |  |
+| `hour` | UInt8 |  | UTC hour | 0-23 |  |  |
+| `month` | UInt8 |  | month | 1-12 |  |  |
+| `spot_count` | UInt32 |  | spots in the bucket | at least 5 |  |  |
+| `median_snr` | Float32 |  | observed median SNR | within ±50 dB |  |  |
+| `snr_std` | Float32 |  | SNR standard deviation | 0-50 |  |  |
+| `reliability` | Float32 |  | fraction of spots above -20 dB | 0-1 |  |  |
+| `avg_sfi` | Float32 |  | SFI of the bucket | a solar row was found (0 means the join missed) |  |  |
+| `avg_kp` | Float32 |  | Kp of the bucket | 0-9 |  |  |
+| `avg_distance` | UInt32 |  | mean path length | 500-20038 |  |  |
+| `ssn` | Float32 |  | derived sunspot number, max(0, (avg_sfi - 63.7) / 0.727) | equals the formula |  |  |
+
+### Defects: ours (to fix)
+
+| Id | Defect | Rows | Detail | Fix |
+|---|---|--:|---|---|
+| OURS-1 | a missed solar join as avg_sfi 0 | 2,978 | 2,974 also have avg_kp 0 | resample from v2 signatures, which carry NULL |
+| OURS-2 | burst-averaged flux | 7,488 | outside 50-400 (see solar.silver OURS-2) | resample from v2 signatures |
+| OURS-3 | three invalid grid squares | 3 | coordinates past ±90/±180 | resample from v2 signatures |
+
+### Freshness
+
+- **Expected lag:** none; fixed sample
+- **Check:** 100,000 rows
+
+### Reconciliation
+
+
+### Published
+
+Not published.
+
+## `validation.quality_test_voacap`
+
+**Layer:** gold · **Status:** active
+
+VOACAP (Method 30) predictions for the 100,000 quality_test_paths: the VOACAP side of the Step K comparison. Empty: the results were lost (OURS-1).
+
+**Open:** Re-run it; the inputs survive. Results now go to files as well as the table.
+
+### Derived from
+
+- Tables: `validation.quality_test_paths`
+
+**Reproducible:** yes: the inputs, VOACAP and its coefficients survive
+
+### Writer
+
+ionis-training scripts, writing a result file as well as the table
+
+| Today | Repo | Input | Scheduled |
+|---|---|---|---|
+| `voacap_quality_test.py` | IONIS-AI/ionis-training | validation.quality_test_paths, VOACAP | no |
+
+### Consumers
+
+| Consumer | Use |
+|---|---|
+| the IONIS-versus-VOACAP comparison | the result the site quoted |
+
+### Storage
+
+MergeTree, partitioned by `none`, ordered by `(path_id)`. 
+
+### Columns
+
+| Column | Type | Unit | Meaning | Values | Empty / zero means | Checked against source |
+|---|---|---|---|---|---|---|
+| `path_id` | UInt32 |  | matches quality_test_paths.path_id | a path in quality_test_paths |  |  |
+| `voacap_snr` | Float32 |  | VOACAP predicted SNR | finite, within ±100 dB |  |  |
+| `voacap_rel` | Float32 |  | circuit reliability | 0-1 |  |  |
+| `voacap_mufday` | Float32 |  | MUF-day fraction | 0-1 |  |  |
+
+### Defects: ours (to fix)
+
+| Id | Defect | Rows | Detail | Fix |
+|---|---|--:|---|---|
+| OURS-1 | the results are lost |  | they existed (the site quoted the Step K comparison) but were written only to this table, with no file copy and no snapshot before 2026-03-15; the table held 0 rows by 2026-09-22. When or how is not known. The project's data dictionary calls it 'never populated', which is wrong. Result tables have been exported daily since 2026-12-09 | re-run; write a result file beside the table |
+
+### Freshness
+
+- **Expected lag:** none; written by a study run
+- **Check:** holds the study's rows
+
+### Reconciliation
+
+
+### Published
+
+Not published.
+
+## `validation.step_i_paths`
+
+**Layer:** gold · **Status:** active
+
+Step I: IONIS V12 predictions for contest QSO paths, the recall head-to-head with VOACAP. Empty: the results were lost (OURS-1).
+
+**Open:** Re-run it; the inputs survive. Results now go to files as well as the table.
+
+### Derived from
+
+- Tables: `contest.bronze`
+
+**Reproducible:** yes: the inputs, VOACAP and its coefficients survive
+
+### Writer
+
+ionis-training scripts, writing a result file as well as the table
+
+| Today | Repo | Input | Scheduled |
+|---|---|---|---|
+| `score_model.py` | IONIS-AI/ionis-training | contest QSO paths, the V12 model | no |
+
+### Consumers
+
+| Consumer | Use |
+|---|---|
+| the IONIS-versus-VOACAP comparison | the result the site quoted |
+
+### Storage
+
+MergeTree, partitioned by `none`, ordered by `(year, month, mode)`. 
+
+### Columns
+
+| Column | Type | Unit | Meaning | Values | Empty / zero means | Checked against source |
+|---|---|---|---|---|---|---|
+| `tx_lat` | Float32 |  | latitude | within ±90 |  |  |
+| `tx_lon` | Float32 |  | longitude | within ±180 |  |  |
+| `rx_lat` | Float32 |  | latitude | within ±90 |  |  |
+| `rx_lon` | Float32 |  | longitude | within ±180 |  |  |
+| `freq_mhz` | Float32 |  | frequency | 1.8-30 |  |  |
+| `year` | UInt16 |  | QSO year | 2005 to now |  |  |
+| `month` | UInt8 |  | QSO month | 1-12 |  |  |
+| `hour_utc` | UInt8 |  | QSO hour | 0-23 |  |  |
+| `ssn` | Float32 |  | smoothed sunspot number | 0-400 |  |  |
+| `mode` | LowCardinality(String) |  | contest mode | CW, PH, RY or DG |  |  |
+| `ionis_snr` | Float32 |  | IONIS V12 predicted SNR | finite, within ±100 dB |  |  |
+| `threshold` | Float32 |  | mode band-open threshold | -40 to +20 |  |  |
+| `band_open` | UInt8 |  | 1 if ionis_snr >= threshold | equals the comparison |  |  |
+
+### Defects: ours (to fix)
+
+| Id | Defect | Rows | Detail | Fix |
+|---|---|--:|---|---|
+| OURS-1 | the results are lost |  | they existed (the site quoted the Step K comparison) but were written only to this table, with no file copy and no snapshot before 2026-03-15; the table held 0 rows by 2026-09-22. When or how is not known. The project's data dictionary calls it 'never populated', which is wrong. Result tables have been exported daily since 2026-12-09 | re-run; write a result file beside the table |
+
+### Freshness
+
+- **Expected lag:** none; written by a study run
+- **Check:** holds the study's rows
+
+### Reconciliation
+
+
+### Published
+
+Not published.
+
+## `validation.step_i_voacap`
+
+**Layer:** gold · **Status:** active
+
+Step I: VOACAP predictions for the same contest QSO paths. Empty: the results were lost (OURS-1).
+
+**Open:** Re-run it; the inputs survive. Results now go to files as well as the table.
+
+### Derived from
+
+- Tables: `contest.bronze`
+
+**Reproducible:** yes: the inputs, VOACAP and its coefficients survive
+
+### Writer
+
+ionis-training scripts, writing a result file as well as the table
+
+| Today | Repo | Input | Scheduled |
+|---|---|---|---|
+| `voacap_batch_runner.py` | IONIS-AI/ionis-training | contest QSO paths, VOACAP | no |
+
+### Consumers
+
+| Consumer | Use |
+|---|---|
+| the IONIS-versus-VOACAP comparison | the result the site quoted |
+
+### Storage
+
+MergeTree, partitioned by `none`, ordered by `(year, month, mode)`. 
+
+### Columns
+
+| Column | Type | Unit | Meaning | Values | Empty / zero means | Checked against source |
+|---|---|---|---|---|---|---|
+| `tx_lat` | Float32 |  | latitude | within ±90 |  |  |
+| `tx_lon` | Float32 |  | longitude | within ±180 |  |  |
+| `rx_lat` | Float32 |  | latitude | within ±90 |  |  |
+| `rx_lon` | Float32 |  | longitude | within ±180 |  |  |
+| `freq_mhz` | Float32 |  | frequency | 1.8-30 |  |  |
+| `year` | UInt16 |  | QSO year | 2005 to now |  |  |
+| `month` | UInt8 |  | QSO month | 1-12 |  |  |
+| `hour_utc` | UInt8 |  | QSO hour | 0-23 |  |  |
+| `ssn` | Float32 |  | smoothed sunspot number | 0-400 |  |  |
+| `mode` | LowCardinality(String) |  | contest mode | CW, PH, RY or DG |  |  |
+| `voacap_snr` | Float32 |  | VOACAP Method 30 SNR | finite, within ±100 dB |  |  |
+| `voacap_rel` | Float32 |  | circuit reliability | 0-1 |  |  |
+| `voacap_mufday` | Float32 |  | MUF-day fraction | 0-1 |  |  |
+| `threshold` | Float32 |  | mode band-open threshold | -40 to +20 |  |  |
+| `voacap_band_open` | UInt8 |  | 1 if voacap_snr >= threshold | equals the comparison |  |  |
+
+### Defects: ours (to fix)
+
+| Id | Defect | Rows | Detail | Fix |
+|---|---|--:|---|---|
+| OURS-1 | the results are lost |  | they existed (the site quoted the Step K comparison) but were written only to this table, with no file copy and no snapshot before 2026-03-15; the table held 0 rows by 2026-09-22. When or how is not known. The project's data dictionary calls it 'never populated', which is wrong. Result tables have been exported daily since 2026-12-09 | re-run; write a result file beside the table |
+
+### Freshness
+
+- **Expected lag:** none; written by a study run
+- **Check:** holds the study's rows
+
+### Reconciliation
+
+
+### Published
+
+Not published.
+
+## `validation.mode_thresholds`
+
+**Layer:** meta · **Status:** active
+
+The SNR each of 15 modes needs to be usable (FT8, CW, SSB...): the reference for turning a predicted SNR into 'workable or not'.
+
+### Derived from
+
+
+**Reproducible:** yes; seeded by ionis-core src/27-mode_thresholds.sql
+
+### Writer
+
+the seed in src/27-mode_thresholds.sql, applied once
+
+| Today | Repo | Input | Scheduled |
+|---|---|---|---|
+| `27-mode_thresholds.sql` | IONIS-AI/ionis-core | fixed values | no |
+
+### Consumers
+
+| Consumer | Use |
+|---|---|
+| model validation and scoring | mode viability |
+
+### Storage
+
+MergeTree, partitioned by `none`, ordered by `(mode)`. 
+
+### Columns
+
+| Column | Type | Unit | Meaning | Values | Empty / zero means | Checked against source |
+|---|---|---|---|---|---|---|
+| `mode` | String |  | ADIF mode name | present |  |  |
+| `family` | LowCardinality(String) |  | threshold family | digital, cw, rtty or phone |  |  |
+| `threshold_db` | Float32 |  | minimum SNR for a viable decode | -40 to +20 |  |  |
+| `description` | String |  | human description | present |  |  |
+
+### Defects: ours (to fix)
+
+| Id | Defect | Rows | Detail | Fix |
+|---|---|--:|---|---|
+| OURS-1 | each mode three times | 30 | the DDL seeds rows into a MergeTree and has been applied three times: 45 rows for 15 modes | a ReplacingMergeTree on mode, or seed only when empty; delete the extra rows |
+
+### Freshness
+
+- **Expected lag:** none; fixed values
+- **Check:** one row per mode
+
+### Reconciliation
+
+
+### Published
+
+Not published.
+
+## `validation.sfi_audit_runs`
+
+**Layer:** meta · **Status:** active
+
+The record of the 7 solar-flux clamp audit runs (2026-02-23 to 24): one row per training run under audit, with its recipe, clamp bounds, results and the measured SFI benefit and Kp cost. The record of how the clamp floor was decided.
+
+### Derived from
+
+
+**Reproducible:** no; created by hand during the investigation and kept as history. Its DDL is now ionis-core src/39-validation_sfi_audit.sql
+
+### Writer
+
+none: an audit history, appended by hand during the 2026-02 investigation
+
+| Today | Repo | Input | Scheduled |
+|---|---|---|---|
+| `the AUDIT-03 experiments (by hand)` | IONIS-AI/ionis-training | the audited training runs | no |
+
+### Consumers
+
+| Consumer | Use |
+|---|---|
+| model validation history | what was audited and when |
+
+### Storage
+
+MergeTree, partitioned by `none`, ordered by `(audit_id, run_timestamp)`. 
+
+### Columns
+
+| Column | Type | Unit | Meaning | Values | Empty / zero means | Checked against source |
+|---|---|---|---|---|---|---|
+| `audit_id` | String |  | audit run id | present |  |  |
+| `run_timestamp` | DateTime |  | run time | not in the future |  |  |
+| `description` | String |  | description | present |  |  |
+| `recipe` | String |  | training recipe | present |  |  |
+| `dnn_dim` | UInt8 |  | trunk input dimension | positive |  |  |
+| `iri_buckets` | UInt8 |  | 0 none, 18 ten-unit, 35 five-unit | 0, 18 or 35 |  |  |
+| `clamp_min` | Float32 |  | sidecar clamp bound | 0-10 |  |  |
+| `clamp_max` | Float32 |  | sidecar clamp bound | 0-10 |  |  |
+| `epochs` | UInt16 |  | epochs run | positive |  |  |
+| `best_rmse` | Float32 |  | best RMSE | positive |  |  |
+| `best_pearson` | Float32 |  | best Pearson | -1..1 |  |  |
+| `final_sfi_benefit` | Float32 |  | SFI benefit | not negative |  |  |
+| `final_kp_cost` | Float32 |  | Kp cost | not negative |  |  |
+| `sun_fc1_min` | Float32 |  | sidecar clamp bound | 0-10 |  |  |
+| `sun_fc1_max` | Float32 |  | sidecar clamp bound | 0-10 |  |  |
+| `sun_fc2_min` | Float32 |  | sidecar clamp bound | 0-10 |  |  |
+| `sun_fc2_max` | Float32 |  | sidecar clamp bound | 0-10 |  |  |
+| `storm_fc1_min` | Float32 |  | sidecar clamp bound | 0-10 |  |  |
+| `storm_fc1_max` | Float32 |  | sidecar clamp bound | 0-10 |  |  |
+| `storm_fc2_min` | Float32 |  | sidecar clamp bound | 0-10 |  |  |
+| `storm_fc2_max` | Float32 |  | sidecar clamp bound | 0-10 |  |  |
+| `tst900_passed` | UInt8 |  | TST-900 tests passed | at most the total |  |  |
+| `tst900_total` | UInt8 |  | TST-900 tests run | 0-20 |  |  |
+| `training_minutes` | Float32 |  | training time | not negative |  |  |
+| `notes` | String |  | notes | present |  |  |
+
+### Freshness
+
+- **Expected lag:** none; written per audit
+- **Check:** none
+
+### Reconciliation
+
+
+### Published
+
+Not published.
+
+## `validation.tst900_results`
+
+**Layer:** meta · **Status:** active
+
+Per-test outcomes of the TST-900 physics gate for those audit runs (43 rows), joined on audit_id.
+
+### Derived from
+
+
+**Reproducible:** no; created by hand during the investigation and kept as history. Its DDL is now ionis-core src/39-validation_sfi_audit.sql
+
+### Writer
+
+none: an audit history, appended by hand during the 2026-02 investigation
+
+| Today | Repo | Input | Scheduled |
+|---|---|---|---|
+| `the AUDIT-03 experiments (by hand)` | IONIS-AI/ionis-training | the audited training runs | no |
+
+### Consumers
+
+| Consumer | Use |
+|---|---|
+| model validation history | gate results per test |
+
+### Storage
+
+MergeTree, partitioned by `none`, ordered by `(audit_id, test_id)`. 
+
+### Columns
+
+| Column | Type | Unit | Meaning | Values | Empty / zero means | Checked against source |
+|---|---|---|---|---|---|---|
+| `audit_id` | String |  | audit run | a run in sfi_audit_runs |  |  |
+| `run_timestamp` | DateTime |  | run time | not in the future |  |  |
+| `test_id` | String |  | a TST-900 test id: TST-9nn, a lettered variant (TST-901b, defined in ionis-validate tests/test_tst900_band_time.py), or a named gate (ACID, the V26 gate in ionis-training versions/v26-alpha/tests/test_tst900_band_time.py) | TST-9nn, TST-9nn plus a letter, or ACID |  |  |
+| `test_name` | String |  | test name | present |  |  |
+| `passed` | UInt8 |  | 1 passed | 0 or 1 |  |  |
+| `measured_value` | Float32 |  | measured value | finite |  |  |
+| `threshold` | Float32 |  | pass threshold | finite |  |  |
+| `notes` | String |  | notes | present |  |  |
+
+### Freshness
+
+- **Expected lag:** none; written per gate run
+- **Check:** none
+
+### Reconciliation
+
 
 ### Published
 

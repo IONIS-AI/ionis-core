@@ -1,0 +1,125 @@
+# Table spec: validation.dxpedition_contest_paths. Format: docs/spec/README.md.
+
+table: validation.dxpedition_contest_paths
+layer: gold
+status: active
+summary: 'Contest QSOs with a DXpedition: each contest station''s logged contact with a catalogued DXpedition
+  during its operating window. About 81,500 rows. Proven paths from rare entities, held out to check the
+  model against a source it didn''t train on.'
+derived_from:
+  tables:
+  - contest.bronze
+  - dxpedition.catalog
+  - wspr.callsign_grid
+  reproducible: yes, from those tables
+writer:
+  target: ionis-core scripts/populate_dxpedition_contest_paths.sh, run by hand
+  today:
+  - program: populate_dxpedition_contest_paths.sh
+    repo: IONIS-AI/ionis-core
+    input: contest.bronze, dxpedition.catalog, wspr.callsign_grid
+    scheduled: false
+consumers:
+- name: model validation
+  use: cross-source checks on rare paths
+storage:
+  engine: ReplacingMergeTree
+  partition_by: none
+  order_by:
+  - dxe_callsign
+  - ctr_callsign
+  - band
+  - timestamp
+columns:
+  dxe_callsign:
+    type: String
+    meaning: DXpedition callsign (GDXF catalog)
+    values: callsign shape
+  dxe_entity:
+    type: String
+    meaning: DXCC entity name
+    values: present
+  dxe_grid:
+    type: FixedString(4)
+    meaning: DXpedition grid square (catalog)
+    values: a real grid square
+  ctr_callsign:
+    type: String
+    meaning: contester callsign
+    values: callsign shape
+  ctr_grid:
+    type: FixedString(4)
+    meaning: contester grid square (wspr.callsign_grid)
+    values: a real grid square
+  band:
+    type: Int32
+    meaning: IONIS band code
+    values: 102-111
+  timestamp:
+    type: DateTime
+    meaning: observation time
+    values: 2005 to now
+  hour_utc:
+    type: UInt8
+    meaning: hour of timestamp
+    values: equals toHour(timestamp)
+  month:
+    type: UInt8
+    meaning: month of timestamp
+    values: equals toMonth(timestamp)
+  day_of_year:
+    type: UInt16
+    meaning: day of year of timestamp
+    values: equals toDayOfYear(timestamp)
+  contest:
+    type: LowCardinality(String)
+    meaning: contest id
+    values: present
+  mode:
+    type: LowCardinality(String)
+    meaning: CW
+    values: one of the four
+  sfi:
+    type: Float32
+    meaning: daily SFI
+    values: 50-400 sfu
+  kp:
+    type: Float32
+    meaning: daily mean Kp
+    values: 0-9
+  distance_km:
+    type: Float32
+    meaning: great-circle distance
+    values: 1-20038 km
+  updated_at:
+    type: DateTime
+    meaning: build time
+    values: not in the future
+defects:
+  ours:
+  - id: OURS-1
+    title: one row off HF
+    columns:
+    - band
+    rows: 1
+    detail: band code 5
+    fix: build from contest.silver
+  - id: OURS-2
+    title: two rows with no contest
+    columns:
+    - contest
+    rows: 2
+    fix: build from contest.silver
+  - id: OURS-3
+    title: positions from wspr.callsign_grid and the entity's grid
+    detail: inherits wspr.callsign_grid OURS-1 and dxpedition.catalog OURS-3
+    fix: measured positions, with grid_source
+  source: []
+freshness:
+  expected_lag: none; rebuilt by hand
+  check: none
+reconciliation:
+- against: contest.bronze
+  how: every row matches a logged QSO with a catalogued callsign inside its window
+published:
+  none_directly: Not published.

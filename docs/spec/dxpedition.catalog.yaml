@@ -1,0 +1,93 @@
+# Table spec: dxpedition.catalog. Format: docs/spec/README.md.
+
+table: dxpedition.catalog
+layer: bronze
+status: active
+summary: 'The DXpedition catalogue: 346 operations to rare DXCC entities, with callsign, entity, grid
+  and operating window, compiled from the GDXF (German DX Foundation) list. It tells the RBN and contest
+  builds which spots are DXpeditions and where they operated.'
+derived_from:
+  sources:
+  - name: GDXF DXpedition list
+    what: operations by callsign, entity and dates
+    kept: the compiled catalogue
+  reproducible: from the GDXF list, by the catalogue scripts
+writer:
+  target: ionis-core scripts/populate_dxpedition_catalog.sh, with derive_dxpedition_windows.py
+  today:
+  - program: populate_dxpedition_catalog.sh
+    repo: IONIS-AI/ionis-core
+    input: GDXF list
+    scheduled: false
+consumers:
+- name: rbn.dxpedition_paths build
+  use: which RBN spots are DXpeditions, and when
+- name: validation.dxpedition_contest_paths build
+  use: the same, for contest logs
+- name: service-intelligence
+  use: monitoring
+storage:
+  engine: MergeTree
+  partition_by: none
+  order_by:
+  - callsign
+  - start_ts
+columns:
+  callsign:
+    type: String
+    meaning: DXpedition callsign, as the catalog records it
+    values: a single callsign
+  entity:
+    type: String
+    meaning: DXCC entity
+    values: present
+  grid:
+    type: String
+    meaning: entity-level grid square
+    values: a real grid square
+  year:
+    type: UInt16
+    meaning: year of operation
+    values: 2005 to now
+  qsos:
+    type: UInt32
+    meaning: QSOs GDXF reports
+    values: positive
+  start_ts:
+    type: DateTime
+    meaning: operation start
+    values: 2005 to now
+  end_ts:
+    type: DateTime
+    meaning: operation end
+    values: after start, within 200 days (VK9NK 2020 ran 174)
+defects:
+  ours:
+  - id: OURS-1
+    title: 49 entries aren't a single callsign
+    columns:
+    - callsign
+    rows: 49
+    detail: annotations or lists ('1A0C (2012)', '3D22, 3D2V', '5R8..'); the builds split on ', ' but
+      annotated entries never match a spot
+    fix: one callsign per row; notes in their own column
+  - id: OURS-2
+    title: a wrong year
+    columns:
+    - year
+    rows: 1
+    detail: 'E51M: 2012, for an operation 2014-03-28 to 04-10'
+    fix: correct it
+  - id: OURS-3
+    title: grid is the entity's, not the operation's
+    columns:
+    - grid
+    detail: one grid per DXCC entity; see rbn.dxpedition_signatures OURS-3
+    fix: the operating location where known, flagged where it's the entity's
+  source: []
+freshness:
+  expected_lag: none; updated by hand
+  check: none
+reconciliation: []
+published:
+  none_directly: Not published.

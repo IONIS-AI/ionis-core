@@ -1,0 +1,60 @@
+# Table spec: validation.quality_test_voacap. Format: docs/spec/README.md.
+
+table: validation.quality_test_voacap
+layer: gold
+status: active
+summary: 'VOACAP (Method 30) predictions for the 100,000 quality_test_paths: the VOACAP side of the Step
+  K comparison. Empty: the results were lost (OURS-1).'
+open: Re-run it; the inputs survive. Results now go to files as well as the table.
+derived_from:
+  tables:
+  - validation.quality_test_paths
+  reproducible: 'yes: the inputs, VOACAP and its coefficients survive'
+writer:
+  target: ionis-training scripts, writing a result file as well as the table
+  today:
+  - program: voacap_quality_test.py
+    repo: IONIS-AI/ionis-training
+    input: validation.quality_test_paths, VOACAP
+    scheduled: false
+consumers:
+- name: the IONIS-versus-VOACAP comparison
+  use: the result the site quoted
+storage:
+  engine: MergeTree
+  partition_by: none
+  order_by:
+  - path_id
+columns:
+  path_id:
+    type: UInt32
+    meaning: matches quality_test_paths.path_id
+    values: a path in quality_test_paths
+  voacap_snr:
+    type: Float32
+    meaning: VOACAP predicted SNR
+    values: finite, within ±100 dB
+  voacap_rel:
+    type: Float32
+    meaning: circuit reliability
+    values: 0-1
+  voacap_mufday:
+    type: Float32
+    meaning: MUF-day fraction
+    values: 0-1
+defects:
+  ours:
+  - id: OURS-1
+    title: the results are lost
+    detail: they existed (the site quoted the Step K comparison) but were written only to this table,
+      with no file copy and no snapshot before 2026-03-15; the table held 0 rows by 2026-09-22. When or
+      how is not known. The project's data dictionary calls it 'never populated', which is wrong. Result
+      tables have been exported daily since 2026-12-09
+    fix: re-run; write a result file beside the table
+  source: []
+freshness:
+  expected_lag: none; written by a study run
+  check: holds the study's rows
+reconciliation: []
+published:
+  none_directly: Not published.
