@@ -1,6 +1,6 @@
 # IONIS data spec: tables
 
-**IONIS Data Spec 1.0.0.** Changes are listed in [docs/spec/CHANGELOG.md](spec/CHANGELOG.md).
+**IONIS Data Spec 1.1.0.** Changes are listed in [docs/spec/CHANGELOG.md](spec/CHANGELOG.md).
 
 Generated from `docs/spec/*.yaml` by `docs/spec/specgen.py`. Don't edit this page; edit the YAML.
 The design behind it is in [IONIS-DATA-SPEC.md](IONIS-DATA-SPEC.md).
@@ -865,7 +865,7 @@ Not published yet; pskr.silver will feed the public figures.
 
 ## `pskr.silver`
 
-**Layer:** silver · **Status:** planned · **Changed in:** 1.0.0
+**Layer:** silver · **Status:** planned · **Changed in:** 1.1.0
 
 Every PSK Reporter spot that's a real observation, one row per spot, cleaned and flagged but never aggregated, with what's known about it stated per era. Not built yet. A separate, noisier source than WSPR: never pooled with WSPR SNR.
 
@@ -879,7 +879,7 @@ The fix package builds to this:
 - rejected (not in silver, counted per class): clocks off by years or at epoch zero, SNR outside ±50, off every amateur band, unparsable lines, capture event lines
 - flagged (kept): position imputed, position missing, singleton, a repeat of the same spot
 - SNR labelled with its mode; the decoder isn't in the feed, so the mix is stated, not corrected
-- station identity kept on every row
+- station identity kept on every row, for internal use only (training, analysis); never published, plain or hashed (PSK Reporter permission, see pskr.signatures)
 
 ### Derived from
 
@@ -930,11 +930,11 @@ one curation program, defined by the fix package
 
 ### Published
 
-Not published itself; ham-stats.com's PSK Reporter figures move here from bronze.
+Not published itself, and never as rows: the PSK Reporter permission covers aggregated signatures only. ham-stats.com's PSK Reporter figures move here from bronze, as aggregates.
 
 ## `pskr.signatures`
 
-**Layer:** gold · **Status:** active · **Changed in:** 1.0.0
+**Layer:** gold · **Status:** active · **Changed in:** 1.1.0
 
 PSK Reporter propagation signatures for February 2026 only: every sender square, receiver square, HF band, UTC hour and month with at least 3 spots, reduced to the median SNR. About 8.4 million rows, built once on 2026-02-26. Published as the PSKR signatures dataset (v1.0).
 
@@ -948,10 +948,12 @@ The fix package builds to this:
 - collector-era rows go in only where grid_quality is measured; imputed grids stay out of signatures (flagged in silver, usable for analysis, never presented as measured)
 - the set grows as the capture accumulates (about 34 million lines a day), so each release states its date range
 - kept a separate source: PSK Reporter SNR mixes WSJT-X, JTDX and other decoders and is never pooled with WSPR SNR without its own normalisation
-- per signature: distinct senders, distinct receivers, the top station's share, a coverage count
-- station identity carried through (hashed when published)
+- per signature: distinct senders, distinct receivers, the top station's share, a coverage count; counts only
+- no station identifier in anything published, plain or hashed: a consistent pseudonym would let one operator's activity be followed, which the PSK Reporter permission excludes. Station ids may be used internally (training), from pskr.silver, never published
+- a published cell needs at least 3 distinct transmitting stations; a one-station cell is that operator's activity. Cells below the threshold are dropped or merged, and counted
+- published dimensions fixed to grid-pair × band × hour × month, as the permission states
 - avg_sfi and avg_kp NULL, not 0, when no solar row matches; built on solar.silver
-- split by mode (FT8, FT4, WSPR, CW...), never one pool
+- split by mode (FT8, FT4, WSPR, CW...) internally; publishing a mode dimension is checked with the PSK Reporter operator first, as is any new count field
 
 ### Derived from
 
@@ -1018,7 +1020,9 @@ MergeTree, partitioned by `none`, ordered by `(band, hour, tx_grid_4, rx_grid_4)
 
 | Figure | Where | Conforms to | Meaning | Query |
 |---|---|---|---|---|
-| pskr-signatures (v1.0) | SourceForge | none: v1.0 predates the spec | this table as built, February 2026 only, defects above included | `SELECT * FROM pskr.signatures` |
+| pskr-signatures (v1.0) | SourceForge | none: v1.0 predates the spec | this table as built, February 2026 only, defects above included. No callsigns; cells need 3 spots, not 3 stations, so a cell may hold one station (the 3-station rule applies from v2) | `SELECT * FROM pskr.signatures` |
+
+**Terms for pskr-signatures (v1.0):** PSK Reporter permission from its operator (email, 2026-03-02). Will distribute: aggregated signatures only (median SNR, spot count, reliability per grid-pair × band × hour × month); callsigns stripped during aggregation; no individual spots recoverable; CC BY 4.0 with attribution to Philip Gladstone and Tom Sevart (M0LTE) for the MQTT feed. Will NOT distribute: raw spots; individual callsign data; anything that could identify a specific operator's activity.
 
 ## `pskr.capture_ingest_log`
 
