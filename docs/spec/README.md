@@ -52,5 +52,7 @@ A change to a table's entry sets its `changed_in` to the new version, and adds a
 
 **A published dataset names the spec version it was built to.** Its dataset card (Hugging Face,
 Zenodo or SourceForge) says, for example, "IONIS Data Spec 1.x", and its `published` entry here
-carries the same as `conforms_to`. The v1.0 datasets were built before the spec existed, so they
+carries the same as `conforms_to`, which `--check` requires on every entry published to a dataset
+or model platform (Hugging Face, Zenodo, SourceForge). Site figures come from gold tables, which
+already carry the spec version, so they may leave it out. The v1.0 datasets were built before the spec existed, so they
 say `none: v1.0 predates the spec`. Their defects are recorded in the tables they came from.
