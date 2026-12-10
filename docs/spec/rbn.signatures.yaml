@@ -3,7 +3,7 @@
 table: rbn.signatures
 layer: gold
 status: active
-changed_in: 1.0.0
+changed_in: 1.1.0
 summary: >-
   RBN propagation signatures: every transmitter square, skimmer square, HF band, UTC hour and month
   with at least 3 CW, RTTY or PSK31 spots from 2009 to 2025, reduced to the median skimmer SNR and
@@ -17,7 +17,8 @@ planned:
   - "built from rbn.silver, never from bronze"
   - "same-square cells (groundwave) flagged, not dropped (decided 2026-12-10)"
   - "per signature: distinct transmitters, distinct skimmers, the top station's share, a coverage count"
-  - "station identity carried through (hashed when published)"
+  - "no station identifier of any kind in anything published, plain or hashed (the GDPR statement: a pseudonym is still personal data). Station ids stay in silver and internal, unpublished training extracts"
+  - "at least 3 distinct transmitting stations per published cell; cells below that are dropped or merged, and counted"
   - "station squares from measured positions only; contest-log grids and invented subsquares never used (wspr.callsign_grid OURS-1)"
   - "avg_sfi NULL, not 0, when no solar row matches; built on solar.silver's burst-screened flux"
   - "RBN SNR kept as its own measure, never pooled with WSPR SNR without its own normalisation"
@@ -68,4 +69,4 @@ freshness: {expected_lag: none; rebuilt for each release, check: none}
 reconciliation:
   - {against: rbn.bronze, how: "spot_count summed per band equals the bronze spots that pass the build's filters and have both squares"}
 published:
-  - {where: [SourceForge], conforms_to: "none: v1.0 predates the spec", figure: rbn-signatures (v1.0), meaning: "this table as built for v1.0, defects above included", query: "SELECT * FROM rbn.signatures"}
+  - {privacy: "anonymised in part: no station identifier. The 3-station rule applies from v2; v1.0 cells need 3 spots, not stations", where: [SourceForge], conforms_to: "none: v1.0 predates the spec", figure: rbn-signatures (v1.0), meaning: "this table as built for v1.0, defects above included", query: "SELECT * FROM rbn.signatures"}

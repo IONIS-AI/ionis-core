@@ -3,7 +3,7 @@
 table: rbn.dxpedition_signatures
 layer: gold
 status: active
-changed_in: 1.0.0
+changed_in: 1.1.0
 summary: >-
   Signatures of DXpedition paths: the RBN spots in rbn.dxpedition_paths, reduced the same way as
   rbn.signatures, with a floor of 5 spots. About 260,000 rows from rare and remote entities that
@@ -15,7 +15,8 @@ planned:
   - "built from rbn.silver, never from bronze"
   - "same-square cells (groundwave) flagged, not dropped (decided 2026-12-10)"
   - "per signature: distinct transmitters, distinct skimmers, the top station's share, a coverage count"
-  - "station identity carried through (hashed when published)"
+  - "privacy exemption for the transmitter (decided 2026-12-10): a DXpedition is a publicly announced group operation whose purpose is to be heard, so the expedition is published by name. A DXpedition publishes its own call and grid. We publish that, and the grids the network heard it in. Receivers appear only as grids, and each cell needs ≥ 3 distinct receivers. Never published: individual QSO logs (Club Log uploads etc.), which are the operators' own records."
+  - "cells with fewer than 3 distinct receivers are dropped or merged, and counted (the transmitter rule does not apply)"
   - "station squares from measured positions only; contest-log grids and invented subsquares never used (wspr.callsign_grid OURS-1)"
   - "avg_sfi NULL, not 0, when no solar row matches; built on solar.silver's burst-screened flux"
   - "RBN SNR kept as its own measure, never pooled with WSPR SNR without its own normalisation"
@@ -64,4 +65,4 @@ freshness: {expected_lag: none; rebuilt for each release, check: none}
 reconciliation:
   - {against: rbn.dxpedition_paths, how: "spot_count summed per band equals the paths that pass the build's filters"}
 published:
-  - {where: [Hugging Face, SourceForge], conforms_to: "none: v1.0 predates the spec", figure: dxpedition-signatures (v1.0), meaning: "this table as built for v1.0, defects above included", query: "SELECT * FROM rbn.dxpedition_signatures"}
+  - {privacy: "v1.0: no station identifier. From v2, the DXpedition exemption: A DXpedition publishes its own call and grid. We publish that, and the grids the network heard it in. Receivers appear only as grids, and each cell needs ≥ 3 distinct receivers. Never published: individual QSO logs (Club Log uploads etc.), which are the operators' own records.", where: [Hugging Face, SourceForge], conforms_to: "none: v1.0 predates the spec", figure: dxpedition-signatures (v1.0), meaning: "this table as built for v1.0, defects above included", query: "SELECT * FROM rbn.dxpedition_signatures"}

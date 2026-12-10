@@ -4,7 +4,7 @@
 table: pskr.silver
 layer: silver
 status: planned
-changed_in: 1.0.0
+changed_in: 1.1.0
 summary: >-
   Every PSK Reporter spot that's a real observation, one row per spot, cleaned and flagged but never
   aggregated, with what's known about it stated per era. Not built yet. A separate, noisier source
@@ -29,7 +29,7 @@ planned:
   - "rejected (not in silver, counted per class): clocks off by years or at epoch zero, SNR outside ±50, off every amateur band, unparsable lines, capture event lines"
   - "flagged (kept): position imputed, position missing, singleton, a repeat of the same spot"
   - "SNR labelled with its mode; the decoder isn't in the feed, so the mix is stated, not corrected"
-  - "station identity kept on every row"
+  - "station identity kept on every row, for internal use only (training, analysis); never published, plain or hashed (PSK Reporter permission, see pskr.signatures)"
 
 columns:
   era: {type: "Enum: capture, collector", meaning: which recording the row comes from, values: one of the two}
@@ -57,4 +57,6 @@ freshness: {expected_lag: "as pskr.capture_bronze, plus the curation run", check
 reconciliation:
   - {against: "pskr.capture_bronze and pskr.bronze", how: "silver rows plus rejected rows (by class) equal the two bronze tables' message rows"}
 published:
-  none_directly: Not published itself; ham-stats.com's PSK Reporter figures move here from bronze.
+  none_directly: >-
+    Not published itself, and never as rows: the PSK Reporter permission covers aggregated signatures
+    only. ham-stats.com's PSK Reporter figures move here from bronze, as aggregates.

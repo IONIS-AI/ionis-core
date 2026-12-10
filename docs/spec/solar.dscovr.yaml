@@ -4,7 +4,7 @@
 table: solar.dscovr
 layer: bronze
 status: active
-changed_in: 1.0.0
+changed_in: 1.1.0
 summary: 'NOAA SWPC''s real-time solar wind, one row per minute: the interplanetary magnetic field and
   the plasma speed, density and temperature, from whichever spacecraft at L1 is active (DSCOVR, ACE or
   SOLAR-1). About 340,000 rows. Published as the DSCOVR dataset (v1.0).'
@@ -118,6 +118,7 @@ defects:
     title: the feed's responses aren't kept
     detail: nothing to rebuild a row from
     fix: keep each poll as a raw file
+  - {id: OURS-4, title: "published from bronze: the v1.0 dscovr dataset (SourceForge) and ham-stats.com's solar-wind panel", detail: "published figures come only from gold tables, without station identifiers (the spec's privacy rule)", fix: "publish from solar.silver; v1.0 stays as published"}
   source:
   - id: SOURCE-1
     title: two spacecraft for one minute
@@ -131,14 +132,5 @@ reconciliation:
 - against: solar.dscovr_m1m_bronze and dscovr_f1m_bronze
   how: where they overlap, minute values agree within the real-time feed's precision (not yet checked)
 published:
-- where:
-  - SourceForge
-  figure: dscovr (v1.0)
-  conforms_to: 'none: v1.0 predates the spec'
-  meaning: this table as exported, 0 for missing before 2026-09-24
-  query: SELECT * FROM solar.dscovr FINAL
-- where:
-  - ham-stats.com
-  figure: solar-wind panel
-  meaning: the latest minutes
-  query: SELECT * FROM solar.dscovr FINAL ORDER BY time DESC LIMIT 60
+  none_directly: >-
+    Not published under the spec's rule. Today it is the v1.0 dscovr dataset (SourceForge) and ham-stats.com's solar-wind panel (OURS-4).
