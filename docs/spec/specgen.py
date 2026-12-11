@@ -187,7 +187,10 @@ def schema_rows(specs):
                     raise ValueError(f"{spec['table']}: {name!r} names a table with no spec")
                 out += columns(by_name[m.group(1)], seen + (spec["table"],))
                 continue
-            typ = str(col["type"]).strip()
+            raw = (col or {}).get("type")
+            if not isinstance(raw, str) or not raw.strip():
+                raise ValueError(f"{spec['table']}.{name}: a column needs a type")
+            typ = raw.strip()
             kind = ""
             if typ.endswith(" ALIAS"):
                 typ, kind = typ[: -len(" ALIAS")].strip(), "ALIAS"

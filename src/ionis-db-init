@@ -158,6 +158,11 @@ stamp_version() {
         return 1
     fi
 
+    if $DRY_RUN; then
+        printf "  ${YELLOW}[DRY-RUN]${NC} Would record %s v%s unless it is already the latest\n" "$component" "$version"
+        return 0
+    fi
+
     # Once per version: a rerun of the same version records nothing new.
     local latest
     latest=$($CH_CLIENT --param_c="$component" -q "SELECT version FROM data_mgmt.lab_versions WHERE component = {c:String} ORDER BY installed_at DESC LIMIT 1 FORMAT TSVRaw" </dev/null 2>/dev/null) || {
@@ -170,11 +175,6 @@ stamp_version() {
     fi
 
     local query="INSERT INTO data_mgmt.lab_versions (component, version, notes) SELECT {c:String}, {v:String}, 'Stamped by ionis-db-init'"
-
-    if $DRY_RUN; then
-        printf "  ${YELLOW}[DRY-RUN]${NC} Would execute: %s\n" "$query"
-        return 0
-    fi
 
     if $CH_CLIENT --param_c="$component" --param_v="$version" -q "$query" </dev/null 2>/dev/null; then
         printf "  ${GREEN}[OK]${NC} Recorded %s v%s in data_mgmt.lab_versions\n" "$component" "$version"
