@@ -22,6 +22,7 @@ CREATE TABLE IF NOT EXISTS contest.ingest_log (
     file_path    String                  COMMENT 'Relative path: cq-ww/2005cw/k1abc.log',
     file_size    UInt64                  COMMENT 'File size in bytes at load time',
     row_count    UInt64                  COMMENT 'Rows loaded (0 for primed entries)',
+    skipped_rows UInt64 DEFAULT 0        COMMENT 'QSO lines the parser could not read; loaded as parse-failed rows, so counted in row_count',
     loaded_at    DateTime DEFAULT now()  COMMENT 'When loaded (UTC)',
     elapsed_ms   UInt32                  COMMENT 'Processing time ms',
     hostname     LowCardinality(String)  COMMENT 'Host that performed the load'

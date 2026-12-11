@@ -1,6 +1,6 @@
 # IONIS data spec: tables
 
-**IONIS Data Spec 2.1.0.** Changes are listed in [docs/spec/CHANGELOG.md](spec/CHANGELOG.md).
+**IONIS Data Spec 3.0.0.** Changes are listed in [docs/spec/CHANGELOG.md](spec/CHANGELOG.md).
 
 Generated from `docs/spec/*.yaml` by `docs/spec/specgen.py`. Don't edit this page; edit the YAML.
 The design behind it is in [IONIS-DATA-SPEC.md](IONIS-DATA-SPEC.md).
@@ -72,7 +72,7 @@ they hold no observations.
 
 ## `contest.bronze`
 
-**Layer:** bronze · **Status:** active · **Changed in:** 2.1.0
+**Layer:** bronze · **Status:** active · **Changed in:** 3.0.0
 
 Every QSO line of every Cabrillo log in the contest archive: 824,860 public logs from 18 major HF contests, 2005 to 2026, with each line's file, line number and raw text beside the parsed fields. About 388 million rows. Each row is a two-way contact both stations logged: proof that a path was open, with no measured signal strength.
 
@@ -123,7 +123,7 @@ MergeTree, partitioned by `declared_year`, ordered by `(source, file_path, line_
 | `line_no` | UInt32 |  | the line in the file | positive |  |  |
 | `declared_year` | UInt16 |  | the year the directory names | 2005 to now | 0: the directory names none |  |
 | `raw_line` | String |  | the line as the file holds it, without a CRLF terminator | a QSO line |  |  |
-| `patches` | Array(LowCardinality(String)) |  | every change made to read the line, and facts found | changes: glued-qso-tag, glued-mode, band-designator, call-upcased, mode-upcased, nbsp-replaced, call-from-header, their-call-positional, time-z-dropped, time-seconds-dropped, time-digits-cut, time-zero-padded, date-us-format, frequency-fraction-dropped; facts: off-declared-year, timestamp-unrepresentable, parse-failed | the line was read as written |  |
+| `patches` | Array(LowCardinality(String)) |  | every change made to read the line, and facts found | changes: glued-qso-tag, glued-mode, band-designator, call-upcased, mode-upcased, nbsp-replaced, call-from-header, their-call-positional, time-z-dropped, time-seconds-dropped, time-digits-cut, time-zero-padded, date-us-format, frequency-fraction-dropped; facts: off-declared-year, timestamp-unrepresentable, parse-failed | no change named: the typed columns are as written, except that whitespace between fields is not kept (an exchange of several fields is rejoined with single spaces); raw_line is the line verbatim |  |
 | `parse_error` | String |  | why the line couldn't be read | empty on a read line |  |  |
 
 ### Defects: ours (to fix)
@@ -160,7 +160,7 @@ Not published under the spec's rule. Today ham-stats.com counts this table for i
 
 ## `contest.log_metadata`
 
-**Layer:** bronze · **Status:** active · **Changed in:** 2.1.0
+**Layer:** bronze · **Status:** active · **Changed in:** 3.0.0
 
 The header of every Cabrillo log: contest, year, logging program, operator categories, location, claimed score and QSO count, one row per log; a file holding several logs gives one row each. The logging station's callsign, club and name are never stored, by design, so a row can't be traced to its log. Category, contest and location values are upper-cased (ASCII letters only), as readers group on them.
 
@@ -192,7 +192,7 @@ MergeTree, partitioned by `none`, ordered by `(contest, year, logger, mode)`.
 
 | Column | Type | Unit | Meaning | Values | Empty / zero means | Checked against source |
 |---|---|---|---|---|---|---|
-| `contest` | LowCardinality(String) |  | the CONTEST header as the logger wrote it ('CQ-WW-SSB 2005'), not the canonical label bronze uses | present |  |  |
+| `contest` | LowCardinality(String) |  | the CONTEST header upper-cased ('CQ-WW-SSB 2005'), not the canonical label bronze uses | free text | the log has no CONTEST header (SOURCE-1) |  |
 | `year` | UInt16 |  | year of the log | 2005 to now |  |  |
 | `mode` | LowCardinality(String) |  | CATEGORY-MODE upper-cased, or when absent the archive directory's (CW, SSB, RTTY, DIGI) | free text |  |  |
 | `created_by_raw` | String |  | the CREATED-BY header as written | free text |  |  |
@@ -413,7 +413,7 @@ MergeTree, partitioned by `none`, ordered by `(band, hour, tx_grid_4, rx_grid_4)
 
 ## `contest.ingest_log`
 
-**Layer:** meta · **Status:** active · **Changed in:** 2.1.0
+**Layer:** meta · **Status:** active · **Changed in:** 3.0.0
 
 The load log for contest.bronze, one row per Cabrillo log loaded.
 
@@ -446,7 +446,7 @@ ReplacingMergeTree, partitioned by `none`, ordered by `(file_path)`.
 | Column | Type | Unit | Meaning | Values | Empty / zero means | Checked against source |
 |---|---|---|---|---|---|---|
 | `file_path` | String |  | the log file in the archive | contest/year/file.log |  |  |
-| `file_size` | UInt64 | bytes | its size when loaded | positive |  |  |
+| `file_size` | UInt64 | bytes | its size when loaded | 0 or more; 0 for an empty file (ww-digi/2019/w6rig.log) |  |  |
 | `rows_read` | Nullable(UInt64) |  | rows read from the file: row_count + the sum of rejects | at least row_count | NULL: not measured (a loader that does not record reconciliation yet, or a load before spec 1.2.0) |  |
 | `row_count` | UInt64 |  | QSO lines loaded; every line is a row, unreadable ones as parse-failed | 0 or more; 0 for a file with no QSO line |  |  |
 | `rejects` | Map(String, UInt64) |  | rows not loaded, by reason (e.g. 'frequency negative') | reason to a positive count | empty: nothing rejected |  |
