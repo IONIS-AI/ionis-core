@@ -198,7 +198,10 @@ def schema_rows(specs):
     for spec in sorted(specs, key=lambda s: s["table"]):
         if spec["status"] != "active":
             continue
-        for name, typ, kind in columns(spec):
+        cols = columns(spec)
+        if not cols:
+            raise ValueError(f"{spec['table']}: an active table with no columns")
+        for name, typ, kind in cols:
             for v in (spec["table"], name, typ):
                 if "\t" in v or "\n" in v:
                     raise ValueError(f"{spec['table']}: a tab or newline in {v!r}")
