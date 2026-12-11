@@ -3,7 +3,7 @@
 table: wspr.wsprdaemon_noise
 layer: bronze
 status: active
-changed_in: 4.0.0
+changed_in: 4.2.0
 summary: >-
   WsprDaemon's noise table as wsprdaemon.org serves it: the noise each receiver measured on each band
   every two minutes, in WsprDaemon's units, one row per receiver and band. The input for silver's
@@ -16,7 +16,7 @@ derived_from:
   reproducible: yes, from the daily files
 
 writer:
-  target: wsprdaemon-ingest, loading the daily files the WsprDaemon downloader keeps (not built yet)
+  target: wsprdaemon-ingest, loading the whole-day files wsprdaemon-download keeps (ionis-apps 4.17.0), a day once it is 8 days old
   today:
     - {program: wsprdaemon-ingest, repo: IONIS-AI/ionis-apps, input: "the daily Parquet files, through ClickHouse's Parquet reader", scheduled: false}
 
@@ -42,9 +42,10 @@ columns:
 
 defects:
   ours: []
-  source: []
+  source:
+    - {id: SOURCE-1, title: "noise rows that reach WsprDaemon after the day is fetched", rows: "under 0.01% of a day", detail: "a day is fetched once, at 8 days old. Over the 60 days to 2026-12-11, 2.2 thousand of 57 million noise rows arrived more than 7 days late; those after the fetch are not in the file", curation: "none; no second fetch for now"}
 
-freshness: {expected_lag: "none until the WsprDaemon downloader runs", check: none}
+freshness: {expected_lag: "8 days: a day is fetched once it is 8 days old (SOURCE-1)", check: none}
 reconciliation:
   - {against: the daily files, how: "wspr.wsprdaemon_ingest_log: each file's footer row count = rows loaded from it, none rejected"}
   - {against: wspr.wsprdaemon_ingest_log, how: "row counts per file_path sum to the table's rows"}

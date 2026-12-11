@@ -1,5 +1,5 @@
 Name:           ionis-core
-Version:        4.11.0
+Version:        4.12.0
 Release:        1%{?dist}
 Summary:        Core database schemas for the IONIS propagation analysis system
 
@@ -111,6 +111,14 @@ echo "------------------------------------------------------------"
 %{_datadir}/%{name}/pg/*.sql
 
 %changelog
+* Fri Dec 11 2026 KI7MT <ki7mt@yahoo.com> - 4.12.0-1
+- IONIS Data Spec 4.2.0: wspr.wsprdaemon_raw azimuth and rx_azimuth are Float32 (src/52), since
+  WsprDaemon serves Float32 in its later files and Int16 would cut a fraction off; src/53 changes an
+  existing table in place, keeping every value. Rows that reach WsprDaemon after a day is fetched
+  are recorded as SOURCE-8 (spots) and SOURCE-1 (noise).
+- ionis-db-init validates against data/expected-schema.tsv, generated from the spec, instead of a
+  list in the script; --validate-only checks without applying; the version stamp is written once,
+  on a clean run.
 * Fri Dec 11 2026 KI7MT <ki7mt@yahoo.com> - 4.11.0-1
 - IONIS Data Spec 4.1.0: src/50 gives an existing pskr.capture_bronze the corrected comment on extra.
   wspr.wsprdaemon_raw states each mode's time grid and adds SOURCE-7 (23 spots off their mode's

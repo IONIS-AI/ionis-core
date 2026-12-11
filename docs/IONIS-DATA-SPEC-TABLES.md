@@ -1,6 +1,6 @@
 # IONIS data spec: tables
 
-**IONIS Data Spec 4.1.0.** Changes are listed in [docs/spec/CHANGELOG.md](spec/CHANGELOG.md).
+**IONIS Data Spec 4.2.0.** Changes are listed in [docs/spec/CHANGELOG.md](spec/CHANGELOG.md).
 
 Generated from `docs/spec/*.yaml` by `docs/spec/specgen.py`. Don't edit this page; edit the YAML.
 The design behind it is in [IONIS-DATA-SPEC.md](IONIS-DATA-SPEC.md).
@@ -3302,7 +3302,7 @@ Not published.
 
 ## `wspr.wsprdaemon_noise`
 
-**Layer:** bronze · **Status:** active · **Changed in:** 4.0.0
+**Layer:** bronze · **Status:** active · **Changed in:** 4.2.0
 
 WsprDaemon's noise table as wsprdaemon.org serves it: the noise each receiver measured on each band every two minutes, in WsprDaemon's units, one row per receiver and band. The input for silver's opportunity rows (a receiver listening and a transmitter active, but no decode). Empty until a WsprDaemon downloader (not built yet) keeps its files.
 
@@ -3314,7 +3314,7 @@ WsprDaemon's noise table as wsprdaemon.org serves it: the noise each receiver me
 
 ### Writer
 
-wsprdaemon-ingest, loading the daily files the WsprDaemon downloader keeps (not built yet)
+wsprdaemon-ingest, loading the whole-day files wsprdaemon-download keeps (ionis-apps 4.17.0), a day once it is 8 days old
 
 | Today | Repo | Input | Scheduled |
 |---|---|---|---|
@@ -3348,9 +3348,15 @@ MergeTree, partitioned by `toYYYYMM(time)`, ordered by `(time, site, receiver, b
 | `source` | LowCardinality(String) |  | where the row came from | wsprdaemon |  |  |
 | `ingested_at` | DateTime | UTC | when the row was loaded (our load time) | not in the future |  |  |
 
+### Defects: source (garbage in, handled by curation)
+
+| Id | What arrives | Columns | Rows | Curation |
+|---|---|---|--:|---|
+| SOURCE-1 | noise rows that reach WsprDaemon after the day is fetched a day is fetched once, at 8 days old. Over the 60 days to 2026-12-11, 2.2 thousand of 57 million noise rows arrived more than 7 days late; those after the fetch are not in the file |  | under 0.01% of a day | none; no second fetch for now |
+
 ### Freshness
 
-- **Expected lag:** none until the WsprDaemon downloader runs
+- **Expected lag:** 8 days: a day is fetched once it is 8 days old (SOURCE-1)
 - **Check:** none
 
 ### Reconciliation
@@ -3364,19 +3370,19 @@ Not published.
 
 ## `wspr.wsprdaemon_raw`
 
-**Layer:** bronze · **Status:** active · **Changed in:** 4.1.0
+**Layer:** bronze · **Status:** active · **Changed in:** 4.2.0
 
 WsprDaemon's spots table as wsprdaemon.org serves it: every column, WsprDaemon's units, one row per receiver. Kept separate from wspr.bronze and tagged with its source, never merged into it. Its first content is minutes 0-9 of the months WSPRnet under-reported (2023-10 to 2025-05), which restore about half of what WSPRnet's export lost for WsprDaemon receivers: 21,979,802 rows from 52 days so far.
 
 ### Derived from
 
-- **WsprDaemon spot database (its spots table):** one Parquet file per UTC day, under a spots* folder (today spots-minute-0-9, minutes 0-9 only). Kept: every file unaltered.
+- **WsprDaemon spot database (its spots table):** one Parquet file per UTC day, under a spots* folder: spots, whole days fetched by wsprdaemon-download from wsprdaemon.org's public servers, each with a fetch record; spots-minute-0-9, the earlier extract of minutes 0-9. Kept: every file unaltered.
 
 **Reproducible:** yes, from the daily files
 
 ### Writer
 
-wsprdaemon-ingest, loading the daily files a WsprDaemon downloader keeps (the downloader is not built yet; until then the 52 files already on disk).
+wsprdaemon-ingest, loading the whole-day files wsprdaemon-download keeps (ionis-apps 4.17.0), a day once it is 8 days old.
 
 | Today | Repo | Input | Scheduled |
 |---|---|---|---|
@@ -3407,8 +3413,8 @@ MergeTree, partitioned by `toYYYYMM(time)`, ordered by `(time, rx_sign, tx_sign)
 | `tx_lon` | Float32 | degrees | transmitter longitude | -180 to +180 | -999: unknown |  |
 | `tx_loc` | LowCardinality(String) |  | transmitter's Maidenhead locator | 4 or 6 characters |  |  |
 | `distance` | Int32 | km | short-path great-circle distance | 0 to 20038 | -999: unknown |  |
-| `azimuth` | Int16 | degrees | short-path bearing | 0 to 360 | -999: unknown |  |
-| `rx_azimuth` | Int16 | degrees | short-path bearing | 0 to 360 | -999: unknown |  |
+| `azimuth` | Float32 | degrees | short-path bearing | 0 to 360 | -999: unknown |  |
+| `rx_azimuth` | Float32 | degrees | short-path bearing | 0 to 360 | -999: unknown |  |
 | `frequency` | UInt64 | Hz | received frequency | frequency_mhz in Hz |  |  |
 | `power` | Int8 | dBm | transmitter power | 0 to 60 |  |  |
 | `snr` | Int8 | dB in 2.5 kHz | signal-to-noise ratio | -50 to +50 |  |  |
@@ -3447,6 +3453,7 @@ MergeTree, partitioned by `toYYYYMM(time)`, ordered by `(time, rx_sign, tx_sign)
 |---|---|--:|---|---|
 | OURS-1 | two columns carry nothing | 21,979,802 | id was 0 on every row and the table recorded no load time. The 0 was ours: WsprDaemon's id is an ALIAS (a hash of the spot), which a SELECT * export never includes, and our loader filled the missing column with 0. ingested_at held WsprDaemon's 1970-01-01 default | id is the same ALIAS WsprDaemon uses; WsprDaemon's ingested_at is kept as wd_ingested_at and ingested_at is our load time (4.0.0); the reload rebuilds the table so |
 | OURS-2 | the loader isn't merged |  | wsprdaemon-backfill.sh was on an unmerged ionis-apps branch, and downloaded and loaded in one step | wsprdaemon-ingest, packaged in ionis-apps-wspr, loads the kept files with a per-file load log; downloading is a separate downloader's job (4.0.0) |
+| OURS-3 | azimuths held narrower than served | 0 | WsprDaemon serves them as Int16 in its early files and Float32 in later ones (2023 on); held as Int16, a fraction would be cut off on load without a word. None was: every value so far is a whole degree or -999 | Float32, which holds both exactly; src/53 changes an existing table in place (4.2.0) |
 
 ### Defects: source (garbage in, handled by curation)
 
@@ -3459,11 +3466,12 @@ MergeTree, partitioned by `toYYYYMM(time)`, ordered by `(time, rx_sign, tx_sign)
 | SOURCE-5 | power outside 0-60 or SNR outside ±50 | power, snr | 651 | reject from silver |
 | SOURCE-6 | the same spot from more than one upload same time, receiver, transmitter and band |  | 8,487,909 | flag as a re-upload in silver; the deduplicated view keeps one |
 | SOURCE-7 | a start minute off the mode's transmission grid 15 WSPR-2 and 4 FST4W-120 on odd minutes, 4 FST4W-300 at :01 or :03 (measured on the minute 0-9 extract) | time, code | 23 | reject from silver |
+| SOURCE-8 | spots that reach WsprDaemon after the day is fetched a day is fetched once, at 8 days old. Over the 60 days to 2026-12-11, of spots with a real arrival time 7.6% arrived more than 1 day late, 4.3% more than 2 days, 12 thousand of 158 million more than 7 days, at most 30 days; those after the fetch are not in the file. A quarter of the rows carry WsprDaemon's ingested_at default (1970-01-01), so their arrival is unknown |  | about 0.01% of a day | none; no second fetch for now |
 
 ### Freshness
 
-- **Expected lag:** none until the WsprDaemon downloader runs; today a fixed range within 2023-10 to 2025-05
-- **Check:** 52 days loaded, 21,979,802 rows
+- **Expected lag:** 8 days: a day is fetched once it is 8 days old (SOURCE-8)
+- **Check:** today the minute 0-9 extract: 52 days, 21,979,802 rows, until the whole-day reload
 
 ### Reconciliation
 
