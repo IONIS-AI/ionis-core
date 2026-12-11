@@ -4,7 +4,7 @@
 table: rbn.bronze
 layer: bronze
 status: active
-changed_in: 1.1.0
+changed_in: 2.0.0
 summary: >-
   Every Reverse Beacon Network spot, one row per line of RBN's daily archive files, as RBN sent it:
   CW, RTTY and PSK signals decoded by skimmers worldwide, with the SNR each skimmer measured.
@@ -33,14 +33,14 @@ columns:
   de_call: {type: String, meaning: the skimmer's callsign as RBN sends it, values: present}
   de_pfx: {type: String, meaning: the skimmer's DXCC prefix, values: present}
   de_cont: {type: FixedString(2), meaning: the skimmer's continent, values: "AF, AN, AS, EU, NA, OC or SA"}
-  frequency: {type: UInt32, unit: kHz, meaning: "spot frequency in whole kHz; RBN sends tenths, which are dropped (OURS-1)", values: 135 kHz to 2.4 GHz}
+  frequency: {type: UInt64, unit: Hz, meaning: "spot frequency, exactly as RBN sent it (kHz with a tenth). Before 2.0.0: whole kHz, the tenth dropped (OURS-1)", values: 135 kHz to 2.4 GHz}
   band: {type: Int32, meaning: "IONIS band code, computed from the full-precision frequency", values: an amateur band}
   dx_call: {type: String, meaning: the spotted station's callsign as RBN sends it, values: a callsign shape}
   dx_pfx: {type: String, meaning: the spotted station's DXCC prefix, values: present}
   dx_cont: {type: FixedString(2), meaning: the spotted station's continent, values: "AF, AN, AS, EU, NA, OC or SA"}
   spot_type: {type: LowCardinality(String), meaning: what the skimmer heard, values: "CQ, BEACON, DX or NCDXF B"}
   snr: {type: Int16, unit: dB, meaning: "SNR as the skimmer measures it; not comparable with WSPR's SNR in 2500 Hz", values: -50 to 100}
-  speed: {type: UInt16, meaning: "CW words per minute or RTTY baud", values: 0 to 100, empty_means: "0: absent, or negative in the source (OURS-3)"}
+  speed: {type: Int16, meaning: "CW words per minute or RTTY baud, as sent", values: 0 to 100; negative values are the source's, empty_means: "0: absent"}
   tx_mode: {type: LowCardinality(String), meaning: the mode as RBN sends it, values: "CW, RTTY, PSK31 and others", empty_means: "empty before 2011: RBN sent no mode"}
 
 defects:
@@ -53,16 +53,33 @@ defects:
         RBN sends 0.1 kHz (7032.9); the loader truncates to whole kHz on purpose, recorded only in
         a code comment. 67% of spots lose a tenth. band is unaffected. Anything matching RBN spots to
         contest QSO frequencies loses the skimmer's real resolution. Recoverable from the raw files.
-      fix: store frequency in Hz (or tenths of a kHz)
+      fix: "frequency in Hz, UInt64 (2.0.0). An existing table is reloaded from the daily files and swapped in (fleet-ops rbn-reload.yml)"
     - id: OURS-2
       title: 2026-01-01 to 02-18 loaded more than once
       rows: 58078732
       detail: >-
         2026-01-01 to 02-12 is held three times, 02-13 to 02-18 twice. The load log keeps one row
         per file and each reload replaced the previous record, so the log can't show it happened.
-      fix: delete the extra copies; the loader refuses a file already loaded unless the old rows are removed first
-    - {id: OURS-3, title: a negative speed is stored as 0, columns: [speed], detail: "the source value is lost", fix: "keep it as sent (signed), or NULL"}
-    - {id: OURS-4, title: the DDL calls the truncated frequency "RBN native", columns: [frequency], detail: "RBN's native form has tenths", fix: correct the comment with OURS-1}
+      fix: "the reload holds each day once. rbn-ingest now refuses a file whose time range the table already holds without a log record: the old --full meant to drop the day first but looked for rbndata-YYYYMMDD.zip, which RBN files are not called, so it never dropped anything"
+    - {id: OURS-3, title: a negative speed is stored as 0, columns: [speed], detail: "the source value is lost", fix: "speed Int16, kept as sent (2.0.0), with the reload"}
+    - {id: OURS-4, title: the DDL calls the truncated frequency "RBN native", columns: [frequency], detail: "RBN's native form has tenths", fix: "corrected in src/10 (2.0.0)"}
+    - id: OURS-6
+      title: 2009-02-26 was never loaded and 2009-02-25 is held twice
+      rows: 11558
+      detail: >-
+        20090226.zip carries two CSVs, 20090225.csv (a byte-identical copy of 20090225.zip) and then
+        20090226.csv. The loader read only the first member, so 2009-02-25 was loaded twice (5,627
+        rows) and 2009-02-26's 5,931 spots never.
+      fix: rbn-ingest loads the member named for the zip's own day and counts the other as a reject; the reload applies it
+    - id: OURS-7
+      title: a spot exactly on a band edge can be put outside the band
+      columns: [band]
+      rows: 8
+      detail: >-
+        The loader divided the kHz value in floating point, so 5287.2 kHz became 5.287199999... MHz,
+        just below 60 m's lower edge (5.2872 in the WSPR segment table), and band was coded as outside
+        every allocation. 8 spots, on 2021-11-27 and 2026-11-23 among others; the frequency is right.
+      fix: "band is computed from the exact integer Hz (5287200 / 1e6 is exactly 60 m's edge, 5.2872), not from kHz divided in floating point; the reload applies it"
     - {id: OURS-5, title: "ham-stats.com publishes its RBN totals from this bronze table", detail: "published figures come only from gold tables, without station identifiers (the spec's privacy rule)", fix: "the totals come from a gold table (#67)"}
   source:
     - {id: SOURCE-1, title: padded junk callsigns from one skimmer, columns: [dx_call], rows: 86683, detail: "e.g. 'US8AR        <'", curation: reject from silver}

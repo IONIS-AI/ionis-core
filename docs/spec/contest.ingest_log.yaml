@@ -3,7 +3,7 @@
 table: contest.ingest_log
 layer: meta
 status: active
-changed_in: 1.0.0
+changed_in: 1.2.0
 summary: The load log for contest.bronze, one row per Cabrillo log loaded.
 
 derived_from:
@@ -24,7 +24,9 @@ storage: {engine: ReplacingMergeTree, partition_by: none, order_by: [file_path]}
 columns:
   file_path: {type: String, meaning: the log file in the archive, values: contest/year/file.log}
   file_size: {type: UInt64, unit: bytes, meaning: its size when loaded, values: positive}
+  rows_read: {type: Nullable(UInt64), meaning: "rows read from the file: row_count + the sum of rejects", values: "at least row_count", empty_means: "NULL: not measured (a loader that does not record reconciliation yet, or a load before spec 1.2.0)"}
   row_count: {type: UInt64, meaning: QSO lines loaded, values: positive}
+  rejects: {type: "Map(String, UInt64)", meaning: "rows not loaded, by reason (e.g. 'frequency negative')", values: "reason to a positive count", empty_means: "empty: nothing rejected"}
   skipped_rows: {type: UInt64, meaning: QSO lines the parser couldn't read, values: at most row_count}
   loaded_at: {type: DateTime, unit: UTC, meaning: when it was loaded, values: not in the future}
   elapsed_ms: {type: UInt32, unit: ms, meaning: how long the load took, values: under 10 minutes}
@@ -36,6 +38,7 @@ defects:
 
 freshness: {expected_lag: as contest.bronze, check: none}
 reconciliation:
+  - {against: the file itself, how: "rows_read = row_count + the sum of rejects, for every file with rows_read; the loader refuses to record a file whose numbers do not add up"}
   - {against: contest.bronze, how: "row counts sum to the table's rows"}
 published:
   none_directly: Not published.
