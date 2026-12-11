@@ -1,6 +1,6 @@
 # IONIS data spec: tables
 
-**IONIS Data Spec 1.2.0.** Changes are listed in [docs/spec/CHANGELOG.md](spec/CHANGELOG.md).
+**IONIS Data Spec 2.0.0.** Changes are listed in [docs/spec/CHANGELOG.md](spec/CHANGELOG.md).
 
 Generated from `docs/spec/*.yaml` by `docs/spec/specgen.py`. Don't edit this page; edit the YAML.
 The design behind it is in [IONIS-DATA-SPEC.md](IONIS-DATA-SPEC.md).
@@ -1140,7 +1140,7 @@ Not published.
 
 ## `rbn.bronze`
 
-**Layer:** bronze · **Status:** active · **Changed in:** 1.1.0
+**Layer:** bronze · **Status:** active · **Changed in:** 2.0.0
 
 Every Reverse Beacon Network spot, one row per line of RBN's daily archive files, as RBN sent it: CW, RTTY and PSK signals decoded by skimmers worldwide, with the SNR each skimmer measured. About 2.44 billion rows, 2009-02-21 to yesterday.
 
@@ -1179,26 +1179,26 @@ MergeTree, partitioned by `toYYYYMM(timestamp)`, ordered by `(timestamp, band, d
 | `de_call` | String |  | the skimmer's callsign as RBN sends it | present |  |  |
 | `de_pfx` | String |  | the skimmer's DXCC prefix | present |  |  |
 | `de_cont` | FixedString(2) |  | the skimmer's continent | AF, AN, AS, EU, NA, OC or SA |  |  |
-| `frequency` | UInt32 | kHz | spot frequency in whole kHz; RBN sends tenths, which are dropped (OURS-1) | 135 kHz to 2.4 GHz |  |  |
+| `frequency` | UInt64 | Hz | spot frequency, exactly as RBN sent it (kHz with a tenth). Before 2.0.0: whole kHz, the tenth dropped (OURS-1) | 135 kHz to 2.4 GHz |  |  |
 | `band` | Int32 |  | IONIS band code, computed from the full-precision frequency | an amateur band |  |  |
 | `dx_call` | String |  | the spotted station's callsign as RBN sends it | a callsign shape |  |  |
 | `dx_pfx` | String |  | the spotted station's DXCC prefix | present |  |  |
 | `dx_cont` | FixedString(2) |  | the spotted station's continent | AF, AN, AS, EU, NA, OC or SA |  |  |
 | `spot_type` | LowCardinality(String) |  | what the skimmer heard | CQ, BEACON, DX or NCDXF B |  |  |
 | `snr` | Int16 | dB | SNR as the skimmer measures it; not comparable with WSPR's SNR in 2500 Hz | -50 to 100 |  |  |
-| `speed` | UInt16 |  | CW words per minute or RTTY baud | 0 to 100 | 0: absent, or negative in the source (OURS-3) |  |
+| `speed` | Int16 |  | CW words per minute or RTTY baud, as sent | 0 to 100; negative values are the source's | 0: absent |  |
 | `tx_mode` | LowCardinality(String) |  | the mode as RBN sends it | CW, RTTY, PSK31 and others | empty before 2011: RBN sent no mode |  |
 
 ### Defects: ours (to fix)
 
 | Id | Defect | Rows | Detail | Fix |
 |---|---|--:|---|---|
-| OURS-1 | frequency drops RBN's tenth of a kHz | 1,586,796,704 | RBN sends 0.1 kHz (7032.9); the loader truncates to whole kHz on purpose, recorded only in a code comment. 67% of spots lose a tenth. band is unaffected. Anything matching RBN spots to contest QSO frequencies loses the skimmer's real resolution. Recoverable from the raw files. | planned: frequency in Hz, UInt64 (data/rbn_bronze_reload.sql), by reloading from the daily files and swapping the table in; a major spec version at the swap |
+| OURS-1 | frequency drops RBN's tenth of a kHz | 1,586,796,704 | RBN sends 0.1 kHz (7032.9); the loader truncates to whole kHz on purpose, recorded only in a code comment. 67% of spots lose a tenth. band is unaffected. Anything matching RBN spots to contest QSO frequencies loses the skimmer's real resolution. Recoverable from the raw files. | frequency in Hz, UInt64 (2.0.0). An existing table is reloaded from the daily files and swapped in (fleet-ops rbn-reload.yml) |
 | OURS-2 | 2026-01-01 to 02-18 loaded more than once | 58,078,732 | 2026-01-01 to 02-12 is held three times, 02-13 to 02-18 twice. The load log keeps one row per file and each reload replaced the previous record, so the log can't show it happened. | the reload holds each day once. rbn-ingest now refuses a file whose time range the table already holds without a log record: the old --full meant to drop the day first but looked for rbndata-YYYYMMDD.zip, which RBN files are not called, so it never dropped anything |
-| OURS-3 | a negative speed is stored as 0 |  | the source value is lost | planned: speed Int16, kept as sent, with the reload |
-| OURS-4 | the DDL calls the truncated frequency "RBN native" |  | RBN's native form has tenths | corrected with OURS-1, at the swap |
+| OURS-3 | a negative speed is stored as 0 |  | the source value is lost | speed Int16, kept as sent (2.0.0), with the reload |
+| OURS-4 | the DDL calls the truncated frequency "RBN native" |  | RBN's native form has tenths | corrected in src/10 (2.0.0) |
 | OURS-6 | 2009-02-26 was never loaded and 2009-02-25 is held twice | 11,558 | 20090226.zip carries two CSVs, 20090225.csv (a byte-identical copy of 20090225.zip) and then 20090226.csv. The loader read only the first member, so 2009-02-25 was loaded twice (5,627 rows) and 2009-02-26's 5,931 spots never. | rbn-ingest loads the member named for the zip's own day and counts the other as a reject; the reload applies it |
-| OURS-7 | a spot exactly on a band edge can be put outside the band | 8 | The loader divided the kHz value in floating point, so 5287.2 kHz became 5.287199999... MHz, just below 60 m's lower edge (5.2872 in the WSPR segment table), and band was coded as outside every allocation. 8 spots, on 2021-11-27 and 2026-11-23 among others; the frequency is right. | rbn-ingest converts to exact Hz before classifying; the reload applies it |
+| OURS-7 | a spot exactly on a band edge can be put outside the band | 8 | The loader divided the kHz value in floating point, so 5287.2 kHz became 5.287199999... MHz, just below 60 m's lower edge (5.2872 in the WSPR segment table), and band was coded as outside every allocation. 8 spots, on 2021-11-27 and 2026-11-23 among others; the frequency is right. | band is computed from the exact integer Hz (5287200 / 1e6 is exactly 60 m's edge, 5.2872), not from kHz divided in floating point; the reload applies it |
 | OURS-5 | ham-stats.com publishes its RBN totals from this bronze table |  | published figures come only from gold tables, without station identifiers (the spec's privacy rule) | the totals come from a gold table (#67) |
 
 ### Defects: source (garbage in, handled by curation)

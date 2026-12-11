@@ -4,7 +4,15 @@ Versions follow the rule in [README.md](README.md#versions): patch for wording o
 a new table, column, defect or planned target, major when an existing column's meaning or a layer
 rule changes.
 
-## 1.2.0 (2026-12)
+## 2.0.0 (2026-12)
+
+**Major: rbn.bronze changes two columns' meaning.**
+- `frequency` UInt32 whole kHz → **UInt64 Hz**, so RBN's tenth of a kHz is kept (OURS-1).
+- `speed` UInt16 → **Int16**, so a negative speed is kept as sent instead of 0 (OURS-3).
+src/10 creates the new layout. An existing table moves by fleet-ops `rbn-reload.yml`: every daily
+file is reloaded into a table beside it, compared day by day, then swapped in. Readers of
+rbn.bronze.frequency that expect kHz divide by 1000 (populate_dxpedition_paths.sh does, by the
+column's type).
 
 **Load reconciliation**. Each bronze load log (wspr, rbn, contest, pskr capture) gains
 `rows_read` and `rejects`: every row read from a raw file is loaded or rejected for a counted reason,
@@ -20,9 +28,7 @@ measured, whenever the file was loaded.
 - **rbn.bronze OURS-7** (new): a spot exactly on a band edge (5287.2 kHz) was put outside the band
   by a floating-point division; 8 spots.
 - **rbn.bronze OURS-1..4** name their fix: Hz, signed speed, the reload, and the cause of the triple
-  load (a partition drop that matched no file name). The new layout is a planned target
-  (data/rbn_bronze_reload.sql). rbn.bronze stays as specified until the reload is swapped in, and the
-  change of frequency's unit is then a major version.
+  load (a partition drop that matched no file name).
 
 ## 1.1.0 (2026-12)
 
