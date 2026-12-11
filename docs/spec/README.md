@@ -2,7 +2,9 @@
 
 One YAML file per IONIS table, named after the table (`wspr.bronze.yaml`). These files are the spec;
 [`../IONIS-DATA-SPEC-TABLES.md`](../IONIS-DATA-SPEC-TABLES.md) is generated from them by `specgen.py`.
-`specgen.py --check` fails when a spec is incomplete or the page is out of date.
+It also generates [`data/expected-schema.tsv`](../../data/expected-schema.tsv), every active table's
+columns and types, which `ionis-db-init` checks the database against. `specgen.py --check` fails when a
+spec is incomplete or either file is out of date.
 
 **This is the IONIS Data Spec.** Its version is in [`VERSION`](VERSION), and its changes are in
 [`CHANGELOG.md`](CHANGELOG.md). The spec has its own version, separate from ionis-core's software
