@@ -9,11 +9,15 @@ rule changes.
 **Load reconciliation**. Each bronze load log (wspr, rbn, contest, pskr capture) gains
 `rows_read` and `rejects`: every row read from a raw file is loaded or rejected for a counted reason,
 so `rows_read = row_count + rejects` for each file, and raw rows = bronze rows + rejects for each
-source. The loaders refuse to record a file whose numbers do not add up.
+source. A loader that records them refuses to record a file whose numbers do not add up. Today that
+is rbn-ingest only; the WSPR, contest and PSK Reporter loaders follow. `rows_read` NULL means not
+measured, whenever the file was loaded.
 - **rbn.bronze OURS-6** (new): 2009-02-26 was never loaded and 2009-02-25 is held twice; one zip
   carries two days and only the first was read.
 - **rbn.bronze OURS-1..4** name their fix: Hz, signed speed, the reload, and the cause of the triple
-  load (a partition drop that matched no file name). The columns change when the reload is swapped in.
+  load (a partition drop that matched no file name). The new layout is a planned target
+  (data/rbn_bronze_reload.sql). rbn.bronze stays as specified until the reload is swapped in, and the
+  change of frequency's unit is then a major version.
 
 ## 1.1.0 (2026-12)
 

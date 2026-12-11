@@ -109,6 +109,16 @@ clickhouse-client --host "$CH_HOST" --query \
     "TRUNCATE TABLE IF EXISTS rbn.dxpedition_paths"
 echo ""
 
+# rbn.bronze.frequency is whole kHz until the RBN reload, Hz after it (UInt64).
+# rbn.dxpedition_paths.frequency stays whole kHz either way.
+FREQ_TYPE=$(clickhouse-client --host "$CH_HOST" --query \
+    "SELECT type FROM system.columns WHERE database = 'rbn' AND table = 'bronze' AND name = 'frequency'")
+case "$FREQ_TYPE" in
+    UInt32) FREQ_KHZ="r.frequency" ;;
+    UInt64) FREQ_KHZ="toUInt32(intDiv(r.frequency, 1000))" ;;
+    *) echo "rbn.bronze.frequency is '$FREQ_TYPE', neither the kHz nor the Hz layout; stopping" >&2; exit 1 ;;
+esac
+
 echo "Cross-referencing RBN × DXpedition catalog..."
 T0=$(date +%s)
 
@@ -122,7 +132,7 @@ clickhouse-client --host "$CH_HOST" --query "
         r.de_call                             AS skimmer_call,
         cg.grid_4                             AS skimmer_grid,
         r.band,
-        r.frequency,
+        ${FREQ_KHZ}                           AS frequency,
         r.snr,
         r.tx_mode,
         'rbn-dxpedition-synthesis'            AS source_type

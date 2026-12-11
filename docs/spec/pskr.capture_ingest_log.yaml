@@ -23,7 +23,7 @@ storage: {engine: ReplacingMergeTree, partition_by: none, order_by: [file_path]}
 columns:
   file_path: {type: String, meaning: the capture file, values: "YYYY/MM/DD/capture-HHMMSS.jsonl.gz"}
   file_size: {type: UInt64, unit: bytes, meaning: its size when loaded, values: positive}
-  rows_read: {type: Nullable(UInt64), meaning: "rows read from the file: row_count + the sum of rejects", values: "at least row_count", empty_means: "NULL: loaded before reconciliation was recorded (spec 1.2.0)"}
+  rows_read: {type: Nullable(UInt64), meaning: "rows read from the file: row_count + the sum of rejects", values: "at least row_count", empty_means: "NULL: not measured (a loader that does not record reconciliation yet, or a load before spec 1.2.0)"}
   row_count: {type: UInt64, meaning: lines loaded, equal to the lines in the file, values: positive}
   rejects: {type: "Map(String, UInt64)", meaning: "rows not loaded, by reason (e.g. 'frequency negative')", values: "reason to a positive count", empty_means: "empty: nothing rejected"}
   skipped_rows: {type: UInt64, meaning: lines not loaded, values: "0 (none so far)"}
