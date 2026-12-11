@@ -127,10 +127,11 @@ spec_columns() {
     printf '%s\n' "$SCHEMA" | awk -F'\t' -v t="$1" 'BEGIN{OFS="\t"} $1==t {print $2, $3, $4}'
 }
 
-# The same, as the database has them. Kind is ALIAS or empty, as the spec records it.
+# The same, as the database has them. Kind is ALIAS, MATERIALIZED or empty, as the spec records it;
+# a DEFAULT column is written like any other, so it is empty.
 live_columns() {
     $CH_CLIENT --param_db="$1" --param_tbl="$2" -q "
-        SELECT name, type, if(default_kind = 'ALIAS', 'ALIAS', '')
+        SELECT name, type, if(default_kind IN ('ALIAS', 'MATERIALIZED'), default_kind, '')
         FROM system.columns WHERE database = {db:String} AND table = {tbl:String}
         ORDER BY position FORMAT TSVRaw" </dev/null
 }
@@ -226,7 +227,10 @@ if ! SCHEMA_RAW=$(cat -- "$SCHEMA_FILE" 2>/dev/null); then
     exit 1
 fi
 SCHEMA=$(printf '%s\n' "$SCHEMA_RAW" | grep -v '^#' || true)
-if [ -z "$SCHEMA" ] || ! printf '%s\n' "$SCHEMA" | awk -F'\t' 'NF != 4 || $1 !~ /^[A-Za-z0-9_]+\.[A-Za-z0-9_]+$/ || $2 == "" || $3 == "" {bad = 1} END {exit bad}'; then
+# The generator writes "# rows: N"; a file cut short at a table boundary would otherwise pass.
+SCHEMA_ROWS=$(printf '%s\n' "$SCHEMA_RAW" | sed -n 's/^# rows: \([0-9][0-9]*\)$/\1/p' | head -1)
+if [ -z "$SCHEMA" ] || [ -z "$SCHEMA_ROWS" ] || [ "$(printf '%s\n' "$SCHEMA" | wc -l)" -ne "$SCHEMA_ROWS" ] ||
+   ! printf '%s\n' "$SCHEMA" | awk -F'\t' 'NF != 4 || $1 !~ /^[A-Za-z0-9_]+\.[A-Za-z0-9_]+$/ || $2 == "" || $3 == "" || $4 !~ /^(|ALIAS|MATERIALIZED)$/ {bad = 1} END {exit bad}'; then
     printf "${RED}[ERROR]${NC} Schema file is empty or malformed: %s\n" "$SCHEMA_FILE" >&2
     exit 1
 fi
