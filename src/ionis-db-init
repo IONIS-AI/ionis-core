@@ -152,16 +152,16 @@ stamp_version() {
 
     printf "${BLUE}[STAMP]${NC} Recording version in database...\n"
 
+    if $DRY_RUN; then
+        printf "  ${YELLOW}[DRY-RUN]${NC} Would record %s v%s unless it is already the latest\n" "$component" "$version"
+        return 0
+    fi
+
     # Ensure lab_versions table exists
     if ! table_exists "data_mgmt" "lab_versions"; then
         printf "  ${YELLOW}[WARN]${NC} Table data_mgmt.lab_versions does not exist.\n"
         printf "  ${YELLOW}[WARN]${NC} Run full init first, or apply 06-lab_versions.sql\n"
         return 1
-    fi
-
-    if $DRY_RUN; then
-        printf "  ${YELLOW}[DRY-RUN]${NC} Would record %s v%s unless it is already the latest\n" "$component" "$version"
-        return 0
     fi
 
     # Once per version: a rerun of the same version records nothing new.
