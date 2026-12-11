@@ -3,7 +3,7 @@
 table: wspr.wsprdaemon_raw
 layer: bronze
 status: active
-changed_in: 4.1.0
+changed_in: 4.2.0
 summary: >-
   WsprDaemon's spots table as wsprdaemon.org serves it: every column, WsprDaemon's units, one row
   per receiver. Kept separate from wspr.bronze and tagged with its source, never merged into it. Its
@@ -13,13 +13,18 @@ summary: >-
 
 derived_from:
   sources:
-    - {name: WsprDaemon spot database (its spots table), what: "one Parquet file per UTC day, under a spots* folder (today spots-minute-0-9, minutes 0-9 only)", kept: every file unaltered}
-  reproducible: yes, from the daily files
+    - {name: WsprDaemon spot database (its spots table), what: "one Parquet file per UTC day, under a spots* folder: spots, whole days fetched by wsprdaemon-download from wsprdaemon.org's public servers, each with a fetch record; spots-minute-0-9, the earlier extract of minutes 0-9", kept: every file unaltered}
+  reproducible: >-
+    yes, from the daily files, one file per table and day: the loader refuses two files for a day,
+    or a day another file already holds. The whole days replace the extract by a --full reload into
+    new tables from spots/ (and noise/), with the extract outside the loader's folder, unaltered;
+    the swap waits until every day the live table holds has its whole day in the new one, compared
+    column by column with the azimuths cast to Float32.
 
 writer:
   target: >-
-    wsprdaemon-ingest, loading the daily files a WsprDaemon downloader keeps (the downloader is
-    not built yet; until then the 52 files already on disk).
+    wsprdaemon-ingest, loading the whole-day files wsprdaemon-download keeps (ionis-apps 4.17.0), a
+    day once it is 8 days old.
   today:
     - {program: wsprdaemon-ingest, repo: IONIS-AI/ionis-apps, input: "the daily Parquet files, through ClickHouse's Parquet reader", scheduled: false}
 
@@ -40,8 +45,8 @@ columns:
   tx_lon: {type: Float32, unit: degrees, meaning: transmitter longitude, values: -180 to +180, empty_means: "-999: unknown"}
   tx_loc: {type: LowCardinality(String), meaning: transmitter's Maidenhead locator, values: 4 or 6 characters}
   distance: {type: Int32, unit: km, meaning: short-path great-circle distance, values: 0 to 20038, empty_means: "-999: unknown"}
-  azimuth: {type: Int16, unit: degrees, meaning: short-path bearing, transmitter to receiver, values: 0 to 360, empty_means: "-999: unknown"}
-  rx_azimuth: {type: Int16, unit: degrees, meaning: short-path bearing, receiver to transmitter, values: 0 to 360, empty_means: "-999: unknown"}
+  azimuth: {type: Float32, unit: degrees, meaning: short-path bearing, transmitter to receiver, values: 0 to 360, empty_means: "-999: unknown"}
+  rx_azimuth: {type: Float32, unit: degrees, meaning: short-path bearing, receiver to transmitter, values: 0 to 360, empty_means: "-999: unknown"}
   frequency: {type: UInt64, unit: Hz, meaning: received frequency, values: frequency_mhz in Hz}
   power: {type: Int8, unit: dBm, meaning: transmitter power, values: 0 to 60}
   snr: {type: Int8, unit: dB in 2.5 kHz, meaning: signal-to-noise ratio, values: -50 to +50}
@@ -78,6 +83,7 @@ defects:
   ours:
     - {id: OURS-1, title: two columns carry nothing, columns: [id, ingested_at], rows: 21979802, detail: "id was 0 on every row and the table recorded no load time. The 0 was ours: WsprDaemon's id is an ALIAS (a hash of the spot), which a SELECT * export never includes, and our loader filled the missing column with 0. ingested_at held WsprDaemon's 1970-01-01 default", fix: "id is the same ALIAS WsprDaemon uses; WsprDaemon's ingested_at is kept as wd_ingested_at and ingested_at is our load time (4.0.0); the reload rebuilds the table so"}
     - {id: OURS-2, title: the loader isn't merged, detail: "wsprdaemon-backfill.sh was on an unmerged ionis-apps branch, and downloaded and loaded in one step", fix: "wsprdaemon-ingest, packaged in ionis-apps-wspr, loads the kept files with a per-file load log; downloading is a separate downloader's job (4.0.0)"}
+    - {id: OURS-3, title: azimuths held narrower than served, columns: [azimuth, rx_azimuth], rows: 0, detail: "WsprDaemon serves them as Int16 in its early files and Float32 in later ones (2023 on); held as Int16, a fraction would be cut off on load without a word. None was: every value so far is a whole degree or -999", fix: "Float32, which holds both exactly; src/53 changes an existing table in place (4.2.0)"}
   source:
     - {id: SOURCE-1, title: unknown positions, columns: [rx_lat, rx_lon, tx_lat, tx_lon, v_lat, v_lon, distance, azimuth, rx_azimuth], rows: 501161, curation: "read -999 as unknown; silver recomputes position from the locators"}
     - {id: SOURCE-2, title: noise not measured, columns: [c2_noise, rms_noise], rows: 21477, curation: read -999 as unknown}
@@ -86,8 +92,9 @@ defects:
     - {id: SOURCE-5, title: power outside 0-60 or SNR outside ±50, columns: [power, snr], rows: 651, curation: reject from silver}
     - {id: SOURCE-6, title: "the same spot from more than one upload", rows: 8487909, detail: "same time, receiver, transmitter and band", curation: "flag as a re-upload in silver; the deduplicated view keeps one"}
     - {id: SOURCE-7, title: "a start minute off the mode's transmission grid", columns: [time, code], rows: 23, detail: "15 WSPR-2 and 4 FST4W-120 on odd minutes, 4 FST4W-300 at :01 or :03 (measured on the minute 0-9 extract)", curation: reject from silver}
+    - {id: SOURCE-8, title: "spots that reach WsprDaemon after the day is fetched", rows: "about 0.01% of a day", detail: "a day is fetched once, at 8 days old. Over the 60 days to 2026-12-11, of spots with a real arrival time 7.6% arrived more than 1 day late, 4.3% more than 2 days, 12 thousand of 158 million more than 7 days, at most 30 days; those after the fetch are not in the file. A quarter of the rows carry WsprDaemon's ingested_at default (1970-01-01), so their arrival is unknown", curation: "none; no second fetch for now"}
 
-freshness: {expected_lag: "none until the WsprDaemon downloader runs; today a fixed range within 2023-10 to 2025-05", check: "52 days loaded, 21,979,802 rows"}
+freshness: {expected_lag: "8 days: a day is fetched once it is 8 days old (SOURCE-8)", check: "today the minute 0-9 extract: 52 days, 21,979,802 rows, until the whole-day reload"}
 reconciliation:
   - {against: the daily files, how: "wspr.wsprdaemon_ingest_log: each file's footer row count = rows loaded from it, none rejected"}
   - {against: wspr.wsprdaemon_ingest_log, how: "row counts per file_path sum to the table's rows"}
