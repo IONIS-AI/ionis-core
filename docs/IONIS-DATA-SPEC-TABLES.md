@@ -1,6 +1,6 @@
 # IONIS data spec: tables
 
-**IONIS Data Spec 4.0.2.** Changes are listed in [docs/spec/CHANGELOG.md](spec/CHANGELOG.md).
+**IONIS Data Spec 4.1.0.** Changes are listed in [docs/spec/CHANGELOG.md](spec/CHANGELOG.md).
 
 Generated from `docs/spec/*.yaml` by `docs/spec/specgen.py`. Don't edit this page; edit the YAML.
 The design behind it is in [IONIS-DATA-SPEC.md](IONIS-DATA-SPEC.md).
@@ -779,7 +779,7 @@ Not published under the spec's rule. Today ham-stats.com counts this table for i
 
 ## `pskr.capture_bronze`
 
-**Layer:** bronze · **Status:** active · **Changed in:** 3.1.0
+**Layer:** bronze · **Status:** active · **Changed in:** 4.1.0
 
 Every line pskr-capture recorded from the PSK Reporter MQTT feed since 2026-09-26, one row per line, every payload field as sent, all bands, plus the capture's own event lines (connects, drops). About 2.6 billion rows and growing by about 34 million a day (2026-12). The table equals the files line by line, and the files are the feed's bytes.
 
@@ -3364,7 +3364,7 @@ Not published.
 
 ## `wspr.wsprdaemon_raw`
 
-**Layer:** bronze · **Status:** active · **Changed in:** 4.0.0
+**Layer:** bronze · **Status:** active · **Changed in:** 4.1.0
 
 WsprDaemon's spots table as wsprdaemon.org serves it: every column, WsprDaemon's units, one row per receiver. Kept separate from wspr.bronze and tagged with its source, never merged into it. Its first content is minutes 0-9 of the months WSPRnet under-reported (2023-10 to 2025-05), which restore about half of what WSPRnet's export lost for WsprDaemon receivers: 21,979,802 rows from 52 days so far.
 
@@ -3396,7 +3396,7 @@ MergeTree, partitioned by `toYYYYMM(time)`, ordered by `(time, rx_sign, tx_sign)
 
 | Column | Type | Unit | Meaning | Values | Empty / zero means | Checked against source |
 |---|---|---|---|---|---|---|
-| `time` | DateTime | UTC | start of the transmission window | on an even minute, within the file's day (the minute 0-9 extract holds minutes 0-9 only) |  |  |
+| `time` | DateTime | UTC | start of the transmission window | a whole minute within the file's UTC day, on the mode's transmission grid: even minutes for WSPR-2 and FST4W-120 (codes 1, 3), every 5 for FST4W-300 (4), every 15 for WSPR-15 and FST4W-900 (2, 5), every 30 for FST4W-1800 (8); off the grid is SOURCE-7. The minute 0-9 extract holds minutes 0-9 only |  |  |
 | `band` | Int16 | metres | WsprDaemon's band | 2200 to 2 (70 and 23 when WsprDaemon reports them) | 9999 or 0: not a band WsprDaemon names |  |
 | `rx_sign` | LowCardinality(String) |  | receiver's callsign | present |  |  |
 | `rx_lat` | Float32 | degrees | receiver latitude | -90 to +90 | -999: unknown (WsprDaemon's placeholder) |  |
@@ -3458,6 +3458,7 @@ MergeTree, partitioned by `toYYYYMM(time)`, ordered by `(time, rx_sign, tx_sign)
 | SOURCE-4 | not a band WsprDaemon names | band | 7,200 | reject from silver |
 | SOURCE-5 | power outside 0-60 or SNR outside ±50 | power, snr | 651 | reject from silver |
 | SOURCE-6 | the same spot from more than one upload same time, receiver, transmitter and band |  | 8,487,909 | flag as a re-upload in silver; the deduplicated view keeps one |
+| SOURCE-7 | a start minute off the mode's transmission grid 15 WSPR-2 and 4 FST4W-120 on odd minutes, 4 FST4W-300 at :01 or :03 (measured on the minute 0-9 extract) | time, code | 23 | reject from silver |
 
 ### Freshness
 
@@ -4315,7 +4316,7 @@ Not published.
 
 ## `wspr.wsprdaemon_ingest_log`
 
-**Layer:** meta · **Status:** active · **Changed in:** 4.0.0
+**Layer:** meta · **Status:** active · **Changed in:** 4.1.0
 
 The load log for wspr.wsprdaemon_raw and wspr.wsprdaemon_noise, one row per WsprDaemon file, so a file isn't loaded twice and every file reconciles.
 
@@ -4350,7 +4351,7 @@ ReplacingMergeTree, partitioned by `none`, ordered by `(file_path)`.
 | `file_size` | UInt64 | bytes | its size when loaded | positive |  |  |
 | `rows_read` | Nullable(UInt64) |  | rows in the file, from its Parquet footer: row_count + the sum of rejects | equal to row_count |  |  |
 | `row_count` | UInt64 |  | rows loaded from the file | equal to rows_read |  |  |
-| `rejects` | Map(String, UInt64) |  | rows not loaded, by reason | always empty: a value the table can't hold fails the whole file, which is then not recorded. A failed insert is not a rollback: rows from blocks written before the failure can remain, and the loader refuses that file until they are removed (a reload) | empty: nothing rejected |  |
+| `rejects` | Map(String, UInt64) |  | rows not loaded, by reason | always empty: a value the table can't hold fails the whole file, which is then not recorded. A failed insert is not a rollback: rows from blocks written before the failure can remain. The loader writes only rows within the file's UTC day, so any such rows are where its duplicate check looks, and it refuses that file until they are removed (a reload) | empty: nothing rejected |  |
 | `loaded_at` | DateTime | UTC | when it was loaded | not in the future |  |  |
 | `elapsed_ms` | UInt32 | ms | how long the load took | under 10 minutes |  |  |
 | `hostname` | LowCardinality(String) |  | the loading machine | present |  |  |
