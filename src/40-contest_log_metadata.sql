@@ -2,7 +2,7 @@
 -- File.........: 40-contest_log_metadata.sql
 -- Description..: Per-Cabrillo-log station metadata -- logger software, category, score
 -- Engine.......: MergeTree
--- Population...: ionis-devel/contests/ingest_log_metadata.py, over /mnt/contest-logs/
+-- Population...: ionis-apps contest-ingest, in the same pass as contest.bronze
 --
 -- MOVED HERE FROM ionis-devel/contests/contest_log_metadata.sql on 2026-09-22.
 -- The table is real and carries 496K rows, but its DDL lived in a repository that
@@ -11,8 +11,10 @@
 -- logger_categories, logger_market_share, logger_participation) then failed
 -- against a schema that was, by its own account, complete.
 --
--- One row per Cabrillo log file: what software wrote it, what category the station
--- entered, and what it claimed. This is the source for the logger market-share and
+-- One row per Cabrillo log (a file holding several logs gives one row each): what
+-- software wrote it, what category the station entered, and what it claimed.
+-- Until spec 1.3.0 a one-off script wrote one row per file (the first log only),
+-- dropped logs without a CALLSIGN: header and stored CLAIMED-SCORE -1 as 4294967295. This is the source for the logger market-share and
 -- category-distribution reporting in ionis-hamstats.
 --
 -- PRIVACY: deliberately carries NO operator identifiers -- no callsign, no
@@ -43,8 +45,8 @@ CREATE TABLE IF NOT EXISTS contest.log_metadata
 
     -- Metadata (non-identifying)
     location             LowCardinality(String),  -- ARRL section or DX
-    claimed_score        UInt32 DEFAULT 0,
-    qso_count            UInt32 DEFAULT 0         -- counted from QSO: lines
+    claimed_score        Nullable(Int64),         -- as claimed, signed; NULL: absent or unreadable
+    qso_count            UInt32 DEFAULT 0         -- the log's QSO: lines, unreadable ones included
 )
 ENGINE = MergeTree()
 ORDER BY (contest, year, logger, mode)
