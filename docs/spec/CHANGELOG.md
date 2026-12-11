@@ -14,6 +14,9 @@ is rbn-ingest only; the WSPR, contest and PSK Reporter loaders follow. `rows_rea
 measured, whenever the file was loaded.
 - **rbn.bronze OURS-6** (new): 2009-02-26 was never loaded and 2009-02-25 is held twice; one zip
   carries two days and only the first was read.
+- **wspr.bronze OURS-10, OURS-11** (new): raw files lost or cut short. The 2026-05 archive was
+  replaced by a one-day copy on 2026-05-24, so May 2-21 have no raw file; the 2026-08-25 wspr.live
+  file ends in the server's timeout error. Both days are refetched before the reload.
 - **rbn.bronze OURS-7** (new): a spot exactly on a band edge (5287.2 kHz) was put outside the band
   by a floating-point division; 8 spots.
 - **rbn.bronze OURS-1..4** name their fix: Hz, signed speed, the reload, and the cause of the triple
