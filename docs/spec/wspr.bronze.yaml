@@ -201,6 +201,24 @@ defects:
         A failed partition drop only logs a warning and the month is then loaded twice. It hasn't
         happened yet: the newest archive month is 2026-05 and live loading began 2026-09.
       fix: the single loader (see writer). Until then, wspr-turbo must not reload a month other loaders have written to
+    - id: OURS-10
+      title: 2026-05-02 to 05-21 have no raw file
+      rows: 0
+      detail: >-
+        On 2026-05-24 a changed ETag made wspr-download replace the 2.28 GB wsprspots-2026-05.csv.gz
+        (126,113,837 rows when loaded) with WSPRnet's new 14 MB copy, which holds May 1 only. wspr.live
+        files start on 05-22. Bronze still holds the 20 days (about 130 million spots), but nothing
+        can rebuild them, and no older copy survives anywhere.
+      fix: >-
+        refetch the 20 days from wspr.live as raw files before the reload. wspr-download now refuses
+        a copy smaller than the file it holds, even with --force
+    - id: OURS-11
+      title: the 2026-08-25 wspr.live file is cut short by the server's timeout
+      rows: 436645
+      detail: >-
+        The file holds 6,410,082 spots, then wspr.live's own error text (Code 159, timeout exceeded).
+        Bronze holds 436,645 more spots for the day than the file does.
+      fix: refetch the day as a raw file before the reload; the loader refuses a file that ends in a server error
     - id: OURS-9
       title: the column comments in the database are wrong
       detail: >-
