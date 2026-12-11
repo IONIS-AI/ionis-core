@@ -43,7 +43,7 @@ CREATE TABLE IF NOT EXISTS pskr.capture_bronze (
     sa            Nullable(UInt16)       COMMENT 'Sender ADIF DXCC entity',
     ra            Nullable(UInt16)       COMMENT 'Receiver ADIF DXCC entity',
     b             LowCardinality(String) COMMENT 'Band label as sent (e.g. 20m)',
-    extra         Map(String, String)    COMMENT 'Any payload field not listed above, or a listed one whose value the column cannot hold (wrong type; t/t_tx outside 1970-2106), as JSON text. A null for a listed field is that column''s NULL, not here',
+    extra         Map(String, String)    COMMENT 'Any payload field not listed above, or a listed one whose value the column cannot hold (wrong type; t/t_tx outside 1970-2106), as JSON text. A null for a listed field is not here: it is that column''s NULL, or an empty string for the text columns, which cannot hold NULL',
     band_adif     Nullable(Int32)        COMMENT 'DERIVED: ADIF band id from f (bands.GetBand); not a feed field',
     payload_text  String                 COMMENT 'Payload kept as text when it was not compact JSON (see pskr-capture)',
     raw_line      String                 COMMENT 'The line as the file holds it -- set only when parse_error is',

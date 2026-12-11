@@ -1,6 +1,6 @@
 # IONIS data spec: tables
 
-**IONIS Data Spec 4.0.1.** Changes are listed in [docs/spec/CHANGELOG.md](spec/CHANGELOG.md).
+**IONIS Data Spec 4.0.2.** Changes are listed in [docs/spec/CHANGELOG.md](spec/CHANGELOG.md).
 
 Generated from `docs/spec/*.yaml` by `docs/spec/specgen.py`. Don't edit this page; edit the YAML.
 The design behind it is in [IONIS-DATA-SPEC.md](IONIS-DATA-SPEC.md).
@@ -832,7 +832,7 @@ MergeTree, partitioned by `toYYYYMM(rx)`, ordered by `(file_path, line_no)`.
 | `sa` | Nullable(UInt16) |  | sender's ADIF DXCC entity | 1-522 |  |  |
 | `ra` | Nullable(UInt16) |  | receiver's ADIF DXCC entity | 1-522 |  |  |
 | `b` | LowCardinality(String) |  | band as sent | present on a message line |  |  |
-| `extra` | Map(String, String) |  | payload fields the table has no column for, so a field the feed adds is kept; also a listed field whose value its column can't hold (another type, or a time outside 1970..2106), as JSON text | only such fields; a null for a listed field is that column's NULL, not here |  |  |
+| `extra` | Map(String, String) |  | payload fields the table has no column for, so a field the feed adds is kept; also a listed field whose value its column can't hold (another type, or a time outside 1970..2106), as JSON text | only such fields; a null for a listed field is not here: it is that column's NULL, or for the text columns (md, sc, sl, rc, rl, b), which can't hold NULL, an empty string, so a null and an empty string are the same there |  |  |
 | `band_adif` | Nullable(Int32) |  | derived: IONIS band code from f | a code the band table defines |  |  |
 | `payload_text` | String |  | the payload as text when it isn't compact JSON | empty (every payload so far is JSON) |  |  |
 | `raw_line` | String |  | the whole line, kept when it can't be parsed | set exactly when parse_error is |  |  |
@@ -3396,7 +3396,7 @@ MergeTree, partitioned by `toYYYYMM(time)`, ordered by `(time, rx_sign, tx_sign)
 
 | Column | Type | Unit | Meaning | Values | Empty / zero means | Checked against source |
 |---|---|---|---|---|---|---|
-| `time` | DateTime | UTC | start of the transmission window | minutes 0-9, on a whole minute |  |  |
+| `time` | DateTime | UTC | start of the transmission window | on an even minute, within the file's day (the minute 0-9 extract holds minutes 0-9 only) |  |  |
 | `band` | Int16 | metres | WsprDaemon's band | 2200 to 2 (70 and 23 when WsprDaemon reports them) | 9999 or 0: not a band WsprDaemon names |  |
 | `rx_sign` | LowCardinality(String) |  | receiver's callsign | present |  |  |
 | `rx_lat` | Float32 | degrees | receiver latitude | -90 to +90 | -999: unknown (WsprDaemon's placeholder) |  |
@@ -3604,7 +3604,7 @@ Not published.
 
 ## `wspr.silver`
 
-**Layer:** silver · **Status:** planned · **Changed in:** 1.0.0
+**Layer:** silver · **Status:** planned · **Changed in:** 4.0.1
 
 Every WSPR spot that's a real observation, one row per spot, cleaned and flagged but never aggregated: the curated layer every WSPR signature and figure is built from. Not built yet. Rows that aren't real spots (telemetry, impossible values) are rejected and counted; rows that could be real but are unusual (singletons, long path, re-uploads) are kept and flagged.
 
@@ -4350,7 +4350,7 @@ ReplacingMergeTree, partitioned by `none`, ordered by `(file_path)`.
 | `file_size` | UInt64 | bytes | its size when loaded | positive |  |  |
 | `rows_read` | Nullable(UInt64) |  | rows in the file, from its Parquet footer: row_count + the sum of rejects | equal to row_count |  |  |
 | `row_count` | UInt64 |  | rows loaded from the file | equal to rows_read |  |  |
-| `rejects` | Map(String, UInt64) |  | rows not loaded, by reason | always empty: a value the table can't hold fails the whole file, which is then not recorded | empty: nothing rejected |  |
+| `rejects` | Map(String, UInt64) |  | rows not loaded, by reason | always empty: a value the table can't hold fails the whole file, which is then not recorded. A failed insert is not a rollback: rows from blocks written before the failure can remain, and the loader refuses that file until they are removed (a reload) | empty: nothing rejected |  |
 | `loaded_at` | DateTime | UTC | when it was loaded | not in the future |  |  |
 | `elapsed_ms` | UInt32 | ms | how long the load took | under 10 minutes |  |  |
 | `hostname` | LowCardinality(String) |  | the loading machine | present |  |  |
