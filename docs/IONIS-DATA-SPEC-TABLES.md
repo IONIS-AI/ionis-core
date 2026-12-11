@@ -4351,7 +4351,7 @@ ReplacingMergeTree, partitioned by `none`, ordered by `(file_path)`.
 | `file_size` | UInt64 | bytes | its size when loaded | positive |  |  |
 | `rows_read` | Nullable(UInt64) |  | rows in the file, from its Parquet footer: row_count + the sum of rejects | equal to row_count |  |  |
 | `row_count` | UInt64 |  | rows loaded from the file | equal to rows_read |  |  |
-| `rejects` | Map(String, UInt64) |  | rows not loaded, by reason | always empty: a value the table can't hold fails the whole file, which is then not recorded. A failed insert is not a rollback: rows from blocks written before the failure can remain. The loader writes only rows within the file's UTC day, so any such rows are where its duplicate check looks, and it refuses that file until they are removed (a reload) | empty: nothing rejected |  |
+| `rejects` | Map(String, UInt64) |  | rows not loaded, by reason | always empty: a value the table can't hold fails the whole file, which is then not recorded. A failed insert is not a rollback: rows from blocks written before the failure can remain. The loader refuses a file the table holds any row for (by file_path, at any time) while the log has no record of it, until those rows are removed (a reload) | empty: nothing rejected |  |
 | `loaded_at` | DateTime | UTC | when it was loaded | not in the future |  |  |
 | `elapsed_ms` | UInt32 | ms | how long the load took | under 10 minutes |  |  |
 | `hostname` | LowCardinality(String) |  | the loading machine | present |  |  |

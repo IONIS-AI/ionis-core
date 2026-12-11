@@ -54,6 +54,9 @@ PARTITION BY toYYYYMM(ifNull(rx, toDateTime64(0, 9, 'UTC')))
 ORDER BY (file_path, line_no)
 COMMENT 'PSK Reporter MQTT feed exactly as pskr-capture recorded it (2026-09-26-). Every line of every capture file.';
 
+-- CREATE ... IF NOT EXISTS leaves an existing table's comments as they were; this brings `extra`'s up to date.
+ALTER TABLE pskr.capture_bronze COMMENT COLUMN extra 'Any payload field not listed above, or a listed one whose value the column cannot hold (wrong type; t/t_tx outside 1970-2106), as JSON text. A null for a listed field is not here: it is that column''s NULL, or an empty string for the text columns, which cannot hold NULL';
+
 -- Watermark for pskr-capture-ingest: one row per capture file loaded. Same shape as the
 -- other *.ingest_log tables with skipped_rows (internal/watermark). The older
 -- pskr.ingest_log belongs to pskr-ingest and the filtered pskr.bronze.
