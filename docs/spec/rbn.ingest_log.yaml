@@ -3,7 +3,7 @@
 table: rbn.ingest_log
 layer: meta
 status: active
-changed_in: 1.0.0
+changed_in: 1.2.0
 summary: The load log for rbn.bronze, one row per daily file loaded, so a file isn't loaded twice.
 
 derived_from:
@@ -24,17 +24,20 @@ storage: {engine: ReplacingMergeTree, partition_by: none, order_by: [file_path]}
 columns:
   file_path: {type: String, meaning: the daily file, values: YYYY/YYYYMMDD.zip}
   file_size: {type: UInt64, unit: bytes, meaning: its size when loaded, values: positive}
+  rows_read: {type: Nullable(UInt64), meaning: "rows read from the file: row_count + the sum of rejects", values: "at least row_count", empty_means: "NULL: loaded before reconciliation was recorded (spec 1.2.0)"}
   row_count: {type: UInt64, meaning: rows loaded, values: 0 or more, empty_means: "0: primed, recorded as loaded without a load (files loaded before the log existed)"}
+  rejects: {type: "Map(String, UInt64)", meaning: "rows not loaded, by reason (e.g. 'frequency negative')", values: "reason to a positive count", empty_means: "empty: nothing rejected"}
   loaded_at: {type: DateTime, unit: UTC, meaning: when it was loaded, values: not in the future}
   elapsed_ms: {type: UInt32, unit: ms, meaning: how long the load took, values: under 10 minutes}
   hostname: {type: LowCardinality(String), meaning: the loading machine, values: present}
 
 defects:
   ours:
-    - {id: OURS-1, title: a reload replaces the record of the earlier load, columns: [file_path], detail: "one row per file, so the triple load of 2026-01 to 02 (rbn.bronze OURS-2) left no trace", fix: "one row per load, or refuse a reload"}
-    - {id: OURS-2, title: primed rows carry no row count, columns: [row_count], rows: 6147, detail: "every primed date's rows are in bronze and equal the file, so nothing is missing; the log just can't reconcile them", fix: back-fill the counts from bronze}
+    - {id: OURS-1, title: a reload replaces the record of the earlier load, columns: [file_path], detail: "one row per file, so the triple load of 2026-01 to 02 (rbn.bronze OURS-2) left no trace", fix: "rbn-ingest refuses a file the table already holds without a record; a reload builds its own log beside this one and replaces it whole"}
+    - {id: OURS-2, title: primed rows carry no row count, columns: [row_count], rows: 6147, detail: "every primed date's rows are in bronze and equal the file, so nothing is missing; the log just can't reconcile them", fix: "the reload logs every file with real counts"}
 
 freshness: {expected_lag: as rbn.bronze, check: none}
-reconciliation: []
+reconciliation:
+  - {against: the file itself, how: "rows_read = row_count + the sum of rejects, for every file with rows_read; the loader refuses to record a file whose numbers do not add up"}
 published:
   none_directly: Not published.

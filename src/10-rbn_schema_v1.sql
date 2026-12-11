@@ -6,8 +6,9 @@
 --
 -- Design notes:
 --   - Separate 'rbn' database — clean separation from wspr/solar
---   - ADIF band IDs (Int32) via bands.GetBand(freq/1000) for cross-dataset joins
---   - Frequency in kHz (UInt32) — RBN native unit, no precision loss
+--   - IONIS band code (Int32) computed from the full-precision frequency
+--   - Frequency in Hz (UInt64). RBN sends kHz with a tenth (7032.9); Hz keeps it.
+--     Until the 2026-12 reload this was UInt32 whole kHz, the tenth dropped (OURS-1)
 --   - String for callsigns — RBN calls vary (KM3T-3, W3LPL, BH4RXP)
 --   - 'spot_type' = CSV 'mode' column (CQ/BEACON/DX/NCDXF B) — renamed for clarity
 --   - 'tx_mode' = actual modulation (CW/RTTY/PSK31) — absent in 2009-2010 files
@@ -27,14 +28,14 @@ CREATE TABLE IF NOT EXISTS rbn.bronze (
     de_call     String                  COMMENT 'RBN skimmer callsign',
     de_pfx      String                  COMMENT 'Skimmer DXCC prefix',
     de_cont     FixedString(2)          COMMENT 'Skimmer continent (NA, EU, AS, AF, SA, OC)',
-    frequency   UInt32                  COMMENT 'Frequency in kHz (RBN native)',
+    frequency   UInt64                  COMMENT 'Frequency in Hz; RBN sends kHz with a tenth, kept exactly',
     band        Int32                   COMMENT 'ADIF band ID via bands.GetBand()',
     dx_call     String                  COMMENT 'Spotted station callsign',
     dx_pfx      String                  COMMENT 'Spotted station DXCC prefix',
     dx_cont     FixedString(2)          COMMENT 'Spotted station continent',
     spot_type   LowCardinality(String)  COMMENT 'CQ, BEACON, DX, NCDXF B',
     snr         Int16                   COMMENT 'Signal strength dB (real measurement)',
-    speed       UInt16                  COMMENT 'CW WPM or RTTY baud (0 if absent)',
+    speed       Int16                   COMMENT 'CW WPM or RTTY baud as sent, negative included; 0 if absent',
     tx_mode     LowCardinality(String)  COMMENT 'CW, RTTY, PSK31 (empty if absent)'
 ) ENGINE = MergeTree()
 PARTITION BY toYYYYMM(timestamp)
