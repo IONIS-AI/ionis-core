@@ -4,6 +4,19 @@ Versions follow the rule in [README.md](README.md#versions): patch for wording o
 a new table, column, defect or planned target, major when an existing column's meaning or a layer
 rule changes.
 
+## 3.1.0 (2026-12)
+
+**PSK Reporter capture loader (pskr-capture-ingest).**
+- pskr.capture_bronze **OURS-1, OURS-2, OURS-3 fixed:** a JSON null for a field with a column is that
+  column's NULL only, so `extra` holds nothing but fields without a column (106,991,392 rows held
+  `rp`/`ra` nulls there); a time DateTime can't hold is NULL with the value in `extra`, never wrapped
+  (the feed's t_tx -15 had become 2106-02-07); `ingested_at` has a comment (src/50). The OURS-1 count
+  is corrected to 106,991,392.
+- pskr.capture_ingest_log records reconciliation for every load: one row per line, so rows_read =
+  row_count with no rejects.
+An existing table moves by fleet-ops `pskr-capture-reload.yml`: the capture files are reloaded beside
+the live tables, compared file by file, then swapped in.
+
 ## 3.0.0 (2026-12)
 
 **Major: contest.log_metadata `claimed_score` changes meaning**, UInt32 with 0 for a missing score →

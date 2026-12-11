@@ -1,6 +1,6 @@
 # IONIS data spec: tables
 
-**IONIS Data Spec 3.0.0.** Changes are listed in [docs/spec/CHANGELOG.md](spec/CHANGELOG.md).
+**IONIS Data Spec 3.1.0.** Changes are listed in [docs/spec/CHANGELOG.md](spec/CHANGELOG.md).
 
 Generated from `docs/spec/*.yaml` by `docs/spec/specgen.py`. Don't edit this page; edit the YAML.
 The design behind it is in [IONIS-DATA-SPEC.md](IONIS-DATA-SPEC.md).
@@ -777,7 +777,7 @@ Not published under the spec's rule. Today ham-stats.com counts this table for i
 
 ## `pskr.capture_bronze`
 
-**Layer:** bronze · **Status:** active · **Changed in:** 1.0.0
+**Layer:** bronze · **Status:** active · **Changed in:** 3.1.0
 
 Every line pskr-capture recorded from the PSK Reporter MQTT feed since 2026-09-26, one row per line, every payload field as sent, all bands, plus the capture's own event lines (connects, drops). About 2.6 billion rows and growing by about 34 million a day (2026-12). The table equals the files line by line, and the files are the feed's bytes.
 
@@ -821,8 +821,8 @@ MergeTree, partitioned by `toYYYYMM(rx)`, ordered by `(file_path, line_no)`.
 | `f` | Nullable(UInt64) | Hz | frequency | up to 300 GHz |  |  |
 | `md` | LowCardinality(String) |  | mode as sent | FT8, WSPR, FT4, CW, JS8 and others |  |  |
 | `rp` | Nullable(Int16) | dB | the report (SNR), as the receiving software measured it | -127 to 127 | NULL: sent as null |  |
-| `t` | Nullable(DateTime('UTC')) |  | report time | a real time | 1970-01-01: sent as 0 |  |
-| `t_tx` | Nullable(DateTime('UTC')) |  | transmission time | a real time |  |  |
+| `t` | Nullable(DateTime('UTC')) |  | report time | a real time | 1970-01-01: sent as 0; NULL: absent, null, or outside 1970..2106 (the value is then in extra) |  |
+| `t_tx` | Nullable(DateTime('UTC')) |  | transmission time | a real time | NULL: absent, null, or outside 1970..2106 (the value is then in extra) |  |
 | `sc` | String |  | sender callsign as sent | present on a message line |  |  |
 | `sl` | String |  | sender locator as sent, 4 to 10 characters, any case | Maidenhead-shaped | not sent |  |
 | `rc` | String |  | receiver callsign as sent | present on a message line |  |  |
@@ -830,7 +830,7 @@ MergeTree, partitioned by `toYYYYMM(rx)`, ordered by `(file_path, line_no)`.
 | `sa` | Nullable(UInt16) |  | sender's ADIF DXCC entity | 1-522 |  |  |
 | `ra` | Nullable(UInt16) |  | receiver's ADIF DXCC entity | 1-522 |  |  |
 | `b` | LowCardinality(String) |  | band as sent | present on a message line |  |  |
-| `extra` | Map(String, String) |  | payload fields the table has no column for, so a field the feed adds is kept | only such fields |  |  |
+| `extra` | Map(String, String) |  | payload fields the table has no column for, so a field the feed adds is kept; also a listed field whose value its column can't hold (another type, or a time outside 1970..2106), as JSON text | only such fields; a null for a listed field is that column's NULL, not here |  |  |
 | `band_adif` | Nullable(Int32) |  | derived: IONIS band code from f | a code the band table defines |  |  |
 | `payload_text` | String |  | the payload as text when it isn't compact JSON | empty (every payload so far is JSON) |  |  |
 | `raw_line` | String |  | the whole line, kept when it can't be parsed | set exactly when parse_error is |  |  |
@@ -841,9 +841,9 @@ MergeTree, partitioned by `toYYYYMM(rx)`, ordered by `(file_path, line_no)`.
 
 | Id | Defect | Rows | Detail | Fix |
 |---|---|--:|---|---|
-| OURS-1 | a JSON null is also filed under extra | 106,201,478 | for 'rp':null or 'ra':null the column rightly holds NULL, but extra also gets the key, which hides any genuinely new field | the parser skips keys that have a column |
-| OURS-2 | a negative t_tx wraps to 2106 | 1 | the feed sent -15; an unsigned DateTime wrapped it | a signed time type, or NULL with the value kept in extra |
-| OURS-3 | ingested_at has no column comment |  |  | add it |
+| OURS-1 | a JSON null is also filed under extra | 106,991,392 | for 'rp':null or 'ra':null the column rightly holds NULL, but extra also gets the key, which hides any genuinely new field | a null for a field with a column is that column's NULL only (3.1.0); the 106,991,392 rows with a null in extra are reloaded without it |
+| OURS-2 | a negative t_tx wraps to 2106 | 1 | the feed sent -15; an unsigned DateTime wrapped it | a time DateTime can't hold is NULL with the value in extra, never wrapped (3.1.0); the row is reloaded so |
+| OURS-3 | ingested_at has no column comment |  |  | added in src/50 (3.1.0); the reload builds the table from it |
 
 ### Defects: source (garbage in, handled by curation)
 
@@ -1030,7 +1030,7 @@ MergeTree, partitioned by `none`, ordered by `(band, hour, tx_grid_4, rx_grid_4)
 
 ## `pskr.capture_ingest_log`
 
-**Layer:** meta · **Status:** active · **Changed in:** 1.2.0
+**Layer:** meta · **Status:** active · **Changed in:** 3.1.0
 
 The load log for pskr.capture_bronze, one row per capture file, so a file isn't loaded twice.
 

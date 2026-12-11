@@ -43,12 +43,12 @@ CREATE TABLE IF NOT EXISTS pskr.capture_bronze (
     sa            Nullable(UInt16)       COMMENT 'Sender ADIF DXCC entity',
     ra            Nullable(UInt16)       COMMENT 'Receiver ADIF DXCC entity',
     b             LowCardinality(String) COMMENT 'Band label as sent (e.g. 20m)',
-    extra         Map(String, String)    COMMENT 'Any payload field not listed above, JSON-encoded value -- a new feed field is kept, not dropped',
+    extra         Map(String, String)    COMMENT 'Any payload field not listed above, or a listed one whose value the column cannot hold (wrong type; t/t_tx outside 1970-2106), as JSON text. A null for a listed field is that column''s NULL, not here',
     band_adif     Nullable(Int32)        COMMENT 'DERIVED: ADIF band id from f (bands.GetBand); not a feed field',
     payload_text  String                 COMMENT 'Payload kept as text when it was not compact JSON (see pskr-capture)',
     raw_line      String                 COMMENT 'The line as the file holds it -- set only when parse_error is',
     parse_error   String                 COMMENT 'Why the line could not be read; empty when it was',
-    ingested_at   DateTime DEFAULT now()
+    ingested_at   DateTime DEFAULT now() COMMENT 'When the row was loaded (the loading host''s clock, UTC); not a feed field'
 ) ENGINE = MergeTree
 PARTITION BY toYYYYMM(ifNull(rx, toDateTime64(0, 9, 'UTC')))
 ORDER BY (file_path, line_no)
