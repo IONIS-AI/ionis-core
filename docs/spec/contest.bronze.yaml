@@ -4,7 +4,7 @@
 table: contest.bronze
 layer: bronze
 status: active
-changed_in: 2.1.0
+changed_in: 3.0.0
 summary: >-
   Every QSO line of every Cabrillo log in the contest archive: 824,860 public logs from 18 major
   HF contests, 2005 to 2026, with each line's file, line number and raw text beside the parsed
@@ -46,7 +46,7 @@ columns:
   line_no: {type: UInt32, meaning: the line in the file, values: positive}
   declared_year: {type: UInt16, meaning: the year the directory names, values: 2005 to now, empty_means: "0: the directory names none"}
   raw_line: {type: String, meaning: "the line as the file holds it, without a CRLF terminator", values: a QSO line}
-  patches: {type: "Array(LowCardinality(String))", meaning: "every change made to read the line, and facts found", values: "changes: glued-qso-tag, glued-mode, band-designator, call-upcased, mode-upcased, nbsp-replaced, call-from-header, their-call-positional, time-z-dropped, time-seconds-dropped, time-digits-cut, time-zero-padded, date-us-format, frequency-fraction-dropped; facts: off-declared-year, timestamp-unrepresentable, parse-failed", empty_means: "the line was read as written"}
+  patches: {type: "Array(LowCardinality(String))", meaning: "every change made to read the line, and facts found", values: "changes: glued-qso-tag, glued-mode, band-designator, call-upcased, mode-upcased, nbsp-replaced, call-from-header, their-call-positional, time-z-dropped, time-seconds-dropped, time-digits-cut, time-zero-padded, date-us-format, frequency-fraction-dropped; facts: off-declared-year, timestamp-unrepresentable, parse-failed", empty_means: "no change named: the typed columns are as written, except that whitespace between fields is not kept (an exchange of several fields is rejoined with single spaces); raw_line is the line verbatim"}
   parse_error: {type: String, meaning: why the line couldn't be read, values: "empty on a read line"}
 
 defects:

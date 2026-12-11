@@ -23,7 +23,8 @@ ALTER TABLE rbn.ingest_log
 
 ALTER TABLE contest.ingest_log
     ADD COLUMN IF NOT EXISTS rows_read Nullable(UInt64) COMMENT 'Rows read from the file; = row_count + sum(rejects). NULL: before reconciliation was recorded' AFTER file_size,
-    ADD COLUMN IF NOT EXISTS rejects Map(String, UInt64) COMMENT 'Rows rejected, by reason' AFTER row_count;
+    ADD COLUMN IF NOT EXISTS rejects Map(String, UInt64) COMMENT 'Rows rejected, by reason' AFTER row_count,
+    ADD COLUMN IF NOT EXISTS skipped_rows UInt64 DEFAULT 0 COMMENT 'QSO lines the parser could not read; loaded as parse-failed rows, so counted in row_count' AFTER rejects;
 
 ALTER TABLE pskr.capture_ingest_log
     ADD COLUMN IF NOT EXISTS rows_read Nullable(UInt64) COMMENT 'Rows read from the file; = row_count + sum(rejects). NULL: before reconciliation was recorded' AFTER file_size,
