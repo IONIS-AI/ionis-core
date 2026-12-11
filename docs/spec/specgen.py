@@ -46,6 +46,9 @@ def problems(spec, path, version):
         missing = COLUMN_KEYS - set(c or {})
         if missing:
             out.append(f"{path.name}: column {col} missing {sorted(missing)}")
+    ids = [d.get("id") for kind in ("ours", "source") for d in (spec.get("defects") or {}).get(kind) or []]
+    for dup in sorted({i for i in ids if i is not None and ids.count(i) > 1}):
+        out.append(f"{path.name}: defect id {dup} is used more than once")
     for kind in ("ours", "source"):
         for d in (spec.get("defects") or {}).get(kind) or []:
             if "id" not in d or "title" not in d:
