@@ -1,5 +1,5 @@
 Name:           ionis-core
-Version:        4.9.0
+Version:        4.10.0
 Release:        1%{?dist}
 Summary:        Core database schemas for the IONIS propagation analysis system
 
@@ -111,6 +111,12 @@ echo "------------------------------------------------------------"
 %{_datadir}/%{name}/pg/*.sql
 
 %changelog
+* Fri Dec 11 2026 KI7MT <ki7mt@yahoo.com> - 4.10.0-1
+- IONIS Data Spec 4.0.1: src/52 defines the WsprDaemon tables as wsprdaemon.org serves them.
+  wspr.wsprdaemon_raw (spots) gains WsprDaemon's id as the same ALIAS WsprDaemon uses, keeps
+  WsprDaemon's ingested_at as wd_ingested_at, records our load time and the file, and comments every
+  column; new wspr.wsprdaemon_noise and wspr.wsprdaemon_ingest_log. An existing wsprdaemon_raw moves
+  by reloading the WsprDaemon files (requires ionis-apps 4.15.0).
 * Fri Dec 11 2026 KI7MT <ki7mt@yahoo.com> - 4.9.0-1
 - IONIS Data Spec 3.1.0: pskr.capture_bronze OURS-1/2/3 fixed by pskr-capture-ingest (a null for a
   field with a column is that column's NULL only; a time DateTime can't hold is NULL with its value
