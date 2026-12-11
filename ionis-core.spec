@@ -1,5 +1,5 @@
 Name:           ionis-core
-Version:        4.8.0
+Version:        4.9.0
 Release:        1%{?dist}
 Summary:        Core database schemas for the IONIS propagation analysis system
 
@@ -111,6 +111,12 @@ echo "------------------------------------------------------------"
 %{_datadir}/%{name}/pg/*.sql
 
 %changelog
+* Fri Dec 11 2026 KI7MT <ki7mt@yahoo.com> - 4.9.0-1
+- IONIS Data Spec 3.1.0: pskr.capture_bronze OURS-1/2/3 fixed by pskr-capture-ingest (a null for a
+  field with a column is that column's NULL only; a time DateTime can't hold is NULL with its value
+  in extra, never wrapped); src/50 gives ingested_at its comment. pskr.capture_ingest_log records
+  reconciliation for every load. An existing table moves by reloading the capture files (requires
+  ionis-apps 4.14.0).
 * Fri Dec 11 2026 KI7MT <ki7mt@yahoo.com> - 4.8.0-1
 - IONIS Data Spec 3.0.0: contest.log_metadata claimed_score becomes Nullable(Int64) (signed; NULL
   when missing or unreadable, where it was 0, and -1 no longer wraps). src/40 creates the new layout;
