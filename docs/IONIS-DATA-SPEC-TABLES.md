@@ -1,6 +1,6 @@
 # IONIS data spec: tables
 
-**IONIS Data Spec 1.1.0.** Changes are listed in [docs/spec/CHANGELOG.md](spec/CHANGELOG.md).
+**IONIS Data Spec 2.0.0.** Changes are listed in [docs/spec/CHANGELOG.md](spec/CHANGELOG.md).
 
 Generated from `docs/spec/*.yaml` by `docs/spec/specgen.py`. Don't edit this page; edit the YAML.
 The design behind it is in [IONIS-DATA-SPEC.md](IONIS-DATA-SPEC.md).
@@ -413,7 +413,7 @@ MergeTree, partitioned by `none`, ordered by `(band, hour, tx_grid_4, rx_grid_4)
 
 ## `contest.ingest_log`
 
-**Layer:** meta · **Status:** active · **Changed in:** 1.0.0
+**Layer:** meta · **Status:** active · **Changed in:** 1.2.0
 
 The load log for contest.bronze, one row per Cabrillo log loaded.
 
@@ -447,7 +447,9 @@ ReplacingMergeTree, partitioned by `none`, ordered by `(file_path)`.
 |---|---|---|---|---|---|---|
 | `file_path` | String |  | the log file in the archive | contest/year/file.log |  |  |
 | `file_size` | UInt64 | bytes | its size when loaded | positive |  |  |
+| `rows_read` | Nullable(UInt64) |  | rows read from the file: row_count + the sum of rejects | at least row_count | NULL: not measured (a loader that does not record reconciliation yet, or a load before spec 1.2.0) |  |
 | `row_count` | UInt64 |  | QSO lines loaded | positive |  |  |
+| `rejects` | Map(String, UInt64) |  | rows not loaded, by reason (e.g. 'frequency negative') | reason to a positive count | empty: nothing rejected |  |
 | `skipped_rows` | UInt64 |  | QSO lines the parser couldn't read | at most row_count |  |  |
 | `loaded_at` | DateTime | UTC | when it was loaded | not in the future |  |  |
 | `elapsed_ms` | UInt32 | ms | how long the load took | under 10 minutes |  |  |
@@ -460,6 +462,7 @@ ReplacingMergeTree, partitioned by `none`, ordered by `(file_path)`.
 
 ### Reconciliation
 
+- Against **the file itself:** rows_read = row_count + the sum of rejects, for every file with rows_read; the loader refuses to record a file whose numbers do not add up
 - Against **contest.bronze:** row counts sum to the table's rows
 
 ### Published
@@ -1027,7 +1030,7 @@ MergeTree, partitioned by `none`, ordered by `(band, hour, tx_grid_4, rx_grid_4)
 
 ## `pskr.capture_ingest_log`
 
-**Layer:** meta · **Status:** active · **Changed in:** 1.0.0
+**Layer:** meta · **Status:** active · **Changed in:** 1.2.0
 
 The load log for pskr.capture_bronze, one row per capture file, so a file isn't loaded twice.
 
@@ -1060,7 +1063,9 @@ ReplacingMergeTree, partitioned by `none`, ordered by `(file_path)`.
 |---|---|---|---|---|---|---|
 | `file_path` | String |  | the capture file | YYYY/MM/DD/capture-HHMMSS.jsonl.gz |  |  |
 | `file_size` | UInt64 | bytes | its size when loaded | positive |  |  |
+| `rows_read` | Nullable(UInt64) |  | rows read from the file: row_count + the sum of rejects | at least row_count | NULL: not measured (a loader that does not record reconciliation yet, or a load before spec 1.2.0) |  |
 | `row_count` | UInt64 |  | lines loaded | positive |  |  |
+| `rejects` | Map(String, UInt64) |  | rows not loaded, by reason (e.g. 'frequency negative') | reason to a positive count | empty: nothing rejected |  |
 | `skipped_rows` | UInt64 |  | lines not loaded | 0 (none so far) |  |  |
 | `loaded_at` | DateTime | UTC | when it was loaded | not in the future |  |  |
 | `elapsed_ms` | UInt32 | ms | how long the load took | under 10 minutes |  |  |
@@ -1073,6 +1078,7 @@ ReplacingMergeTree, partitioned by `none`, ordered by `(file_path)`.
 
 ### Reconciliation
 
+- Against **the file itself:** rows_read = row_count + the sum of rejects, for every file with rows_read; the loader refuses to record a file whose numbers do not add up
 - Against **pskr.capture_bronze:** row counts sum to the table's rows
 
 ### Published
@@ -1134,7 +1140,7 @@ Not published.
 
 ## `rbn.bronze`
 
-**Layer:** bronze · **Status:** active · **Changed in:** 1.1.0
+**Layer:** bronze · **Status:** active · **Changed in:** 2.0.0
 
 Every Reverse Beacon Network spot, one row per line of RBN's daily archive files, as RBN sent it: CW, RTTY and PSK signals decoded by skimmers worldwide, with the SNR each skimmer measured. About 2.44 billion rows, 2009-02-21 to yesterday.
 
@@ -1173,24 +1179,26 @@ MergeTree, partitioned by `toYYYYMM(timestamp)`, ordered by `(timestamp, band, d
 | `de_call` | String |  | the skimmer's callsign as RBN sends it | present |  |  |
 | `de_pfx` | String |  | the skimmer's DXCC prefix | present |  |  |
 | `de_cont` | FixedString(2) |  | the skimmer's continent | AF, AN, AS, EU, NA, OC or SA |  |  |
-| `frequency` | UInt32 | kHz | spot frequency in whole kHz; RBN sends tenths, which are dropped (OURS-1) | 135 kHz to 2.4 GHz |  |  |
+| `frequency` | UInt64 | Hz | spot frequency, exactly as RBN sent it (kHz with a tenth). Before 2.0.0: whole kHz, the tenth dropped (OURS-1) | 135 kHz to 2.4 GHz |  |  |
 | `band` | Int32 |  | IONIS band code, computed from the full-precision frequency | an amateur band |  |  |
 | `dx_call` | String |  | the spotted station's callsign as RBN sends it | a callsign shape |  |  |
 | `dx_pfx` | String |  | the spotted station's DXCC prefix | present |  |  |
 | `dx_cont` | FixedString(2) |  | the spotted station's continent | AF, AN, AS, EU, NA, OC or SA |  |  |
 | `spot_type` | LowCardinality(String) |  | what the skimmer heard | CQ, BEACON, DX or NCDXF B |  |  |
 | `snr` | Int16 | dB | SNR as the skimmer measures it; not comparable with WSPR's SNR in 2500 Hz | -50 to 100 |  |  |
-| `speed` | UInt16 |  | CW words per minute or RTTY baud | 0 to 100 | 0: absent, or negative in the source (OURS-3) |  |
+| `speed` | Int16 |  | CW words per minute or RTTY baud, as sent | 0 to 100; negative values are the source's | 0: absent |  |
 | `tx_mode` | LowCardinality(String) |  | the mode as RBN sends it | CW, RTTY, PSK31 and others | empty before 2011: RBN sent no mode |  |
 
 ### Defects: ours (to fix)
 
 | Id | Defect | Rows | Detail | Fix |
 |---|---|--:|---|---|
-| OURS-1 | frequency drops RBN's tenth of a kHz | 1,586,796,704 | RBN sends 0.1 kHz (7032.9); the loader truncates to whole kHz on purpose, recorded only in a code comment. 67% of spots lose a tenth. band is unaffected. Anything matching RBN spots to contest QSO frequencies loses the skimmer's real resolution. Recoverable from the raw files. | store frequency in Hz (or tenths of a kHz) |
-| OURS-2 | 2026-01-01 to 02-18 loaded more than once | 58,078,732 | 2026-01-01 to 02-12 is held three times, 02-13 to 02-18 twice. The load log keeps one row per file and each reload replaced the previous record, so the log can't show it happened. | delete the extra copies; the loader refuses a file already loaded unless the old rows are removed first |
-| OURS-3 | a negative speed is stored as 0 |  | the source value is lost | keep it as sent (signed), or NULL |
-| OURS-4 | the DDL calls the truncated frequency "RBN native" |  | RBN's native form has tenths | correct the comment with OURS-1 |
+| OURS-1 | frequency drops RBN's tenth of a kHz | 1,586,796,704 | RBN sends 0.1 kHz (7032.9); the loader truncates to whole kHz on purpose, recorded only in a code comment. 67% of spots lose a tenth. band is unaffected. Anything matching RBN spots to contest QSO frequencies loses the skimmer's real resolution. Recoverable from the raw files. | frequency in Hz, UInt64 (2.0.0). An existing table is reloaded from the daily files and swapped in (fleet-ops rbn-reload.yml) |
+| OURS-2 | 2026-01-01 to 02-18 loaded more than once | 58,078,732 | 2026-01-01 to 02-12 is held three times, 02-13 to 02-18 twice. The load log keeps one row per file and each reload replaced the previous record, so the log can't show it happened. | the reload holds each day once. rbn-ingest now refuses a file whose time range the table already holds without a log record: the old --full meant to drop the day first but looked for rbndata-YYYYMMDD.zip, which RBN files are not called, so it never dropped anything |
+| OURS-3 | a negative speed is stored as 0 |  | the source value is lost | speed Int16, kept as sent (2.0.0), with the reload |
+| OURS-4 | the DDL calls the truncated frequency "RBN native" |  | RBN's native form has tenths | corrected in src/10 (2.0.0) |
+| OURS-6 | 2009-02-26 was never loaded and 2009-02-25 is held twice | 11,558 | 20090226.zip carries two CSVs, 20090225.csv (a byte-identical copy of 20090225.zip) and then 20090226.csv. The loader read only the first member, so 2009-02-25 was loaded twice (5,627 rows) and 2009-02-26's 5,931 spots never. | rbn-ingest loads the member named for the zip's own day and counts the other as a reject; the reload applies it |
+| OURS-7 | a spot exactly on a band edge can be put outside the band | 8 | The loader divided the kHz value in floating point, so 5287.2 kHz became 5.287199999... MHz, just below 60 m's lower edge (5.2872 in the WSPR segment table), and band was coded as outside every allocation. 8 spots, on 2021-11-27 and 2026-11-23 among others; the frequency is right. | band is computed from the exact integer Hz (5287200 / 1e6 is exactly 60 m's edge, 5.2872), not from kHz divided in floating point; the reload applies it |
 | OURS-5 | ham-stats.com publishes its RBN totals from this bronze table |  | published figures come only from gold tables, without station identifiers (the spec's privacy rule) | the totals come from a gold table (#67) |
 
 ### Defects: source (garbage in, handled by curation)
@@ -1552,7 +1560,7 @@ MergeTree, partitioned by `none`, ordered by `(band, hour, tx_grid_4, rx_grid_4)
 
 ## `rbn.ingest_log`
 
-**Layer:** meta · **Status:** active · **Changed in:** 1.0.0
+**Layer:** meta · **Status:** active · **Changed in:** 1.2.0
 
 The load log for rbn.bronze, one row per daily file loaded, so a file isn't loaded twice.
 
@@ -1586,7 +1594,9 @@ ReplacingMergeTree, partitioned by `none`, ordered by `(file_path)`.
 |---|---|---|---|---|---|---|
 | `file_path` | String |  | the daily file | YYYY/YYYYMMDD.zip |  |  |
 | `file_size` | UInt64 | bytes | its size when loaded | positive |  |  |
+| `rows_read` | Nullable(UInt64) |  | rows read from the file: row_count + the sum of rejects | at least row_count | NULL: not measured (a loader that does not record reconciliation yet, or a load before spec 1.2.0) |  |
 | `row_count` | UInt64 |  | rows loaded | 0 or more | 0: primed, recorded as loaded without a load (files loaded before the log existed) |  |
+| `rejects` | Map(String, UInt64) |  | rows not loaded, by reason (e.g. 'frequency negative') | reason to a positive count | empty: nothing rejected |  |
 | `loaded_at` | DateTime | UTC | when it was loaded | not in the future |  |  |
 | `elapsed_ms` | UInt32 | ms | how long the load took | under 10 minutes |  |  |
 | `hostname` | LowCardinality(String) |  | the loading machine | present |  |  |
@@ -1595,8 +1605,8 @@ ReplacingMergeTree, partitioned by `none`, ordered by `(file_path)`.
 
 | Id | Defect | Rows | Detail | Fix |
 |---|---|--:|---|---|
-| OURS-1 | a reload replaces the record of the earlier load |  | one row per file, so the triple load of 2026-01 to 02 (rbn.bronze OURS-2) left no trace | one row per load, or refuse a reload |
-| OURS-2 | primed rows carry no row count | 6,147 | every primed date's rows are in bronze and equal the file, so nothing is missing; the log just can't reconcile them | back-fill the counts from bronze |
+| OURS-1 | a reload replaces the record of the earlier load |  | one row per file, so the triple load of 2026-01 to 02 (rbn.bronze OURS-2) left no trace | rbn-ingest refuses a file the table already holds without a record; a reload builds its own log beside this one and replaces it whole |
+| OURS-2 | primed rows carry no row count | 6,147 | every primed date's rows are in bronze and equal the file, so nothing is missing; the log just can't reconcile them | the reload logs every file with real counts |
 
 ### Freshness
 
@@ -1605,6 +1615,7 @@ ReplacingMergeTree, partitioned by `none`, ordered by `(file_path)`.
 
 ### Reconciliation
 
+- Against **the file itself:** rows_read = row_count + the sum of rejects, for every file with rows_read; the loader refuses to record a file whose numbers do not add up
 
 ### Published
 
@@ -3190,6 +3201,8 @@ MergeTree, partitioned by `toYYYYMM(timestamp)`, ordered by `(timestamp, band, c
 | OURS-6 | the live download can make a partial day final | 1,552,274 | If a day's first fetch is partial and the refreshes time out, the day is treated as final when its settle window ends, and the run reports success. 1,175,856 spots missing for 2026-12-01; about 376,418 more in 2026-08…11, probably the same cause. | a day is final only when its count matches the source's |
 | OURS-7 | the backfill only fetches minutes 0-9, and keeps no raw file | 1,778,141 | The backfill recovers spots WSPRnet's archive dropped by querying wspr.live, but only for minutes 0-9, so spots dropped in minutes 10-59 are never recovered: 1,116,714 in 2025-04…08 and 661,427 in 2026-01. It fetches and inserts in one step, keeping no raw file. | fetch to a raw file first, any minute, then load like any other source |
 | OURS-8 | an archive month that grows deletes the other loaders' rows (latent) | 0 | wspr-turbo drops a month's whole partition and reloads it from the archive whenever the archive file grows. That also deletes the rows wspr-live-ingest and wspr-backfill wrote for that month, and their watermarks then skip those files, so the rows aren't reloaded. A failed partition drop only logs a warning and the month is then loaded twice. It hasn't happened yet: the newest archive month is 2026-05 and live loading began 2026-09. | the single loader (see writer). Until then, wspr-turbo must not reload a month other loaders have written to |
+| OURS-10 | 2026-05-02 to 05-21 have no raw file | 0 | On 2026-05-24 a changed ETag made wspr-download replace the 2.28 GB wsprspots-2026-05.csv.gz (126,113,837 rows when loaded) with WSPRnet's new 14 MB copy, which holds May 1 only. wspr.live files start on 05-22. Bronze still holds the 20 days (about 130 million spots), but nothing can rebuild them, and no older copy survives anywhere. | refetch the 20 days from wspr.live as raw files before the reload. wspr-download now refuses a copy smaller than the file it holds, even with --force |
+| OURS-11 | the 2026-08-25 wspr.live file is cut short by the server's timeout | 436,645 | The file holds 6,410,082 spots, then wspr.live's own error text (Code 159, timeout exceeded). Bronze holds 436,645 more spots for the day than the file does. | refetch the day as a raw file before the reload; the loader refuses a file that ends in a server error |
 | OURS-9 | the column comments in the database are wrong |  | frequency says Hz (it is MHz), azimuth says 0-359 (360 occurs), band says ADIF band id (it is the IONIS code), mode says WSPR-15 is possible (always WSPR), code says status (it is the mode). | comments generated from this spec |
 
 ### Defects: source (garbage in, handled by curation)
@@ -4063,7 +4076,7 @@ MergeTree, partitioned by `none`, ordered by `(band, hour, tx_grid_4, rx_grid_4)
 
 ## `wspr.ingest_log`
 
-**Layer:** meta · **Status:** active · **Changed in:** 1.0.0
+**Layer:** meta · **Status:** active · **Changed in:** 1.2.0
 
 The load log for wspr.bronze: one row per archive month or live-day file loaded, with its size, so an unchanged file isn't loaded twice and a grown one is.
 
@@ -4098,7 +4111,9 @@ ReplacingMergeTree, partitioned by `none`, ordered by `(file_path)`.
 |---|---|---|---|---|---|---|
 | `file_path` | String |  | the file, relative to the data directory: wsprspots-YYYY-MM.csv.gz or YYYY/MM/DD.jsonl.gz | each file under exactly one name |  |  |
 | `file_size` | UInt64 | bytes | the file's size when loaded | positive |  |  |
+| `rows_read` | Nullable(UInt64) |  | rows read from the file: row_count + the sum of rejects | at least row_count | NULL: not measured (a loader that does not record reconciliation yet, or a load before spec 1.2.0) |  |
 | `row_count` | UInt64 |  | rows loaded | 0 or more | 0: recorded without loading (primed) |  |
+| `rejects` | Map(String, UInt64) |  | rows not loaded, by reason (e.g. 'frequency negative') | reason to a positive count | empty: nothing rejected |  |
 | `loaded_at` | DateTime | UTC | when it was loaded | not in the future |  |  |
 | `elapsed_ms` | UInt32 | ms | how long the load took | under an hour |  |  |
 | `hostname` | LowCardinality(String) |  | the loading machine | present |  |  |
@@ -4116,6 +4131,7 @@ ReplacingMergeTree, partitioned by `none`, ordered by `(file_path)`.
 
 ### Reconciliation
 
+- Against **the file itself:** rows_read = row_count + the sum of rejects, for every file with rows_read; the loader refuses to record a file whose numbers do not add up
 
 ### Published
 

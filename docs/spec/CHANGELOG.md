@@ -4,6 +4,32 @@ Versions follow the rule in [README.md](README.md#versions): patch for wording o
 a new table, column, defect or planned target, major when an existing column's meaning or a layer
 rule changes.
 
+## 2.0.0 (2026-12)
+
+**Major: rbn.bronze changes two columns' meaning.**
+- `frequency` UInt32 whole kHz → **UInt64 Hz**, so RBN's tenth of a kHz is kept (OURS-1).
+- `speed` UInt16 → **Int16**, so a negative speed is kept as sent instead of 0 (OURS-3).
+src/10 creates the new layout. An existing table moves by fleet-ops `rbn-reload.yml`: every daily
+file is reloaded into a table beside it, compared day by day, then swapped in. Readers of
+rbn.bronze.frequency that expect kHz divide by 1000 (populate_dxpedition_paths.sh does, by the
+column's type).
+
+**Load reconciliation**. Each bronze load log (wspr, rbn, contest, pskr capture) gains
+`rows_read` and `rejects`: every row read from a raw file is loaded or rejected for a counted reason,
+so `rows_read = row_count + rejects` for each file, and raw rows = bronze rows + rejects for each
+source. A loader that records them refuses to record a file whose numbers do not add up. Today that
+is rbn-ingest only; the WSPR, contest and PSK Reporter loaders follow. `rows_read` NULL means not
+measured, whenever the file was loaded.
+- **rbn.bronze OURS-6** (new): 2009-02-26 was never loaded and 2009-02-25 is held twice; one zip
+  carries two days and only the first was read.
+- **wspr.bronze OURS-10, OURS-11** (new): raw files lost or cut short. The 2026-05 archive was
+  replaced by a one-day copy on 2026-05-24, so May 2-21 have no raw file; the 2026-08-25 wspr.live
+  file ends in the server's timeout error. Both days are refetched before the reload.
+- **rbn.bronze OURS-7** (new): a spot exactly on a band edge (5287.2 kHz) was put outside the band
+  by a floating-point division; 8 spots.
+- **rbn.bronze OURS-1..4** name their fix: Hz, signed speed, the reload, and the cause of the triple
+  load (a partition drop that matched no file name).
+
 ## 1.1.0 (2026-12)
 
 **Privacy: published data is anonymous** (our GDPR statement; Recital 26), and PSK Reporter's
