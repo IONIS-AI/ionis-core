@@ -1,5 +1,5 @@
 Name:           ionis-core
-Version:        4.10.0
+Version:        4.11.0
 Release:        1%{?dist}
 Summary:        Core database schemas for the IONIS propagation analysis system
 
@@ -111,6 +111,10 @@ echo "------------------------------------------------------------"
 %{_datadir}/%{name}/pg/*.sql
 
 %changelog
+* Fri Dec 11 2026 KI7MT <ki7mt@yahoo.com> - 4.11.0-1
+- IONIS Data Spec 4.1.0: src/50 gives an existing pskr.capture_bronze the corrected comment on extra.
+  wspr.wsprdaemon_raw states each mode's time grid and adds SOURCE-7 (23 spots off their mode's
+  grid; rejected from silver). The spec README states all times are UTC.
 * Fri Dec 11 2026 KI7MT <ki7mt@yahoo.com> - 4.10.0-1
 - IONIS Data Spec 4.0.1: src/52 defines the WsprDaemon tables as wsprdaemon.org serves them.
   wspr.wsprdaemon_raw (spots) gains WsprDaemon's id as the same ALIAS WsprDaemon uses, keeps
