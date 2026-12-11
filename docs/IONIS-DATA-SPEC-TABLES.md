@@ -1198,6 +1198,7 @@ MergeTree, partitioned by `toYYYYMM(timestamp)`, ordered by `(timestamp, band, d
 | OURS-3 | a negative speed is stored as 0 |  | the source value is lost | planned: speed Int16, kept as sent, with the reload |
 | OURS-4 | the DDL calls the truncated frequency "RBN native" |  | RBN's native form has tenths | corrected with OURS-1, at the swap |
 | OURS-6 | 2009-02-26 was never loaded and 2009-02-25 is held twice | 11,558 | 20090226.zip carries two CSVs, 20090225.csv (a byte-identical copy of 20090225.zip) and then 20090226.csv. The loader read only the first member, so 2009-02-25 was loaded twice (5,627 rows) and 2009-02-26's 5,931 spots never. | rbn-ingest loads the member named for the zip's own day and counts the other as a reject; the reload applies it |
+| OURS-7 | a spot exactly on a band edge can be put outside the band | 8 | The loader divided the kHz value in floating point, so 5287.2 kHz became 5.287199999... MHz, just below 60 m's lower edge (5.2872 in the WSPR segment table), and band was coded as outside every allocation. 8 spots, on 2021-11-27 and 2026-11-23 among others; the frequency is right. | rbn-ingest converts to exact Hz before classifying; the reload applies it |
 | OURS-5 | ham-stats.com publishes its RBN totals from this bronze table |  | published figures come only from gold tables, without station identifiers (the spec's privacy rule) | the totals come from a gold table (#67) |
 
 ### Defects: source (garbage in, handled by curation)
