@@ -73,6 +73,11 @@ while [ "$#" -gt 0 ]; do
     shift
 done
 
+if $DRY_RUN && $VALIDATE_ONLY; then
+    printf "${RED}[ERROR]${NC} --dry-run and --validate-only together would check nothing\n" >&2
+    exit 1
+fi
+
 # --- Source environment (if available) ---
 if [ -f "/usr/bin/ionis-env" ]; then
     . /usr/bin/ionis-env
@@ -111,14 +116,15 @@ get_row_count() {
     $CH_CLIENT -q "SELECT count() FROM ${db_name}.${table_name}" 2>/dev/null
 }
 
-# Active tables from the spec's schema file, in order, once each.
+# SCHEMA holds the schema file's rows, read once and checked (below); these read only it.
+# Active tables, in order, once each.
 spec_tables() {
-    grep -v '^#' "$SCHEMA_FILE" | cut -f1 | uniq
+    printf '%s\n' "$SCHEMA" | cut -f1 | uniq
 }
 
 # Expected "column<TAB>type<TAB>kind" lines for one table.
 spec_columns() {
-    grep -v '^#' "$SCHEMA_FILE" | awk -F'\t' -v t="$1" 'BEGIN{OFS="\t"} $1==t {print $2, $3, $4}'
+    printf '%s\n' "$SCHEMA" | awk -F'\t' -v t="$1" 'BEGIN{OFS="\t"} $1==t {print $2, $3, $4}'
 }
 
 # The same, as the database has them. Kind is ALIAS or empty, as the spec records it.
@@ -213,13 +219,14 @@ fi
 # 3. Pre-flight check: show current state
 printf "\n${BLUE}[STATUS]${NC} Current database state:\n"
 
-if [ ! -r "$SCHEMA_FILE" ]; then
-    printf "${RED}[ERROR]${NC} Schema file not found: %s\n" "$SCHEMA_FILE" >&2
+# Read once; everything after uses this copy. Every line is table<TAB>column<TAB>type<TAB>kind and
+# there is at least one: an empty or damaged file would otherwise validate nothing and succeed.
+if ! SCHEMA_RAW=$(cat -- "$SCHEMA_FILE" 2>/dev/null); then
+    printf "${RED}[ERROR]${NC} Schema file not readable: %s\n" "$SCHEMA_FILE" >&2
     exit 1
 fi
-# Every line is a comment or table<TAB>column<TAB>type<TAB>kind, and there is at least one table:
-# an empty or damaged file would otherwise validate nothing and report success.
-if ! awk -F'\t' '/^#/ {next} NF != 4 || $1 !~ /^[A-Za-z0-9_]+\.[A-Za-z0-9_]+$/ || $2 == "" || $3 == "" {bad = 1} {n++} END {exit (bad || n == 0)}' "$SCHEMA_FILE"; then
+SCHEMA=$(printf '%s\n' "$SCHEMA_RAW" | grep -v '^#' || true)
+if [ -z "$SCHEMA" ] || ! printf '%s\n' "$SCHEMA" | awk -F'\t' 'NF != 4 || $1 !~ /^[A-Za-z0-9_]+\.[A-Za-z0-9_]+$/ || $2 == "" || $3 == "" {bad = 1} END {exit bad}'; then
     printf "${RED}[ERROR]${NC} Schema file is empty or malformed: %s\n" "$SCHEMA_FILE" >&2
     exit 1
 fi
@@ -309,10 +316,15 @@ if ! $DRY_RUN; then
     done
 fi
 
-# 7. Stamp version if requested
+# 7. Stamp version if requested: only a successful run is recorded, so a retry after a repair is
+#    the one in the ledger.
 if $STAMP_VERSION && ! $VALIDATE_ONLY; then
     printf "\n"
-    stamp_version || SCHEMA_MISMATCH=true
+    if $SCHEMA_MISMATCH; then
+        printf "${YELLOW}[STAMP]${NC} Skipped: the run had errors or mismatches\n"
+    else
+        stamp_version || SCHEMA_MISMATCH=true
+    fi
 fi
 
 # 8. Final status
