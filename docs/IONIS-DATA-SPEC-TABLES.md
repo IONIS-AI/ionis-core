@@ -1,6 +1,6 @@
 # IONIS data spec: tables
 
-**IONIS Data Spec 3.1.0.** Changes are listed in [docs/spec/CHANGELOG.md](spec/CHANGELOG.md).
+**IONIS Data Spec 4.0.0.** Changes are listed in [docs/spec/CHANGELOG.md](spec/CHANGELOG.md).
 
 Generated from `docs/spec/*.yaml` by `docs/spec/specgen.py`. Don't edit this page; edit the YAML.
 The design behind it is in [IONIS-DATA-SPEC.md](IONIS-DATA-SPEC.md).
@@ -56,6 +56,7 @@ they hold no observations.
 | [`validation.tst900_results`](#validationtst900_results) | meta | active |
 | [`wspr.bronze`](#wsprbronze) | bronze | active |
 | [`wspr.bronze_uniform`](#wsprbronze_uniform) | bronze | active |
+| [`wspr.wsprdaemon_noise`](#wsprwsprdaemon_noise) | bronze | active |
 | [`wspr.wsprdaemon_raw`](#wsprwsprdaemon_raw) | bronze | active |
 | [`wspr.balloon_callsigns_v2`](#wsprballoon_callsigns_v2) | silver | active |
 | [`wspr.callsign_grid`](#wsprcallsign_grid) | silver | active |
@@ -69,6 +70,7 @@ they hold no observations.
 | [`wspr.ingest_log`](#wspringest_log) | meta | active |
 | [`wspr.v_data_integrity`](#wsprv_data_integrity) | meta | active |
 | [`wspr.v_schema_contract`](#wsprv_schema_contract) | meta | active |
+| [`wspr.wsprdaemon_ingest_log`](#wsprwsprdaemon_ingest_log) | meta | active |
 
 ## `contest.bronze`
 
@@ -3298,25 +3300,87 @@ ionis-core src/38-wspr_bronze_uniform.sql (the view's definition)
 
 Not published.
 
-## `wspr.wsprdaemon_raw`
+## `wspr.wsprdaemon_noise`
 
-**Layer:** bronze · **Status:** active · **Changed in:** 1.0.0
+**Layer:** bronze · **Status:** active · **Changed in:** 4.0.0
 
-WSPR spots from WsprDaemon receivers' own uploads, minutes 0-9 only, for the months WSPRnet under-reported (2023-10 to 2025-05). They restore about half of what WSPRnet's export lost, for WsprDaemon receivers. Kept separate from wspr.bronze and tagged with their source, never merged into it. About 22 million rows so far, from 557 of the 609 planned days.
+WsprDaemon's noise table as wsprdaemon.org serves it: the noise each receiver measured on each band every two minutes, in WsprDaemon's units, one row per receiver and band. The input for silver's opportunity rows (a receiver listening and a transmitter active, but no decode). Empty until a WsprDaemon downloader (not built yet) keeps its files.
 
 ### Derived from
 
-- **WsprDaemon spot database:** one Parquet file per UTC day, minutes 0-9. Kept: every file unaltered; each loaded day equals its file on 13 columns.
+- **WsprDaemon noise database (its noise table):** one Parquet file per UTC day, under a noise* folder. Kept: every file unaltered.
 
 **Reproducible:** yes, from the daily files
 
 ### Writer
 
-The WsprDaemon backfill, merged into ionis-apps, downloading to files first and loading from them (as it does today). The download resumes after the current milestone.
+wsprdaemon-ingest, loading the daily files the WsprDaemon downloader keeps (not built yet)
 
 | Today | Repo | Input | Scheduled |
 |---|---|---|---|
-| `wsprdaemon-backfill.sh` | IONIS-AI/ionis-apps (branch not yet merged) | WsprDaemon daily files | no |
+| `wsprdaemon-ingest` | IONIS-AI/ionis-apps | the daily Parquet files, through ClickHouse's Parquet reader | no |
+
+### Consumers
+
+| Consumer | Use |
+|---|---|
+| wspr.silver (planned) | opportunity rows: was the receiver listening, and how noisy was the band |
+
+### Storage
+
+MergeTree, partitioned by `toYYYYMM(time)`, ordered by `(time, site, receiver, band)`. 
+
+### Columns
+
+| Column | Type | Unit | Meaning | Values | Empty / zero means | Checked against source |
+|---|---|---|---|---|---|---|
+| `time` | DateTime | UTC | start of the two-minute measurement interval | even minutes |  |  |
+| `site` | LowCardinality(String) |  | the WsprDaemon reporting site (the station's callsign) | present |  |  |
+| `receiver` | LowCardinality(String) |  | a receiver at the site, kept apart from the site's others | present |  |  |
+| `rx_loc` | LowCardinality(String) |  | receiver's Maidenhead locator | 4 or 6 characters |  |  |
+| `band` | LowCardinality(String) |  | the band as WsprDaemon names it | metres as text (2200 to 6), 60eu and 80eu, or a time-station channel such as WWV_10, CHU_7, WWVB |  |  |
+| `rms_level` | Float32 | dBm in 1 Hz | noise from the RMS of the quietest 50 ms between transmissions; the absolute level depends on the receiver's calibration offset | -200 to 0 |  |  |
+| `c2_level` | Float32 | dBm in 1 Hz | noise from the FFT of wsprd's c2 file; the absolute level depends on the receiver's calibration offset | -200 to 0 |  |  |
+| `ov` | Int32 |  | times the receiver set its overload flag in the interval | 0 or more |  |  |
+| `wd_ingested_at` | DateTime |  | WsprDaemon's own ingested_at, as served | WsprDaemon's default is 1970-01-01 |  |  |
+| `file_path` | LowCardinality(String) |  | the file the row came from, relative to the WsprDaemon data folder | noise*/YYYY-MM-DD.parquet |  |  |
+| `fetched_day` | Date |  | the UTC day the file covers | the file's day |  |  |
+| `source` | LowCardinality(String) |  | where the row came from | wsprdaemon |  |  |
+| `ingested_at` | DateTime | UTC | when the row was loaded (our load time) | not in the future |  |  |
+
+### Freshness
+
+- **Expected lag:** none until the WsprDaemon downloader runs
+- **Check:** none
+
+### Reconciliation
+
+- Against **the daily files:** wspr.wsprdaemon_ingest_log: each file's footer row count = rows loaded from it, none rejected
+- Against **wspr.wsprdaemon_ingest_log:** row counts per file_path sum to the table's rows
+
+### Published
+
+Not published.
+
+## `wspr.wsprdaemon_raw`
+
+**Layer:** bronze · **Status:** active · **Changed in:** 4.0.0
+
+WsprDaemon's spots table as wsprdaemon.org serves it: every column, WsprDaemon's units, one row per receiver. Kept separate from wspr.bronze and tagged with its source, never merged into it. Its first content is minutes 0-9 of the months WSPRnet under-reported (2023-10 to 2025-05), which restore about half of what WSPRnet's export lost for WsprDaemon receivers: 21,979,802 rows from 52 days so far.
+
+### Derived from
+
+- **WsprDaemon spot database (its spots table):** one Parquet file per UTC day, under a spots* folder (today spots-minute-0-9, minutes 0-9 only). Kept: every file unaltered.
+
+**Reproducible:** yes, from the daily files
+
+### Writer
+
+wsprdaemon-ingest, loading the daily files a WsprDaemon downloader keeps (the downloader is not built yet; until then the 52 files already on disk).
+
+| Today | Repo | Input | Scheduled |
+|---|---|---|---|
+| `wsprdaemon-ingest` | IONIS-AI/ionis-apps | the daily Parquet files, through ClickHouse's Parquet reader | no |
 
 ### Consumers
 
@@ -3333,7 +3397,7 @@ MergeTree, partitioned by `toYYYYMM(time)`, ordered by `(time, rx_sign, tx_sign)
 | Column | Type | Unit | Meaning | Values | Empty / zero means | Checked against source |
 |---|---|---|---|---|---|---|
 | `time` | DateTime | UTC | start of the transmission window | minutes 0-9, on a whole minute |  |  |
-| `band` | Int16 | metres | WsprDaemon's band | 2200 to 2 | 9999 or 0: not a band WsprDaemon names |  |
+| `band` | Int16 | metres | WsprDaemon's band | 2200 to 2 (70 and 23 when WsprDaemon reports them) | 9999 or 0: not a band WsprDaemon names |  |
 | `rx_sign` | LowCardinality(String) |  | receiver's callsign | present |  |  |
 | `rx_lat` | Float32 | degrees | receiver latitude | -90 to +90 | -999: unknown (WsprDaemon's placeholder) |  |
 | `rx_lon` | Float32 | degrees | receiver longitude | -180 to +180 | -999: unknown |  |
@@ -3347,7 +3411,7 @@ MergeTree, partitioned by `toYYYYMM(time)`, ordered by `(time, rx_sign, tx_sign)
 | `rx_azimuth` | Int16 | degrees | short-path bearing | 0 to 360 | -999: unknown |  |
 | `frequency` | UInt64 | Hz | received frequency | frequency_mhz in Hz |  |  |
 | `power` | Int8 | dBm | transmitter power | 0 to 60 |  |  |
-| `snr` | Int8 | dB | signal-to-noise ratio | -50 to +50 |  |  |
+| `snr` | Int8 | dB in 2.5 kHz | signal-to-noise ratio | -50 to +50 |  |  |
 | `drift` | Int8 | Hz per minute | drift as decoded | -4 to +4 |  |  |
 | `version` | LowCardinality(Nullable(String)) |  | decoder version | NULL, as WsprDaemon serves it |  |  |
 | `code` | Int8 |  | the mode, coded as WSPRnet codes it | -1, 0, 1, 2, 3, 4, 5, 8 |  |  |
@@ -3355,32 +3419,34 @@ MergeTree, partitioned by `toYYYYMM(time)`, ordered by `(time, rx_sign, tx_sign)
 | `rx_id` | LowCardinality(String) |  | WsprDaemon's receiver id | present |  |  |
 | `v_lat` | Float32 | degrees | WsprDaemon's vertex latitude | -90 to +90 | -999: unknown |  |
 | `v_lon` | Float32 | degrees | WsprDaemon's vertex longitude | -180 to +180 | -999: unknown |  |
-| `c2_noise` | Float32 | dBm | noise level from the C2 file | -200 to 0 | -999: not measured |  |
+| `c2_noise` | Float32 | dBm in 1 Hz | noise from the FFT of wsprd's c2 file; the absolute level depends on the receiver's calibration offset | -200 to 0 | -999: not measured |  |
 | `sync_quality` | UInt16 |  | decoder sync quality | 0 to 10000 |  |  |
 | `dt` | Float32 | seconds | time offset | -10 to +10 |  |  |
 | `decode_cycles` | UInt32 |  | decoder cycles | under 100000 |  |  |
 | `jitter` | Int16 | Hz | frequency jitter | -100 to +100 |  |  |
-| `rms_noise` | Float32 | dBm | RMS noise level | -200 to 0 | -999: not measured |  |
+| `rms_noise` | Float32 | dBm in 1 Hz | noise from the RMS of the quietest 50 ms between transmissions; the absolute level depends on the receiver's calibration offset | -200 to 0 | -999: not measured |  |
 | `blocksize` | UInt16 |  | decoder block size | 0 to 4 |  |  |
 | `metric` | Int32 |  | decoder metric | -1000 to 100000 |  |  |
 | `osd_decode` | UInt8 |  | 1 if decoded by ordered-statistics decoding | 0 or 1 |  |  |
 | `nhardmin` | UInt16 |  | hard errors in the decode | 0 to 200 |  |  |
 | `ipass` | UInt8 |  | decoder pass | 0 to 3 |  |  |
 | `proxy_upload` | UInt8 |  | 1 if uploaded by proxy | 0 or 1 |  |  |
-| `ov_count` | UInt32 |  | ADC overload count | under 1e9 |  |  |
+| `ov_count` | UInt32 |  | times the receiver set its overload flag in the two-minute interval | under 1e9 |  |  |
 | `rx_status` | LowCardinality(String) |  | receiver status | present |  |  |
 | `band_m` | Int16 | metres | band (a duplicate of band) | equals band |  |  |
-| `id` | UInt64 |  | none: WsprDaemon's files have no id, so it is always 0 | 0 (see OURS-1) |  |  |
-| `ingested_at` | DateTime |  | WsprDaemon's own ingest time, as served (always 1970-01-01) | 1970-01-01 (see OURS-1) |  |  |
-| `fetched_day` | Date |  | the UTC day of the spots | 2023-10-01 to 2025-05-31 |  |  |
+| `id` | UInt64 ALIAS |  | WsprDaemon's spot id, defined as WsprDaemon defines it: cityHash64(rx_sign, tx_sign, band, rx_id, time, frequency). An ALIAS there too, so computed and never in a file | equal to WsprDaemon's id for the same row (checked on a sample) |  |  |
+| `wd_ingested_at` | DateTime |  | WsprDaemon's own ingested_at, as served | 1970-01-01, WsprDaemon's default, in every file so far |  |  |
+| `file_path` | LowCardinality(String) |  | the file the row came from, relative to the WsprDaemon data folder | spots*/YYYY-MM-DD.parquet |  |  |
+| `fetched_day` | Date |  | the UTC day the file covers | the file's day |  |  |
 | `source` | LowCardinality(String) |  | where the row came from | wsprdaemon |  |  |
+| `ingested_at` | DateTime | UTC | when the row was loaded (our load time) | not in the future |  |  |
 
 ### Defects: ours (to fix)
 
 | Id | Defect | Rows | Detail | Fix |
 |---|---|--:|---|---|
-| OURS-1 | two columns carry nothing | 21,979,802 | id is always 0 (the files have no id) and ingested_at is WsprDaemon's 1970-01-01, so the table records no load time of its own | drop id; record a real load time |
-| OURS-2 | the loader isn't merged |  | wsprdaemon-backfill.sh is on an unmerged ionis-apps branch | merge it |
+| OURS-1 | two columns carry nothing | 21,979,802 | id was 0 on every row and the table recorded no load time. The 0 was ours: WsprDaemon's id is an ALIAS (a hash of the spot), which a SELECT * export never includes, and our loader filled the missing column with 0. ingested_at held WsprDaemon's 1970-01-01 default | id is the same ALIAS WsprDaemon uses; WsprDaemon's ingested_at is kept as wd_ingested_at and ingested_at is our load time (4.0.0); the reload rebuilds the table so |
+| OURS-2 | the loader isn't merged |  | wsprdaemon-backfill.sh was on an unmerged ionis-apps branch, and downloaded and loaded in one step | wsprdaemon-ingest, packaged in ionis-apps-wspr, loads the kept files with a per-file load log; downloading is a separate downloader's job (4.0.0) |
 
 ### Defects: source (garbage in, handled by curation)
 
@@ -3395,12 +3461,13 @@ MergeTree, partitioned by `toYYYYMM(time)`, ordered by `(time, rx_sign, tx_sign)
 
 ### Freshness
 
-- **Expected lag:** none; a fixed range, 2023-10 to 2025-05
-- **Check:** 557 of 609 planned days loaded
+- **Expected lag:** none until the WsprDaemon downloader runs; today a fixed range within 2023-10 to 2025-05
+- **Check:** 52 days loaded, 21,979,802 rows
 
 ### Reconciliation
 
-- Against **the daily files:** every loaded day equals its file on 13 columns
+- Against **the daily files:** wspr.wsprdaemon_ingest_log: each file's footer row count = rows loaded from it, none rejected
+- Against **wspr.wsprdaemon_ingest_log:** row counts per file_path sum to the table's rows
 
 ### Published
 
@@ -3577,7 +3644,7 @@ one curation program, defined by the fix package, from bronze only
 
 | Column | Type | Unit | Meaning | Values | Empty / zero means | Checked against source |
 |---|---|---|---|---|---|---|
-| `spot_id` | UInt64 |  | the source's spot id (WSPRnet's; WsprDaemon rows get one derived from the spot) | unique per spot |  |  |
+| `spot_id` | UInt64 |  | the source's spot id (WSPRnet's; WsprDaemon rows: WsprDaemon's own id, a hash of the spot) | unique per spot |  |  |
 | `source` | Enum: wsprnet, wspr_live, wsprdaemon |  | where the spot came from | one of the three |  |  |
 | `trial_state` | Enum: decoded, not_decoded, unknown |  | decoded for a spot; the other two for opportunity rows (planned) | one of the three |  |  |
 | `timestamp` | DateTime | UTC | start of the transmission window | on the mode's minute grid |  |  |
@@ -4241,6 +4308,62 @@ ionis-core src/01-wspr_schema_v2.sql
 
 ### Reconciliation
 
+
+### Published
+
+Not published.
+
+## `wspr.wsprdaemon_ingest_log`
+
+**Layer:** meta · **Status:** active · **Changed in:** 4.0.0
+
+The load log for wspr.wsprdaemon_raw and wspr.wsprdaemon_noise, one row per WsprDaemon file, so a file isn't loaded twice and every file reconciles.
+
+### Derived from
+
+
+**Reproducible:** no; it records loads as they happened
+
+### Writer
+
+wsprdaemon-ingest
+
+| Today | Repo | Input | Scheduled |
+|---|---|---|---|
+| `wsprdaemon-ingest` | IONIS-AI/ionis-apps | the WsprDaemon daily files | no |
+
+### Consumers
+
+| Consumer | Use |
+|---|---|
+| wsprdaemon-ingest | skips files already loaded |
+
+### Storage
+
+ReplacingMergeTree, partitioned by `none`, ordered by `(file_path)`. 
+
+### Columns
+
+| Column | Type | Unit | Meaning | Values | Empty / zero means | Checked against source |
+|---|---|---|---|---|---|---|
+| `file_path` | String |  | the file, relative to the WsprDaemon data folder | spots*/YYYY-MM-DD.parquet or noise*/YYYY-MM-DD.parquet |  |  |
+| `file_size` | UInt64 | bytes | its size when loaded | positive |  |  |
+| `rows_read` | Nullable(UInt64) |  | rows in the file, from its Parquet footer: row_count + the sum of rejects | equal to row_count |  |  |
+| `row_count` | UInt64 |  | rows loaded from the file | equal to rows_read |  |  |
+| `rejects` | Map(String, UInt64) |  | rows not loaded, by reason | always empty: a value the table can't hold fails the whole file, which is then not recorded | empty: nothing rejected |  |
+| `loaded_at` | DateTime | UTC | when it was loaded | not in the future |  |  |
+| `elapsed_ms` | UInt32 | ms | how long the load took | under 10 minutes |  |  |
+| `hostname` | LowCardinality(String) |  | the loading machine | present |  |  |
+
+### Freshness
+
+- **Expected lag:** as the WsprDaemon tables
+- **Check:** none
+
+### Reconciliation
+
+- Against **the file itself:** rows_read (the footer's count, read before the insert) = row_count, and the table holds exactly row_count rows with that file_path; the loader records nothing otherwise
+- Against **wspr.wsprdaemon_raw and wspr.wsprdaemon_noise:** row counts sum to the two tables' rows
 
 ### Published
 
