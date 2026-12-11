@@ -16,7 +16,8 @@ rule changes.
   1970 ingested_at default, so their arrival is unknown.
 - Both: the writer is wsprdaemon-download's whole-day files (ionis-apps 4.17.0), 8 days behind.
 - wspr.wsprdaemon_raw `derived_from`: one file per table and day; the whole days replace the minute
-  0-9 extract by a --full reload and a swap, and the extract is kept outside the loader's folder.
+  0-9 extract by a --full reload and a swap, which waits until every day the live table holds has
+  its whole day in the new one; the extract is kept outside the loader's folder.
 
 ## 4.1.0 (2026-12)
 
