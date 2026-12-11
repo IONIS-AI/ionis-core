@@ -1,6 +1,6 @@
 # IONIS data spec: tables
 
-**IONIS Data Spec 2.0.0.** Changes are listed in [docs/spec/CHANGELOG.md](spec/CHANGELOG.md).
+**IONIS Data Spec 3.0.0.** Changes are listed in [docs/spec/CHANGELOG.md](spec/CHANGELOG.md).
 
 Generated from `docs/spec/*.yaml` by `docs/spec/specgen.py`. Don't edit this page; edit the YAML.
 The design behind it is in [IONIS-DATA-SPEC.md](IONIS-DATA-SPEC.md).
@@ -72,7 +72,7 @@ they hold no observations.
 
 ## `contest.bronze`
 
-**Layer:** bronze · **Status:** active · **Changed in:** 1.1.0
+**Layer:** bronze · **Status:** active · **Changed in:** 3.0.0
 
 Every QSO line of every Cabrillo log in the contest archive: 824,860 public logs from 18 major HF contests, 2005 to 2026, with each line's file, line number and raw text beside the parsed fields. About 388 million rows. Each row is a two-way contact both stations logged: proof that a path was open, with no measured signal strength.
 
@@ -108,7 +108,7 @@ MergeTree, partitioned by `declared_year`, ordered by `(source, file_path, line_
 | Column | Type | Unit | Meaning | Values | Empty / zero means | Checked against source |
 |---|---|---|---|---|---|---|
 | `timestamp` | Nullable(DateTime) | UTC | QSO time as logged | in the contest's year | NULL: unreadable or out of range, with the reason in patches |  |
-| `frequency` | Nullable(UInt32) | kHz | frequency as logged; a band designator (e.g. 2.3G) maps to the band's lower edge | 1800 to 30000 for HF | NULL: the line couldn't be read |  |
+| `frequency` | Nullable(UInt32) | kHz | frequency as logged, whole kHz; a fraction is dropped and tagged frequency-fraction-dropped (raw_line keeps it); a band designator (e.g. 2.3G) maps to the band's lower edge | 1800 to 30000 for HF | NULL: the line couldn't be read, or the value doesn't fit (negative, over 2^32): parse-failed |  |
 | `band` | Nullable(Int32) |  | IONIS band code from frequency | a contest band: 160, 80, 40, 20, 15 or 10 m |  |  |
 | `mode` | LowCardinality(String) |  | Cabrillo mode | CW, PH, RY, DG or FM | unreadable |  |
 | `call_1` | String |  | the logging station | a callsign |  |  |
@@ -123,15 +123,15 @@ MergeTree, partitioned by `declared_year`, ordered by `(source, file_path, line_
 | `line_no` | UInt32 |  | the line in the file | positive |  |  |
 | `declared_year` | UInt16 |  | the year the directory names | 2005 to now | 0: the directory names none |  |
 | `raw_line` | String |  | the line as the file holds it, without a CRLF terminator | a QSO line |  |  |
-| `patches` | Array(LowCardinality(String)) |  | normalisations applied and facts found (e.g. off-declared-year) | known tags |  |  |
+| `patches` | Array(LowCardinality(String)) |  | every change made to read the line, and facts found | changes: glued-qso-tag, glued-mode, band-designator, call-upcased, mode-upcased, nbsp-replaced, call-from-header, their-call-positional, time-z-dropped, time-seconds-dropped, time-digits-cut, time-zero-padded, date-us-format, frequency-fraction-dropped; facts: off-declared-year, timestamp-unrepresentable, parse-failed | no change named: the typed columns are as written, except that whitespace between fields is not kept (an exchange of several fields is rejoined with single spaces); raw_line is the line verbatim |  |
 | `parse_error` | String |  | why the line couldn't be read | empty on a read line |  |  |
 
 ### Defects: ours (to fix)
 
 | Id | Defect | Rows | Detail | Fix |
 |---|---|--:|---|---|
-| OURS-1 | the parser changes values without tagging them | 225,169 | An empty patches doesn't mean the line was read as-is: 203,148 calls and 2,188 modes upper-cased, 16,762 calls with stray bytes removed, 2,407 times zero-padded, 275 US-style dates converted, 193 read past odd separators, 116 with a Z dropped, and 29 five-digit times cut to four (18105 to 1810), which is a guess that changes meaning. | tag every change in patches; the five-digit cut also flags the row |
-| OURS-2 | two files skipped without a record |  | an empty log and a printed (non-Cabrillo) log; neither holds a QSO line, but the loader doesn't record skipping them | log every skip in the ingest log |
+| OURS-1 | the parser changes values without tagging them | 225,169 | An empty patches didn't mean the line was read as-is: calls and modes upper-cased, calls with bytes that aren't valid text replaced by U+FFFD (173 rows, the SOURCE-5 callsigns), times zero-padded or cut, US-style dates converted, a trailing Z dropped, and five-digit times cut to four (18105 to 1810), which is a guess that changes meaning. | Every change is tagged (2.1.0): call-upcased, mode-upcased, nbsp-replaced, call-from-header, their-call-positional, time-z-dropped, time-seconds-dropped, time-digits-cut (the guess), time-zero-padded, date-us-format, frequency-fraction-dropped. Upper-casing touches ASCII letters only, so other bytes are kept as sent. |
+| OURS-2 | two files skipped without a record |  | an empty log (ww-digi/2019/w6rig.log) and one with no QSO line (cq-ww/2005ph/pu2mxu.log) | every file is recorded in the load log, these as 0 read and 0 loaded (2.1.0) |
 | OURS-3 | ham-stats.com publishes its contest totals from this bronze table |  | published figures come only from gold tables, without station identifiers (the spec's privacy rule) | the totals come from a gold table (#67), counting each contact once |
 
 ### Defects: source (garbage in, handled by curation)
@@ -152,7 +152,7 @@ MergeTree, partitioned by `declared_year`, ordered by `(source, file_path, line_
 ### Reconciliation
 
 - Against **the Cabrillo archive:** every QSO line of every log is held with the right line number and text
-- Against **contest.ingest_log:** rows per file equal the logged count
+- Against **contest.ingest_log:** rows per file equal the logged count; every file in the archive has a row, one without QSO lines as 0
 
 ### Published
 
@@ -160,9 +160,9 @@ Not published under the spec's rule. Today ham-stats.com counts this table for i
 
 ## `contest.log_metadata`
 
-**Layer:** bronze · **Status:** active · **Changed in:** 1.1.0
+**Layer:** bronze · **Status:** active · **Changed in:** 3.0.0
 
-The header of every Cabrillo log: contest, year, logging program, operator categories, location, claimed score and QSO count, one row per log. The logging station's callsign, club and name are read for validation only and never stored, by design, so a row can't be traced to its log.
+The header of every Cabrillo log: contest, year, logging program, operator categories, location, claimed score and QSO count, one row per log; a file holding several logs gives one row each. The logging station's callsign, club and name are never stored, by design, so a row can't be traced to its log. Category, contest and location values are upper-cased (ASCII letters only), as readers group on them.
 
 ### Derived from
 
@@ -176,7 +176,7 @@ contest-ingest, reading headers in the same pass as the QSO lines (one writer)
 
 | Today | Repo | Input | Scheduled |
 |---|---|---|---|
-| `ingest_log_metadata.py (one-off, 2026-09-23)` | IONIS-AI/ionis-devel | the Cabrillo archive | no |
+| `contest-ingest` | IONIS-AI/ionis-apps | the Cabrillo archive | no |
 
 ### Consumers
 
@@ -192,29 +192,29 @@ MergeTree, partitioned by `none`, ordered by `(contest, year, logger, mode)`.
 
 | Column | Type | Unit | Meaning | Values | Empty / zero means | Checked against source |
 |---|---|---|---|---|---|---|
-| `contest` | LowCardinality(String) |  | the CONTEST header as the logger wrote it ('CQ-WW-SSB 2005'), not the canonical label bronze uses | present |  |  |
+| `contest` | LowCardinality(String) |  | the CONTEST header upper-cased ('CQ-WW-SSB 2005'), not the canonical label bronze uses | free text | the log has no CONTEST header (SOURCE-1) |  |
 | `year` | UInt16 |  | year of the log | 2005 to now |  |  |
-| `mode` | LowCardinality(String) |  | the mode header as written | free text |  |  |
+| `mode` | LowCardinality(String) |  | CATEGORY-MODE upper-cased, or when absent the archive directory's (CW, SSB, RTTY, DIGI) | free text |  |  |
 | `created_by_raw` | String |  | the CREATED-BY header as written | free text |  |  |
 | `logger` | LowCardinality(String) |  | the logging program, normalised | present |  |  |
-| `category_operator` | LowCardinality(String) |  | CATEGORY-OPERATOR as written | free text |  |  |
-| `category_assisted` | LowCardinality(String) |  | CATEGORY-ASSISTED as written | free text |  |  |
-| `category_power` | LowCardinality(String) |  | CATEGORY-POWER as written | free text |  |  |
-| `category_band` | LowCardinality(String) |  | CATEGORY-BAND as written | free text |  |  |
-| `category_transmitter` | LowCardinality(String) |  | CATEGORY-TRANSMITTER as written | free text |  |  |
-| `category_station` | LowCardinality(String) |  | CATEGORY-STATION as written | free text |  |  |
-| `category_overlay` | LowCardinality(String) |  | CATEGORY-OVERLAY as written | free text |  |  |
-| `location` | LowCardinality(String) |  | the LOCATION header as written | free text |  |  |
-| `claimed_score` | UInt32 |  | the CLAIMED-SCORE header | 0 or more |  |  |
-| `qso_count` | UInt32 |  | QSO lines in the log | at most 30000 |  |  |
+| `category_operator` | LowCardinality(String) |  | CATEGORY-OPERATOR upper-cased | free text |  |  |
+| `category_assisted` | LowCardinality(String) |  | CATEGORY-ASSISTED upper-cased | free text |  |  |
+| `category_power` | LowCardinality(String) |  | CATEGORY-POWER upper-cased | free text |  |  |
+| `category_band` | LowCardinality(String) |  | CATEGORY-BAND upper-cased | free text |  |  |
+| `category_transmitter` | LowCardinality(String) |  | CATEGORY-TRANSMITTER upper-cased | free text |  |  |
+| `category_station` | LowCardinality(String) |  | CATEGORY-STATION upper-cased | free text |  |  |
+| `category_overlay` | LowCardinality(String) |  | CATEGORY-OVERLAY upper-cased | free text |  |  |
+| `location` | LowCardinality(String) |  | the LOCATION header upper-cased | free text |  |  |
+| `claimed_score` | Nullable(Int64) |  | the CLAIMED-SCORE header, signed, thousands separators removed | as claimed; a few logs claim a negative score | NULL: absent or unreadable |  |
+| `qso_count` | UInt32 |  | the log's QSO: lines, unreadable ones included | at most 30000 |  |  |
 
 ### Defects: ours (to fix)
 
 | Id | Defect | Rows | Detail | Fix |
 |---|---|--:|---|---|
-| OURS-1 | a claimed score of -1 wraps to 4294967295 | 2 |  | a signed type, or NULL |
-| OURS-2 | one row fewer than the logs loaded |  | 824,859 against contest.ingest_log's 824,860 | one writer for headers and QSO lines (target) |
-| OURS-3 | a one-off script outside the loader |  | written once by hand; a reload doesn't refresh it | contest-ingest writes it |
+| OURS-1 | a negative claimed score wraps (-1 to 4294967295) | 3 |  | Nullable(Int64), kept as claimed (2.1.0) |
+| OURS-2 | logs missing, and QSO counts short |  | The script stopped at a file's first END-OF-LOG, so only the first log of a file holding several was counted, and the 889 files of 2020 whose END-OF-LOG comes before the QSOs counted 0; it also dropped logs without a CALLSIGN header. 824,859 rows and 386,855,581 QSOs against the archive's 824,977 logs and 387,893,061 QSO lines. | contest-ingest writes one row per log in the same pass as bronze (2.1.0); sum(qso_count) equals bronze's rows |
+| OURS-3 | a one-off script outside the loader |  | written once by hand; a reload doesn't refresh it | contest-ingest writes it (2.1.0) |
 | OURS-4 | no column comments |  |  | add them |
 | OURS-5 | ham-stats.com publishes logging-program and category figures from this bronze table |  | published figures come only from gold tables, without station identifiers (the spec's privacy rule) | a gold aggregate with at least 3 logs per figure (#67) |
 
@@ -226,12 +226,12 @@ MergeTree, partitioned by `none`, ordered by `(contest, year, logger, mode)`.
 
 ### Freshness
 
-- **Expected lag:** none; written 2026-09-23
-- **Check:** rows equal contest.ingest_log's
+- **Expected lag:** as contest.bronze
+- **Check:** sum(qso_count) equals contest.bronze's rows
 
 ### Reconciliation
 
-- Against **contest.ingest_log:** one row per loaded log
+- Against **contest.bronze:** sum(qso_count) equals the table's rows: every QSO line belongs to a log
 
 ### Published
 
@@ -413,7 +413,7 @@ MergeTree, partitioned by `none`, ordered by `(band, hour, tx_grid_4, rx_grid_4)
 
 ## `contest.ingest_log`
 
-**Layer:** meta · **Status:** active · **Changed in:** 1.2.0
+**Layer:** meta · **Status:** active · **Changed in:** 3.0.0
 
 The load log for contest.bronze, one row per Cabrillo log loaded.
 
@@ -434,7 +434,7 @@ contest-ingest
 
 | Consumer | Use |
 |---|---|
-| contest-ingest | skips logs already loaded |
+| contest-ingest | skips logs already loaded, and refuses a log whose rows are in bronze without a row here |
 | service-intelligence | monitoring |
 
 ### Storage
@@ -446,11 +446,11 @@ ReplacingMergeTree, partitioned by `none`, ordered by `(file_path)`.
 | Column | Type | Unit | Meaning | Values | Empty / zero means | Checked against source |
 |---|---|---|---|---|---|---|
 | `file_path` | String |  | the log file in the archive | contest/year/file.log |  |  |
-| `file_size` | UInt64 | bytes | its size when loaded | positive |  |  |
+| `file_size` | UInt64 | bytes | its size when loaded | 0 or more; 0 for an empty file (ww-digi/2019/w6rig.log) |  |  |
 | `rows_read` | Nullable(UInt64) |  | rows read from the file: row_count + the sum of rejects | at least row_count | NULL: not measured (a loader that does not record reconciliation yet, or a load before spec 1.2.0) |  |
-| `row_count` | UInt64 |  | QSO lines loaded | positive |  |  |
+| `row_count` | UInt64 |  | QSO lines loaded; every line is a row, unreadable ones as parse-failed | 0 or more; 0 for a file with no QSO line |  |  |
 | `rejects` | Map(String, UInt64) |  | rows not loaded, by reason (e.g. 'frequency negative') | reason to a positive count | empty: nothing rejected |  |
-| `skipped_rows` | UInt64 |  | QSO lines the parser couldn't read | at most row_count |  |  |
+| `skipped_rows` | UInt64 |  | QSO lines the parser couldn't read, loaded as parse-failed rows (so counted in row_count, not in rejects) | at most row_count |  |  |
 | `loaded_at` | DateTime | UTC | when it was loaded | not in the future |  |  |
 | `elapsed_ms` | UInt32 | ms | how long the load took | under 10 minutes |  |  |
 | `hostname` | LowCardinality(String) |  | the loading machine | present |  |  |

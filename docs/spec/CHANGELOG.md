@@ -4,6 +4,31 @@ Versions follow the rule in [README.md](README.md#versions): patch for wording o
 a new table, column, defect or planned target, major when an existing column's meaning or a layer
 rule changes.
 
+## 3.0.0 (2026-12)
+
+**Major: contest.log_metadata `claimed_score` changes meaning**, UInt32 with 0 for a missing score →
+Nullable(Int64) with NULL for a missing or unreadable one. A reader that filtered on 0, or expects an
+integer in every row, has to change.
+
+**Contest loader (contest-ingest).**
+- contest.bronze **OURS-1, OURS-2 fixed:** every change the parser makes is tagged in `patches`
+  (call-upcased, mode-upcased, nbsp-replaced, call-from-header, their-call-positional, time-z-dropped,
+  time-seconds-dropped, time-digits-cut, time-zero-padded, date-us-format, frequency-fraction-dropped).
+  Upper-casing touches ASCII letters only, so 173 callsigns keep their bytes as sent instead of U+FFFD.
+  Every file is in the load log, one with no QSO line as 0 read and 0 loaded. A frequency UInt32 kHz
+  can't hold is parse-failed, never wrapped.
+- contest.log_metadata **OURS-1, OURS-2, OURS-3 fixed:** contest-ingest writes it, one row per log in
+  the same pass as bronze. `claimed_score` UInt32 → **Nullable(Int64)**: signed, NULL when absent or
+  unreadable (it was 0, and -1 wrapped to 4294967295). Values are upper-cased as before; the spec
+  wording said "as written" and now says what the table holds.
+- contest.ingest_log records reconciliation (rows_read, rejects) for every load; `file_size` may be 0
+  (an empty log is recorded too). src/31 creates `skipped_rows`, which the live table had and the DDL
+  did not; src/51 adds it to an existing table.
+- contest.log_metadata `contest` is upper-cased, and empty when the log has no CONTEST header.
+- contest.bronze: an empty `patches` names no change; whitespace between fields is not kept.
+An existing database moves by fleet-ops `contest-reload.yml`: the archive is reloaded beside the live
+tables, compared file by file, then swapped in.
+
 ## 2.0.0 (2026-12)
 
 **Major: rbn.bronze changes two columns' meaning.**
