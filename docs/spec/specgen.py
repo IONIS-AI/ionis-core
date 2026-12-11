@@ -55,8 +55,9 @@ def problems(spec, path, version):
                 out.append(f"{path.name}: a {kind} defect needs id and title")
             if kind == "source" and "curation" not in d:
                 out.append(f"{path.name}: {d.get('id')} is SOURCE and must say how curation handles it")
-            if kind == "ours" and "fix" not in d and "detail" not in d:
-                out.append(f"{path.name}: {d.get('id')} is OURS and must say what's wrong and the fix")
+            # The title says what's wrong; an OURS defect is ours to fix, so it must say how, always.
+            if kind == "ours" and not str(d.get("fix") or "").strip():
+                out.append(f"{path.name}: {d.get('id')} is OURS and must say the fix")
     pub = spec.get("published")
     if isinstance(pub, list) and pub and spec.get("layer") != "gold":
         out.append(f"{path.name}: only a gold table may have published figures (the privacy rule); this one is {spec.get('layer')}")
