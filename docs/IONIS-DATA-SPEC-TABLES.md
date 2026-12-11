@@ -1,6 +1,6 @@
 # IONIS data spec: tables
 
-**IONIS Data Spec 4.0.0.** Changes are listed in [docs/spec/CHANGELOG.md](spec/CHANGELOG.md).
+**IONIS Data Spec 4.0.1.** Changes are listed in [docs/spec/CHANGELOG.md](spec/CHANGELOG.md).
 
 Generated from `docs/spec/*.yaml` by `docs/spec/specgen.py`. Don't edit this page; edit the YAML.
 The design behind it is in [IONIS-DATA-SPEC.md](IONIS-DATA-SPEC.md).
@@ -3619,7 +3619,7 @@ The fix package builds to this:
 - mode decoded from the source's code, with a flag where it's ambiguous (FST4W-120 and -900 sent as 1 before 2023-01-16)
 - distance and bearing recomputed from the locators, short path, with the long-path class beside them
 - frequency in Hz from the raw files (wspr.bronze OURS-1 fixed upstream)
-- room for opportunity rows: receiver listening and transmitter active but not decoded, with a trial state of decoded, not decoded or unknown, filled later from WsprDaemon noise records
+- room for opportunity rows: receiver listening and transmitter active but not decoded, with a trial state of decoded, not decoded or unknown, filled later from WsprDaemon noise records (wspr.wsprdaemon_noise: rms_level and c2_level in dBm in 1 Hz, as WsprDaemon defines them, the definition the noise-floor rule uses)
 - a source tag: WSPRnet archive, wspr.live, or WsprDaemon
 
 ### Derived from
