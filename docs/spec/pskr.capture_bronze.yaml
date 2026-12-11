@@ -3,7 +3,7 @@
 table: pskr.capture_bronze
 layer: bronze
 status: active
-changed_in: 1.0.0
+changed_in: 3.1.0
 summary: >-
   Every line pskr-capture recorded from the PSK Reporter MQTT feed since 2026-09-26, one row per
   line, every payload field as sent, all bands, plus the capture's own event lines (connects,
@@ -41,8 +41,8 @@ columns:
   f: {type: Nullable(UInt64), unit: Hz, meaning: frequency, values: up to 300 GHz}
   md: {type: LowCardinality(String), meaning: mode as sent, values: "FT8, WSPR, FT4, CW, JS8 and others"}
   rp: {type: Nullable(Int16), unit: dB, meaning: "the report (SNR), as the receiving software measured it", values: -127 to 127, empty_means: "NULL: sent as null"}
-  t: {type: "Nullable(DateTime('UTC'))", meaning: report time, values: a real time, empty_means: "1970-01-01: sent as 0"}
-  t_tx: {type: "Nullable(DateTime('UTC'))", meaning: transmission time, values: a real time}
+  t: {type: "Nullable(DateTime('UTC'))", meaning: report time, values: a real time, empty_means: "1970-01-01: sent as 0; NULL: absent, null, or outside 1970..2106 (the value is then in extra)"}
+  t_tx: {type: "Nullable(DateTime('UTC'))", meaning: transmission time, values: a real time, empty_means: "NULL: absent, null, or outside 1970..2106 (the value is then in extra)"}
   sc: {type: String, meaning: sender callsign as sent, values: present on a message line}
   sl: {type: String, meaning: "sender locator as sent, 4 to 10 characters, any case", values: Maidenhead-shaped, empty_means: not sent}
   rc: {type: String, meaning: receiver callsign as sent, values: present on a message line}
@@ -50,7 +50,7 @@ columns:
   sa: {type: Nullable(UInt16), meaning: sender's ADIF DXCC entity, values: 1-522}
   ra: {type: Nullable(UInt16), meaning: receiver's ADIF DXCC entity, values: 1-522}
   b: {type: LowCardinality(String), meaning: band as sent, values: present on a message line}
-  extra: {type: "Map(String, String)", meaning: "payload fields the table has no column for, so a field the feed adds is kept", values: only such fields}
+  extra: {type: "Map(String, String)", meaning: "payload fields the table has no column for, so a field the feed adds is kept; also a listed field whose value its column can't hold (another type, or a time outside 1970..2106), as JSON text", values: "only such fields; a null for a listed field is that column's NULL, not here"}
   band_adif: {type: Nullable(Int32), meaning: "derived: IONIS band code from f", values: a code the band table defines}
   payload_text: {type: String, meaning: "the payload as text when it isn't compact JSON", values: "empty (every payload so far is JSON)"}
   raw_line: {type: String, meaning: "the whole line, kept when it can't be parsed", values: set exactly when parse_error is}
@@ -59,9 +59,9 @@ columns:
 
 defects:
   ours:
-    - {id: OURS-1, title: a JSON null is also filed under extra, columns: [extra], rows: 106201478, detail: "for 'rp':null or 'ra':null the column rightly holds NULL, but extra also gets the key, which hides any genuinely new field", fix: "the parser skips keys that have a column"}
-    - {id: OURS-2, title: a negative t_tx wraps to 2106, columns: [t_tx], rows: 1, detail: "the feed sent -15; an unsigned DateTime wrapped it", fix: "a signed time type, or NULL with the value kept in extra"}
-    - {id: OURS-3, title: ingested_at has no column comment, columns: [ingested_at], fix: add it}
+    - {id: OURS-1, title: a JSON null is also filed under extra, columns: [extra], rows: 106991392, detail: "for 'rp':null or 'ra':null the column rightly holds NULL, but extra also gets the key, which hides any genuinely new field", fix: "a null for a field with a column is that column's NULL only (3.1.0); the 106,991,392 rows with a null in extra are reloaded without it"}
+    - {id: OURS-2, title: a negative t_tx wraps to 2106, columns: [t_tx], rows: 1, detail: "the feed sent -15; an unsigned DateTime wrapped it", fix: "a time DateTime can't hold is NULL with the value in extra, never wrapped (3.1.0); the row is reloaded so"}
+    - {id: OURS-3, title: ingested_at has no column comment, columns: [ingested_at], fix: "added in src/50 (3.1.0); the reload builds the table from it"}
   source:
     - {id: SOURCE-1, title: locators that aren't Maidenhead-shaped, columns: [sl, rl], rows: 358659, detail: "205,037 sender, 153,622 receiver", curation: "position NULL in silver; the spot is kept"}
     - {id: SOURCE-2, title: a report time sent as 0, columns: [t], rows: 1, curation: "use rx; flag"}
