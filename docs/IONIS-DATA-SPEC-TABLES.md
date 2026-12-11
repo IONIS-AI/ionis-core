@@ -3378,7 +3378,7 @@ WsprDaemon's spots table as wsprdaemon.org serves it: every column, WsprDaemon's
 
 - **WsprDaemon spot database (its spots table):** one Parquet file per UTC day, under a spots* folder: spots, whole days fetched by wsprdaemon-download from wsprdaemon.org's public servers, each with a fetch record; spots-minute-0-9, the earlier extract of minutes 0-9. Kept: every file unaltered.
 
-**Reproducible:** yes, from the daily files
+**Reproducible:** yes, from the daily files, one file per table and day: the loader refuses two files for a day, or a day another file already holds. The whole days replace the extract by a --full reload into new tables from spots/ (and noise/), then a swap; spots-minute-0-9 is then kept outside the loader's folder, unaltered, and no longer loaded.
 
 ### Writer
 
