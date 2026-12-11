@@ -4,6 +4,18 @@ Versions follow the rule in [README.md](README.md#versions): patch for wording o
 a new table, column, defect or planned target, major when an existing column's meaning or a layer
 rule changes.
 
+## 4.2.0 (2026-12)
+
+- wspr.wsprdaemon_raw `azimuth`, `rx_azimuth`: **Float32** (were Int16). WsprDaemon serves them as
+  Int16 in its early files and Float32 in later ones; Int16 would cut a fraction off without a word
+  (OURS-3, new; no row affected, every value so far a whole degree or -999). src/53 changes an
+  existing table in place.
+- wspr.wsprdaemon_raw **SOURCE-8 (new)**, wspr.wsprdaemon_noise **SOURCE-1 (new):** rows that reach
+  WsprDaemon after a day is fetched (once, at 8 days old) are not in its file: about 0.01% of
+  spots, under 0.01% of noise, measured over 60 days; a quarter of spot rows carry WsprDaemon's
+  1970 ingested_at default, so their arrival is unknown.
+- Both: the writer is wsprdaemon-download's whole-day files (ionis-apps 4.17.0), 8 days behind.
+
 ## 4.1.0 (2026-12)
 
 From a Codex review:
