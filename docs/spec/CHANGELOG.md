@@ -19,6 +19,8 @@ From a Codex review:
 - pskr.capture_bronze `extra`: a null for a text column (md, sc, sl, rc, rl, b) is an empty string,
   since those columns can't hold NULL; a null and an empty string are the same there.
 - wspr.silver's changed_in is 4.0.1, where its noise source and spot id were last changed.
+- README: all times are UTC, a plain DateTime included, since the server runs in UTC; the README no
+  longer names a version, which had stayed at 1.1.0.
 
 ## 4.0.1 (2026-12)
 
