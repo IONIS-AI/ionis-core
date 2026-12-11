@@ -90,7 +90,6 @@ install: build
 	install -m 755 $(BUILDDIR)/bin/* $(DESTDIR)$(BINDIR)/
 	install -m 644 $(BUILDDIR)/ddl/*.sql $(DESTDIR)$(DATADIR)/
 	install -m 644 data/*.tsv $(DESTDIR)$(PKGDATADIR)/
-	install -m 644 data/rbn_bronze_reload.sql $(DESTDIR)$(PKGDATADIR)/
 	@printf "Installed:\n"
 	@printf "  Scripts: $(DESTDIR)$(BINDIR)/ionis-*\n"
 	@printf "  Schemas: $(DESTDIR)$(DATADIR)/*.sql\n"
