@@ -71,6 +71,15 @@ defects:
         20090226.csv. The loader read only the first member, so 2009-02-25 was loaded twice (5,627
         rows) and 2009-02-26's 5,931 spots never.
       fix: rbn-ingest loads the member named for the zip's own day and counts the other as a reject; the reload applies it
+    - id: OURS-7
+      title: a spot exactly on a band edge can be put outside the band
+      columns: [band]
+      rows: 8
+      detail: >-
+        The loader divided the kHz value in floating point, so 5287.2 kHz became 5.287199999... MHz,
+        just below 60 m's lower edge (5.2872 in the WSPR segment table), and band was coded as outside
+        every allocation. 8 spots, on 2021-11-27 and 2026-11-23 among others; the frequency is right.
+      fix: rbn-ingest converts to exact Hz before classifying; the reload applies it
     - {id: OURS-5, title: "ham-stats.com publishes its RBN totals from this bronze table", detail: "published figures come only from gold tables, without station identifiers (the spec's privacy rule)", fix: "the totals come from a gold table (#67)"}
   source:
     - {id: SOURCE-1, title: padded junk callsigns from one skimmer, columns: [dx_call], rows: 86683, detail: "e.g. 'US8AR        <'", curation: reject from silver}
