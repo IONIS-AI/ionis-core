@@ -4,6 +4,11 @@ Versions follow the rule in [README.md](README.md#versions): patch for wording o
 a new table, column, defect or planned target, major when an existing column's meaning or a layer
 rule changes.
 
+## 4.0.1 (2026-12)
+
+- wspr.silver: the opportunity rows' noise is WsprDaemon's, in dBm in 1 Hz as WsprDaemon defines it;
+  that is the definition the noise-floor rule uses.
+
 ## 4.0.0 (2026-12)
 
 **Major: wspr.wsprdaemon_raw `id` and `ingested_at` change meaning.** `id` was 0 on every row and is
