@@ -3,11 +3,13 @@
 table: contest.log_metadata
 layer: bronze
 status: active
-changed_in: 1.1.0
+changed_in: 3.0.0
 summary: >-
   The header of every Cabrillo log: contest, year, logging program, operator categories, location,
-  claimed score and QSO count, one row per log. The logging station's callsign, club and name are
-  read for validation only and never stored, by design, so a row can't be traced to its log.
+  claimed score and QSO count, one row per log; a file holding several logs gives one row each. The
+  logging station's callsign, club and name are never stored, by design, so a row can't be traced to
+  its log. Category, contest and location values are upper-cased (ASCII letters only), as readers
+  group on them.
 
 derived_from:
   sources:
@@ -17,7 +19,7 @@ derived_from:
 writer:
   target: "contest-ingest, reading headers in the same pass as the QSO lines (one writer)"
   today:
-    - {program: "ingest_log_metadata.py (one-off, 2026-09-23)", repo: IONIS-AI/ionis-devel, input: the Cabrillo archive, scheduled: false}
+    - {program: contest-ingest, repo: IONIS-AI/ionis-apps, input: the Cabrillo archive, scheduled: false}
 
 consumers:
   - {name: ham-stats.com, use: "logging-program and category figures"}
@@ -25,35 +27,42 @@ consumers:
 storage: {engine: MergeTree, partition_by: none, order_by: [contest, year, logger, mode]}
 
 columns:
-  contest: {type: LowCardinality(String), meaning: "the CONTEST header as the logger wrote it ('CQ-WW-SSB  2005'), not the canonical label bronze uses", values: present}
+  contest: {type: LowCardinality(String), meaning: "the CONTEST header upper-cased ('CQ-WW-SSB  2005'), not the canonical label bronze uses", values: free text, empty_means: "the log has no CONTEST header (SOURCE-1)"}
   year: {type: UInt16, meaning: year of the log, values: 2005 to now}
-  mode: {type: LowCardinality(String), meaning: the mode header as written, values: free text}
+  mode: {type: LowCardinality(String), meaning: "CATEGORY-MODE upper-cased, or when absent the archive directory's (CW, SSB, RTTY, DIGI)", values: free text}
   created_by_raw: {type: String, meaning: the CREATED-BY header as written, values: free text}
   logger: {type: LowCardinality(String), meaning: "the logging program, normalised", values: present}
-  category_operator: {type: LowCardinality(String), meaning: CATEGORY-OPERATOR as written, values: free text}
-  category_assisted: {type: LowCardinality(String), meaning: CATEGORY-ASSISTED as written, values: free text}
-  category_power: {type: LowCardinality(String), meaning: CATEGORY-POWER as written, values: free text}
-  category_band: {type: LowCardinality(String), meaning: CATEGORY-BAND as written, values: free text}
-  category_transmitter: {type: LowCardinality(String), meaning: CATEGORY-TRANSMITTER as written, values: free text}
-  category_station: {type: LowCardinality(String), meaning: CATEGORY-STATION as written, values: free text}
-  category_overlay: {type: LowCardinality(String), meaning: CATEGORY-OVERLAY as written, values: free text}
-  location: {type: LowCardinality(String), meaning: the LOCATION header as written, values: free text}
-  claimed_score: {type: UInt32, meaning: the CLAIMED-SCORE header, values: 0 or more}
-  qso_count: {type: UInt32, meaning: QSO lines in the log, values: at most 30000}
+  category_operator: {type: LowCardinality(String), meaning: CATEGORY-OPERATOR upper-cased, values: free text}
+  category_assisted: {type: LowCardinality(String), meaning: CATEGORY-ASSISTED upper-cased, values: free text}
+  category_power: {type: LowCardinality(String), meaning: CATEGORY-POWER upper-cased, values: free text}
+  category_band: {type: LowCardinality(String), meaning: CATEGORY-BAND upper-cased, values: free text}
+  category_transmitter: {type: LowCardinality(String), meaning: CATEGORY-TRANSMITTER upper-cased, values: free text}
+  category_station: {type: LowCardinality(String), meaning: CATEGORY-STATION upper-cased, values: free text}
+  category_overlay: {type: LowCardinality(String), meaning: CATEGORY-OVERLAY upper-cased, values: free text}
+  location: {type: LowCardinality(String), meaning: the LOCATION header upper-cased, values: free text}
+  claimed_score: {type: Nullable(Int64), meaning: "the CLAIMED-SCORE header, signed, thousands separators removed", values: "as claimed; a few logs claim a negative score", empty_means: "NULL: absent or unreadable"}
+  qso_count: {type: UInt32, meaning: "the log's QSO: lines, unreadable ones included", values: at most 30000}
 
 defects:
   ours:
-    - {id: OURS-1, title: a claimed score of -1 wraps to 4294967295, columns: [claimed_score], rows: 2, fix: "a signed type, or NULL"}
-    - {id: OURS-2, title: one row fewer than the logs loaded, detail: "824,859 against contest.ingest_log's 824,860", fix: "one writer for headers and QSO lines (target)"}
-    - {id: OURS-3, title: a one-off script outside the loader, detail: "written once by hand; a reload doesn't refresh it", fix: "contest-ingest writes it"}
+    - {id: OURS-1, title: a negative claimed score wraps (-1 to 4294967295), columns: [claimed_score], rows: 3, fix: "Nullable(Int64), kept as claimed (2.1.0)"}
+    - id: OURS-2
+      title: logs missing, and QSO counts short
+      detail: >-
+        The script stopped at a file's first END-OF-LOG, so only the first log of a file holding
+        several was counted, and the 889 files of 2020 whose END-OF-LOG comes before the QSOs counted
+        0; it also dropped logs without a CALLSIGN header. 824,859 rows and 386,855,581 QSOs against
+        the archive's 824,977 logs and 387,893,061 QSO lines.
+      fix: "contest-ingest writes one row per log in the same pass as bronze (2.1.0); sum(qso_count) equals bronze's rows"
+    - {id: OURS-3, title: a one-off script outside the loader, detail: "written once by hand; a reload doesn't refresh it", fix: "contest-ingest writes it (2.1.0)"}
     - {id: OURS-4, title: no column comments, fix: add them}
     - {id: OURS-5, title: "ham-stats.com publishes logging-program and category figures from this bronze table", detail: "published figures come only from gold tables, without station identifiers (the spec's privacy rule)", fix: "a gold aggregate with at least 3 logs per figure (#67)"}
   source:
     - {id: SOURCE-1, title: logs with no CONTEST header, columns: [contest], rows: 5, curation: "take the contest from the archive directory"}
 
-freshness: {expected_lag: "none; written 2026-09-23", check: "rows equal contest.ingest_log's"}
+freshness: {expected_lag: as contest.bronze, check: "sum(qso_count) equals contest.bronze's rows"}
 reconciliation:
-  - {against: contest.ingest_log, how: "one row per loaded log"}
+  - {against: contest.bronze, how: "sum(qso_count) equals the table's rows: every QSO line belongs to a log"}
 published:
   none_directly: >-
     Not published under the spec's rule. Today ham-stats.com publishes logging-program and category counts from it (OURS-5).
