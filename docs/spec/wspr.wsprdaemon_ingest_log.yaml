@@ -1,0 +1,42 @@
+# Table spec: wspr.wsprdaemon_ingest_log. Format: docs/spec/README.md.
+
+table: wspr.wsprdaemon_ingest_log
+layer: meta
+status: active
+changed_in: 4.0.0
+summary: The load log for wspr.wsprdaemon_raw and wspr.wsprdaemon_noise, one row per WsprDaemon file, so a file isn't loaded twice and every file reconciles.
+
+derived_from:
+  tables: []
+  reproducible: no; it records loads as they happened
+
+writer:
+  target: wsprdaemon-ingest
+  today:
+    - {program: wsprdaemon-ingest, repo: IONIS-AI/ionis-apps, input: the WsprDaemon daily files, scheduled: false}
+
+consumers:
+  - {name: wsprdaemon-ingest, use: "skips files already loaded"}
+
+storage: {engine: ReplacingMergeTree, partition_by: none, order_by: [file_path]}
+
+columns:
+  file_path: {type: String, meaning: "the file, relative to the WsprDaemon data folder", values: "spots*/YYYY-MM-DD.parquet or noise*/YYYY-MM-DD.parquet"}
+  file_size: {type: UInt64, unit: bytes, meaning: its size when loaded, values: positive}
+  rows_read: {type: Nullable(UInt64), meaning: "rows in the file, from its Parquet footer: row_count + the sum of rejects", values: "equal to row_count"}
+  row_count: {type: UInt64, meaning: rows loaded from the file, values: "equal to rows_read"}
+  rejects: {type: "Map(String, UInt64)", meaning: "rows not loaded, by reason", values: "always empty: a value the table can't hold fails the whole file, which is then not recorded", empty_means: "empty: nothing rejected"}
+  loaded_at: {type: DateTime, unit: UTC, meaning: when it was loaded, values: not in the future}
+  elapsed_ms: {type: UInt32, unit: ms, meaning: how long the load took, values: under 10 minutes}
+  hostname: {type: LowCardinality(String), meaning: the loading machine, values: present}
+
+defects:
+  ours: []
+  source: []
+
+freshness: {expected_lag: as the WsprDaemon tables, check: none}
+reconciliation:
+  - {against: the file itself, how: "rows_read (the footer's count, read before the insert) = row_count, and the table holds exactly row_count rows with that file_path; the loader records nothing otherwise"}
+  - {against: "wspr.wsprdaemon_raw and wspr.wsprdaemon_noise", how: "row counts sum to the two tables' rows"}
+published:
+  none_directly: Not published.

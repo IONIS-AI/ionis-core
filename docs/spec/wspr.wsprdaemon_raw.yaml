@@ -3,24 +3,25 @@
 table: wspr.wsprdaemon_raw
 layer: bronze
 status: active
-changed_in: 1.0.0
+changed_in: 4.0.0
 summary: >-
-  WSPR spots from WsprDaemon receivers' own uploads, minutes 0-9 only, for the months WSPRnet
-  under-reported (2023-10 to 2025-05). They restore about half of what WSPRnet's export lost, for
-  WsprDaemon receivers. Kept separate from wspr.bronze and tagged with their source, never merged
-  into it. About 22 million rows so far, from 557 of the 609 planned days.
+  WsprDaemon's spots table as wsprdaemon.org serves it: every column, WsprDaemon's units, one row
+  per receiver. Kept separate from wspr.bronze and tagged with its source, never merged into it. Its
+  first content is minutes 0-9 of the months WSPRnet under-reported (2023-10 to 2025-05), which
+  restore about half of what WSPRnet's export lost for WsprDaemon receivers: 21,979,802 rows from 52
+  days so far.
 
 derived_from:
   sources:
-    - {name: WsprDaemon spot database, what: "one Parquet file per UTC day, minutes 0-9", kept: every file unaltered; each loaded day equals its file on 13 columns}
+    - {name: WsprDaemon spot database (its spots table), what: "one Parquet file per UTC day, under a spots* folder (today spots-minute-0-9, minutes 0-9 only)", kept: every file unaltered}
   reproducible: yes, from the daily files
 
 writer:
   target: >-
-    The WsprDaemon backfill, merged into ionis-apps, downloading to files first and loading from
-    them (as it does today). The download resumes after the current milestone.
+    wsprdaemon-ingest, loading the daily files a WsprDaemon downloader keeps (the downloader is
+    not built yet; until then the 52 files already on disk).
   today:
-    - {program: wsprdaemon-backfill.sh, repo: IONIS-AI/ionis-apps (branch not yet merged), input: WsprDaemon daily files, scheduled: false}
+    - {program: wsprdaemon-ingest, repo: IONIS-AI/ionis-apps, input: "the daily Parquet files, through ClickHouse's Parquet reader", scheduled: false}
 
 consumers:
   - {name: none yet, use: "meant to restore minute 0-9 coverage in curated WSPR data"}
@@ -29,7 +30,7 @@ storage: {engine: MergeTree, partition_by: toYYYYMM(time), order_by: [time, rx_s
 
 columns:
   time: {type: DateTime, unit: UTC, meaning: start of the transmission window, values: "minutes 0-9, on a whole minute"}
-  band: {type: Int16, unit: metres, meaning: WsprDaemon's band, values: "2200 to 2", empty_means: "9999 or 0: not a band WsprDaemon names"}
+  band: {type: Int16, unit: metres, meaning: WsprDaemon's band, values: "2200 to 2 (70 and 23 when WsprDaemon reports them)", empty_means: "9999 or 0: not a band WsprDaemon names"}
   rx_sign: {type: LowCardinality(String), meaning: receiver's callsign, values: present}
   rx_lat: {type: Float32, unit: degrees, meaning: receiver latitude, values: -90 to +90, empty_means: "-999: unknown (WsprDaemon's placeholder)"}
   rx_lon: {type: Float32, unit: degrees, meaning: receiver longitude, values: -180 to +180, empty_means: "-999: unknown"}
@@ -43,7 +44,7 @@ columns:
   rx_azimuth: {type: Int16, unit: degrees, meaning: short-path bearing, receiver to transmitter, values: 0 to 360, empty_means: "-999: unknown"}
   frequency: {type: UInt64, unit: Hz, meaning: received frequency, values: frequency_mhz in Hz}
   power: {type: Int8, unit: dBm, meaning: transmitter power, values: 0 to 60}
-  snr: {type: Int8, unit: dB, meaning: signal-to-noise ratio, values: -50 to +50}
+  snr: {type: Int8, unit: dB in 2.5 kHz, meaning: signal-to-noise ratio, values: -50 to +50}
   drift: {type: Int8, unit: Hz per minute, meaning: drift as decoded, values: -4 to +4}
   version: {type: LowCardinality(Nullable(String)), meaning: decoder version, values: "NULL, as WsprDaemon serves it"}
   code: {type: Int8, meaning: "the mode, coded as WSPRnet codes it", values: "-1, 0, 1, 2, 3, 4, 5, 8"}
@@ -51,30 +52,32 @@ columns:
   rx_id: {type: LowCardinality(String), meaning: WsprDaemon's receiver id, values: present}
   v_lat: {type: Float32, unit: degrees, meaning: WsprDaemon's vertex latitude, values: -90 to +90, empty_means: "-999: unknown"}
   v_lon: {type: Float32, unit: degrees, meaning: WsprDaemon's vertex longitude, values: -180 to +180, empty_means: "-999: unknown"}
-  c2_noise: {type: Float32, unit: dBm, meaning: noise level from the C2 file, values: -200 to 0, empty_means: "-999: not measured"}
+  c2_noise: {type: Float32, unit: dBm in 1 Hz, meaning: "noise from the FFT of wsprd's c2 file; the absolute level depends on the receiver's calibration offset", values: -200 to 0, empty_means: "-999: not measured"}
   sync_quality: {type: UInt16, meaning: decoder sync quality, values: 0 to 10000}
   dt: {type: Float32, unit: seconds, meaning: time offset, values: -10 to +10}
   decode_cycles: {type: UInt32, meaning: decoder cycles, values: under 100000}
   jitter: {type: Int16, unit: Hz, meaning: frequency jitter, values: -100 to +100}
-  rms_noise: {type: Float32, unit: dBm, meaning: RMS noise level, values: -200 to 0, empty_means: "-999: not measured"}
+  rms_noise: {type: Float32, unit: dBm in 1 Hz, meaning: "noise from the RMS of the quietest 50 ms between transmissions; the absolute level depends on the receiver's calibration offset", values: -200 to 0, empty_means: "-999: not measured"}
   blocksize: {type: UInt16, meaning: decoder block size, values: 0 to 4}
   metric: {type: Int32, meaning: decoder metric, values: -1000 to 100000}
   osd_decode: {type: UInt8, meaning: 1 if decoded by ordered-statistics decoding, values: 0 or 1}
   nhardmin: {type: UInt16, meaning: hard errors in the decode, values: 0 to 200}
   ipass: {type: UInt8, meaning: decoder pass, values: 0 to 3}
   proxy_upload: {type: UInt8, meaning: 1 if uploaded by proxy, values: 0 or 1}
-  ov_count: {type: UInt32, meaning: ADC overload count, values: under 1e9}
+  ov_count: {type: UInt32, meaning: times the receiver set its overload flag in the two-minute interval, values: under 1e9}
   rx_status: {type: LowCardinality(String), meaning: receiver status, values: present}
   band_m: {type: Int16, unit: metres, meaning: band (a duplicate of band), values: equals band}
-  id: {type: UInt64, meaning: "none: WsprDaemon's files have no id, so it is always 0", values: 0 (see OURS-1)}
-  ingested_at: {type: DateTime, meaning: "WsprDaemon's own ingest time, as served (always 1970-01-01)", values: "1970-01-01 (see OURS-1)"}
-  fetched_day: {type: Date, meaning: the UTC day of the spots, i.e. which daily file, values: 2023-10-01 to 2025-05-31}
+  id: {type: "UInt64 ALIAS", meaning: "WsprDaemon's spot id, defined as WsprDaemon defines it: cityHash64(rx_sign, tx_sign, band, rx_id, time, frequency). An ALIAS there too, so computed and never in a file", values: "equal to WsprDaemon's id for the same row (checked on a sample)"}
+  wd_ingested_at: {type: DateTime, meaning: "WsprDaemon's own ingested_at, as served", values: "1970-01-01, WsprDaemon's default, in every file so far"}
+  file_path: {type: LowCardinality(String), meaning: "the file the row came from, relative to the WsprDaemon data folder", values: "spots*/YYYY-MM-DD.parquet"}
+  fetched_day: {type: Date, meaning: the UTC day the file covers, values: "the file's day"}
   source: {type: LowCardinality(String), meaning: where the row came from, values: wsprdaemon}
+  ingested_at: {type: DateTime, unit: UTC, meaning: when the row was loaded (our load time), values: not in the future}
 
 defects:
   ours:
-    - {id: OURS-1, title: two columns carry nothing, columns: [id, ingested_at], rows: 21979802, detail: "id is always 0 (the files have no id) and ingested_at is WsprDaemon's 1970-01-01, so the table records no load time of its own", fix: "drop id; record a real load time"}
-    - {id: OURS-2, title: the loader isn't merged, detail: "wsprdaemon-backfill.sh is on an unmerged ionis-apps branch", fix: merge it}
+    - {id: OURS-1, title: two columns carry nothing, columns: [id, ingested_at], rows: 21979802, detail: "id was 0 on every row and the table recorded no load time. The 0 was ours: WsprDaemon's id is an ALIAS (a hash of the spot), which a SELECT * export never includes, and our loader filled the missing column with 0. ingested_at held WsprDaemon's 1970-01-01 default", fix: "id is the same ALIAS WsprDaemon uses; WsprDaemon's ingested_at is kept as wd_ingested_at and ingested_at is our load time (4.0.0); the reload rebuilds the table so"}
+    - {id: OURS-2, title: the loader isn't merged, detail: "wsprdaemon-backfill.sh was on an unmerged ionis-apps branch, and downloaded and loaded in one step", fix: "wsprdaemon-ingest, packaged in ionis-apps-wspr, loads the kept files with a per-file load log; downloading is a separate downloader's job (4.0.0)"}
   source:
     - {id: SOURCE-1, title: unknown positions, columns: [rx_lat, rx_lon, tx_lat, tx_lon, v_lat, v_lon, distance, azimuth, rx_azimuth], rows: 501161, curation: "read -999 as unknown; silver recomputes position from the locators"}
     - {id: SOURCE-2, title: noise not measured, columns: [c2_noise, rms_noise], rows: 21477, curation: read -999 as unknown}
@@ -83,8 +86,9 @@ defects:
     - {id: SOURCE-5, title: power outside 0-60 or SNR outside ±50, columns: [power, snr], rows: 651, curation: reject from silver}
     - {id: SOURCE-6, title: "the same spot from more than one upload", rows: 8487909, detail: "same time, receiver, transmitter and band", curation: "flag as a re-upload in silver; the deduplicated view keeps one"}
 
-freshness: {expected_lag: "none; a fixed range, 2023-10 to 2025-05", check: "557 of 609 planned days loaded"}
+freshness: {expected_lag: "none until the WsprDaemon downloader runs; today a fixed range within 2023-10 to 2025-05", check: "52 days loaded, 21,979,802 rows"}
 reconciliation:
-  - {against: the daily files, how: "every loaded day equals its file on 13 columns"}
+  - {against: the daily files, how: "wspr.wsprdaemon_ingest_log: each file's footer row count = rows loaded from it, none rejected"}
+  - {against: wspr.wsprdaemon_ingest_log, how: "row counts per file_path sum to the table's rows"}
 published:
   none_directly: Not published.
