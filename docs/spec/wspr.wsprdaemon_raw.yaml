@@ -29,7 +29,7 @@ consumers:
 storage: {engine: MergeTree, partition_by: toYYYYMM(time), order_by: [time, rx_sign, tx_sign]}
 
 columns:
-  time: {type: DateTime, unit: UTC, meaning: start of the transmission window, values: "minutes 0-9, on a whole minute"}
+  time: {type: DateTime, unit: UTC, meaning: start of the transmission window, values: "on an even minute, within the file's day (the minute 0-9 extract holds minutes 0-9 only)"}
   band: {type: Int16, unit: metres, meaning: WsprDaemon's band, values: "2200 to 2 (70 and 23 when WsprDaemon reports them)", empty_means: "9999 or 0: not a band WsprDaemon names"}
   rx_sign: {type: LowCardinality(String), meaning: receiver's callsign, values: present}
   rx_lat: {type: Float32, unit: degrees, meaning: receiver latitude, values: -90 to +90, empty_means: "-999: unknown (WsprDaemon's placeholder)"}

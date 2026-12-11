@@ -25,7 +25,7 @@ columns:
   file_size: {type: UInt64, unit: bytes, meaning: its size when loaded, values: positive}
   rows_read: {type: Nullable(UInt64), meaning: "rows in the file, from its Parquet footer: row_count + the sum of rejects", values: "equal to row_count"}
   row_count: {type: UInt64, meaning: rows loaded from the file, values: "equal to rows_read"}
-  rejects: {type: "Map(String, UInt64)", meaning: "rows not loaded, by reason", values: "always empty: a value the table can't hold fails the whole file, which is then not recorded", empty_means: "empty: nothing rejected"}
+  rejects: {type: "Map(String, UInt64)", meaning: "rows not loaded, by reason", values: "always empty: a value the table can't hold fails the whole file, which is then not recorded. A failed insert is not a rollback: rows from blocks written before the failure can remain, and the loader refuses that file until they are removed (a reload)", empty_means: "empty: nothing rejected"}
   loaded_at: {type: DateTime, unit: UTC, meaning: when it was loaded, values: not in the future}
   elapsed_ms: {type: UInt32, unit: ms, meaning: how long the load took, values: under 10 minutes}
   hostname: {type: LowCardinality(String), meaning: the loading machine, values: present}
