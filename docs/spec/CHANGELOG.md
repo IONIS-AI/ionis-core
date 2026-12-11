@@ -13,8 +13,9 @@ From a Codex review:
   minutes for WSPR-2 and FST4W-120, every 5 for FST4W-300, 15 for WSPR-15 and FST4W-900, 30 for
   FST4W-1800); minutes 0-9 is the first extract's property, not the table's.
 - wspr.wsprdaemon_ingest_log: a failed insert is not a rollback; rows written before the failure can
-  remain. The loader writes only rows within the file's UTC day, so its duplicate check finds them,
-  and it refuses that file until a reload removes them.
+  remain. The loader refuses a file the table holds any row for (by file_path, at any time) while
+  the log has no record of it, until a reload removes them.
+- pskr.capture_bronze `extra`: src/50 applies the corrected comment to an existing table.
 - pskr.capture_bronze `extra`: a null for a text column (md, sc, sl, rc, rl, b) is an empty string,
   since those columns can't hold NULL; a null and an empty string are the same there.
 - wspr.silver's changed_in is 4.0.1, where its noise source and spot id were last changed.
