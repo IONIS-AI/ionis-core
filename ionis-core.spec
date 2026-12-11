@@ -1,5 +1,5 @@
 Name:           ionis-core
-Version:        4.7.0
+Version:        4.8.0
 Release:        1%{?dist}
 Summary:        Core database schemas for the IONIS propagation analysis system
 
@@ -111,6 +111,12 @@ echo "------------------------------------------------------------"
 %{_datadir}/%{name}/pg/*.sql
 
 %changelog
+* Fri Dec 11 2026 KI7MT <ki7mt@yahoo.com> - 4.8.0-1
+- IONIS Data Spec 3.0.0: contest.log_metadata claimed_score becomes Nullable(Int64) (signed; NULL
+  when missing or unreadable, where it was 0, and -1 no longer wraps). src/40 creates the new layout;
+  an existing table moves by reloading the contest archive (requires ionis-apps 4.13.0).
+- src/31 creates contest.ingest_log's skipped_rows; src/51 adds it to an existing table.
+- Spec: contest.bronze OURS-1/2 and contest.log_metadata OURS-1/2/3 fixed by contest-ingest.
 * Fri Dec 11 2026 KI7MT <ki7mt@yahoo.com> - 4.7.0-1
 - IONIS Data Spec 2.0.0: rbn.bronze stores frequency in Hz (UInt64) and speed as Int16, so RBN's
   tenth of a kHz and negative speeds are kept. src/10 creates the new layout; an existing table moves
