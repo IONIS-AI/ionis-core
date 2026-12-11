@@ -154,7 +154,7 @@ stamp_version() {
 
     # Once per version: a rerun of the same version records nothing new.
     local latest
-    latest=$($CH_CLIENT --param_c="$component" -q "SELECT version FROM data_mgmt.lab_versions WHERE component = {c:String} ORDER BY installed_at DESC LIMIT 1" </dev/null 2>/dev/null) || {
+    latest=$($CH_CLIENT --param_c="$component" -q "SELECT version FROM data_mgmt.lab_versions WHERE component = {c:String} ORDER BY installed_at DESC LIMIT 1 FORMAT TSVRaw" </dev/null 2>/dev/null) || {
         printf "  ${RED}[ERROR]${NC} Could not read data_mgmt.lab_versions\n"
         return 1
     }
@@ -163,7 +163,7 @@ stamp_version() {
         return 0
     fi
 
-    local query="INSERT INTO data_mgmt.lab_versions (component, version, notes) VALUES ({c:String}, {v:String}, 'Stamped by ionis-db-init')"
+    local query="INSERT INTO data_mgmt.lab_versions (component, version, notes) SELECT {c:String}, {v:String}, 'Stamped by ionis-db-init'"
 
     if $DRY_RUN; then
         printf "  ${YELLOW}[DRY-RUN]${NC} Would execute: %s\n" "$query"
@@ -204,8 +204,8 @@ else
     printf "${GREEN}[OK]${NC}\n"
 fi
 
-# 2. Check if DDL directory exists
-if [ ! -d "$DDL_DIR" ]; then
+# 2. Check if DDL directory exists (not needed to validate)
+if ! $VALIDATE_ONLY && [ ! -d "$DDL_DIR" ]; then
     printf "${RED}[ERROR]${NC} DDL directory not found: %s\n" "$DDL_DIR" >&2
     exit 1
 fi
@@ -215,6 +215,12 @@ printf "\n${BLUE}[STATUS]${NC} Current database state:\n"
 
 if [ ! -r "$SCHEMA_FILE" ]; then
     printf "${RED}[ERROR]${NC} Schema file not found: %s\n" "$SCHEMA_FILE" >&2
+    exit 1
+fi
+# Every line is a comment or table<TAB>column<TAB>type<TAB>kind, and there is at least one table:
+# an empty or damaged file would otherwise validate nothing and report success.
+if ! awk -F'\t' '/^#/ {next} NF != 4 || $1 !~ /^[A-Za-z0-9_]+\.[A-Za-z0-9_]+$/ || $2 == "" || $3 == "" {bad = 1} {n++} END {exit (bad || n == 0)}' "$SCHEMA_FILE"; then
+    printf "${RED}[ERROR]${NC} Schema file is empty or malformed: %s\n" "$SCHEMA_FILE" >&2
     exit 1
 fi
 
