@@ -27,7 +27,7 @@ storage: {engine: ReplacingMergeTree, partition_by: none, order_by: [file_path]}
 columns:
   file_path: {type: String, meaning: "the file, relative to the data directory: wsprspots-YYYY-MM.csv.gz or YYYY/MM/DD.jsonl.gz", values: each file under exactly one name}
   file_size: {type: UInt64, unit: bytes, meaning: the file's size when loaded, values: positive}
-  rows_read: {type: Nullable(UInt64), meaning: "rows read from the file: row_count + the sum of rejects", values: "at least row_count", empty_means: "NULL: loaded before reconciliation was recorded (spec 1.2.0)"}
+  rows_read: {type: Nullable(UInt64), meaning: "rows read from the file: row_count + the sum of rejects", values: "at least row_count", empty_means: "NULL: not measured (a loader that does not record reconciliation yet, or a load before spec 1.2.0)"}
   row_count: {type: UInt64, meaning: rows loaded, values: "0 or more", empty_means: "0: recorded without loading (primed)"}
   rejects: {type: "Map(String, UInt64)", meaning: "rows not loaded, by reason (e.g. 'frequency negative')", values: "reason to a positive count", empty_means: "empty: nothing rejected"}
   loaded_at: {type: DateTime, unit: UTC, meaning: when it was loaded, values: not in the future}

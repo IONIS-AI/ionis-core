@@ -53,7 +53,7 @@ defects:
         RBN sends 0.1 kHz (7032.9); the loader truncates to whole kHz on purpose, recorded only in
         a code comment. 67% of spots lose a tenth. band is unaffected. Anything matching RBN spots to
         contest QSO frequencies loses the skimmer's real resolution. Recoverable from the raw files.
-      fix: "frequency in Hz, UInt64 (ionis-core src/10). Ready: rbn-ingest stores Hz, and the table changes when it is reloaded from the daily files and swapped in"
+      fix: "planned: frequency in Hz, UInt64 (data/rbn_bronze_reload.sql), by reloading from the daily files and swapping the table in; a major spec version at the swap"
     - id: OURS-2
       title: 2026-01-01 to 02-18 loaded more than once
       rows: 58078732
@@ -61,8 +61,8 @@ defects:
         2026-01-01 to 02-12 is held three times, 02-13 to 02-18 twice. The load log keeps one row
         per file and each reload replaced the previous record, so the log can't show it happened.
       fix: "the reload holds each day once. rbn-ingest now refuses a file whose time range the table already holds without a log record: the old --full meant to drop the day first but looked for rbndata-YYYYMMDD.zip, which RBN files are not called, so it never dropped anything"
-    - {id: OURS-3, title: a negative speed is stored as 0, columns: [speed], detail: "the source value is lost", fix: "speed Int16, kept as sent; ready in rbn-ingest, applied by the reload"}
-    - {id: OURS-4, title: the DDL calls the truncated frequency "RBN native", columns: [frequency], detail: "RBN's native form has tenths", fix: "corrected in src/10 with OURS-1"}
+    - {id: OURS-3, title: a negative speed is stored as 0, columns: [speed], detail: "the source value is lost", fix: "planned: speed Int16, kept as sent, with the reload"}
+    - {id: OURS-4, title: the DDL calls the truncated frequency "RBN native", columns: [frequency], detail: "RBN's native form has tenths", fix: "corrected with OURS-1, at the swap"}
     - id: OURS-6
       title: 2009-02-26 was never loaded and 2009-02-25 is held twice
       rows: 11558

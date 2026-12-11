@@ -83,6 +83,7 @@ install -d %{buildroot}%{_datadir}/%{name}/pg
 install -m 644 src/pg/*.sql %{buildroot}%{_datadir}/%{name}/pg/
 install -m 755 scripts/adif_tier.py %{buildroot}%{_datadir}/%{name}/scripts/
 install -m 644 data/adif_upstream_sha256.json %{buildroot}%{_datadir}/%{name}/data/
+install -m 644 data/rbn_bronze_reload.sql %{buildroot}%{_datadir}/%{name}/data/
 
 %post
 echo "------------------------------------------------------------"
@@ -107,6 +108,7 @@ echo "------------------------------------------------------------"
 %{_datadir}/%{name}/scripts/*.py
 %{_datadir}/%{name}/data/*.tsv
 %{_datadir}/%{name}/data/adif_upstream_sha256.json
+%{_datadir}/%{name}/data/rbn_bronze_reload.sql
 %dir %{_datadir}/%{name}/pg
 %{_datadir}/%{name}/pg/*.sql
 
