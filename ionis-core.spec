@@ -1,12 +1,12 @@
 Name:           ionis-core
-Version:        4.6.1
+Version:        4.7.0
 Release:        1%{?dist}
 Summary:        Core database schemas for the IONIS propagation analysis system
 
 License:        GPL-3.0-or-later
 URL:            https://github.com/IONIS-AI/ionis-core
 # Hardcoded Source avoids rpkg naming conflicts
-Source0:        https://github.com/IONIS-AI/ionis-core/archive/v%{version}.tar.gz
+Source0:        https://github.com/IONIS-AI/%{name}/archive/refs/tags/v%{version}.tar.gz#/%{name}-%{version}.tar.gz
 
 BuildArch:      noarch
 
@@ -111,6 +111,16 @@ echo "------------------------------------------------------------"
 %{_datadir}/%{name}/pg/*.sql
 
 %changelog
+* Fri Dec 11 2026 KI7MT <ki7mt@yahoo.com> - 4.7.0-1
+- IONIS Data Spec 2.0.0: rbn.bronze stores frequency in Hz (UInt64) and speed as Int16, so RBN's
+  tenth of a kHz and negative speeds are kept. src/10 creates the new layout; an existing table moves
+  by reloading the daily files (requires ionis-apps 4.12.0).
+- Load reconciliation (51-ingest_log_reconcile.sql): rows_read and rejects in the wspr, rbn, contest
+  and PSK Reporter load logs.
+- populate_dxpedition_paths.sh reads rbn.bronze's frequency in either unit.
+- Spec: new defects (rbn.bronze OURS-6, OURS-7; wspr.bronze OURS-10, OURS-11); specgen --check
+  refuses a defect id used twice.
+
 * Sun Sep 27 2026 KI7MT <ki7mt@yahoo.com> - 4.6.1-1
 - The generated ADIF DDL now upgrades an EXISTING database, not only a fresh one (Atlas
   SPEC R17, IONIS-AI/ionis-ai-atlas#41). Re-applied on every start, each step idempotent:
