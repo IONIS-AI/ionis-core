@@ -1,0 +1,52 @@
+# Table spec: wspr.wsprdaemon_noise. Format: docs/spec/README.md.
+
+table: wspr.wsprdaemon_noise
+layer: bronze
+status: active
+changed_in: 4.0.0
+summary: >-
+  WsprDaemon's noise table as wsprdaemon.org serves it: the noise each receiver measured on each band
+  every two minutes, in WsprDaemon's units, one row per receiver and band. The input for silver's
+  opportunity rows (a receiver listening and a transmitter active, but no decode). Empty until a
+  WsprDaemon downloader (not built yet) keeps its files.
+
+derived_from:
+  sources:
+    - {name: WsprDaemon noise database (its noise table), what: "one Parquet file per UTC day, under a noise* folder", kept: every file unaltered}
+  reproducible: yes, from the daily files
+
+writer:
+  target: wsprdaemon-ingest, loading the daily files the WsprDaemon downloader keeps (not built yet)
+  today:
+    - {program: wsprdaemon-ingest, repo: IONIS-AI/ionis-apps, input: "the daily Parquet files, through ClickHouse's Parquet reader", scheduled: false}
+
+consumers:
+  - {name: wspr.silver (planned), use: "opportunity rows: was the receiver listening, and how noisy was the band"}
+
+storage: {engine: MergeTree, partition_by: toYYYYMM(time), order_by: [time, site, receiver, band]}
+
+columns:
+  time: {type: DateTime, unit: UTC, meaning: start of the two-minute measurement interval, values: "even minutes"}
+  site: {type: LowCardinality(String), meaning: "the WsprDaemon reporting site (the station's callsign)", values: present}
+  receiver: {type: LowCardinality(String), meaning: "a receiver at the site, kept apart from the site's others", values: present}
+  rx_loc: {type: LowCardinality(String), meaning: receiver's Maidenhead locator, as reported, values: 4 or 6 characters}
+  band: {type: LowCardinality(String), meaning: "the band as WsprDaemon names it", values: "metres as text (2200 to 6), 60eu and 80eu, or a time-station channel such as WWV_10, CHU_7, WWVB"}
+  rms_level: {type: Float32, unit: dBm in 1 Hz, meaning: "noise from the RMS of the quietest 50 ms between transmissions; the absolute level depends on the receiver's calibration offset", values: -200 to 0}
+  c2_level: {type: Float32, unit: dBm in 1 Hz, meaning: "noise from the FFT of wsprd's c2 file; the absolute level depends on the receiver's calibration offset", values: -200 to 0}
+  ov: {type: Int32, meaning: times the receiver set its overload flag in the interval, values: 0 or more}
+  wd_ingested_at: {type: DateTime, meaning: "WsprDaemon's own ingested_at, as served", values: "WsprDaemon's default is 1970-01-01"}
+  file_path: {type: LowCardinality(String), meaning: "the file the row came from, relative to the WsprDaemon data folder", values: "noise*/YYYY-MM-DD.parquet"}
+  fetched_day: {type: Date, meaning: the UTC day the file covers, values: "the file's day"}
+  source: {type: LowCardinality(String), meaning: where the row came from, values: wsprdaemon}
+  ingested_at: {type: DateTime, unit: UTC, meaning: when the row was loaded (our load time), values: not in the future}
+
+defects:
+  ours: []
+  source: []
+
+freshness: {expected_lag: "none until the WsprDaemon downloader runs", check: none}
+reconciliation:
+  - {against: the daily files, how: "wspr.wsprdaemon_ingest_log: each file's footer row count = rows loaded from it, none rejected"}
+  - {against: wspr.wsprdaemon_ingest_log, how: "row counts per file_path sum to the table's rows"}
+published:
+  none_directly: Not published.
