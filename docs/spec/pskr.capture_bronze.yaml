@@ -3,7 +3,7 @@
 table: pskr.capture_bronze
 layer: bronze
 status: active
-changed_in: 3.1.0
+changed_in: 4.1.0
 summary: >-
   Every line pskr-capture recorded from the PSK Reporter MQTT feed since 2026-09-26, one row per
   line, every payload field as sent, all bands, plus the capture's own event lines (connects,
@@ -50,7 +50,7 @@ columns:
   sa: {type: Nullable(UInt16), meaning: sender's ADIF DXCC entity, values: 1-522}
   ra: {type: Nullable(UInt16), meaning: receiver's ADIF DXCC entity, values: 1-522}
   b: {type: LowCardinality(String), meaning: band as sent, values: present on a message line}
-  extra: {type: "Map(String, String)", meaning: "payload fields the table has no column for, so a field the feed adds is kept; also a listed field whose value its column can't hold (another type, or a time outside 1970..2106), as JSON text", values: "only such fields; a null for a listed field is that column's NULL, not here"}
+  extra: {type: "Map(String, String)", meaning: "payload fields the table has no column for, so a field the feed adds is kept; also a listed field whose value its column can't hold (another type, or a time outside 1970..2106), as JSON text", values: "only such fields; a null for a listed field is not here: it is that column's NULL, or for the text columns (md, sc, sl, rc, rl, b), which can't hold NULL, an empty string, so a null and an empty string are the same there"}
   band_adif: {type: Nullable(Int32), meaning: "derived: IONIS band code from f", values: a code the band table defines}
   payload_text: {type: String, meaning: "the payload as text when it isn't compact JSON", values: "empty (every payload so far is JSON)"}
   raw_line: {type: String, meaning: "the whole line, kept when it can't be parsed", values: set exactly when parse_error is}

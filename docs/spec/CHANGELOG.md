@@ -4,6 +4,24 @@ Versions follow the rule in [README.md](README.md#versions): patch for wording o
 a new table, column, defect or planned target, major when an existing column's meaning or a layer
 rule changes.
 
+## 4.1.0 (2026-12)
+
+From a Codex review:
+- wspr.wsprdaemon_raw **SOURCE-7 (new):** 23 spots start off their mode's transmission grid (15
+  WSPR-2 and 4 FST4W-120 on odd minutes, 4 FST4W-300 at :01 or :03); reject from silver.
+- wspr.wsprdaemon_raw `time`: a whole minute within the file's UTC day, on the mode's grid (even
+  minutes for WSPR-2 and FST4W-120, every 5 for FST4W-300, 15 for WSPR-15 and FST4W-900, 30 for
+  FST4W-1800); minutes 0-9 is the first extract's property, not the table's.
+- wspr.wsprdaemon_ingest_log: a failed insert is not a rollback; rows written before the failure can
+  remain. The loader refuses a file the table holds any row for (by file_path, at any time) while
+  the log has no record of it, until a reload removes them.
+- pskr.capture_bronze `extra`: src/50 applies the corrected comment to an existing table.
+- pskr.capture_bronze `extra`: a null for a text column (md, sc, sl, rc, rl, b) is an empty string,
+  since those columns can't hold NULL; a null and an empty string are the same there.
+- wspr.silver's changed_in is 4.0.1, where its noise source and spot id were last changed.
+- README: all times are UTC, a plain DateTime included, since the server runs in UTC; the README no
+  longer names a version, which had stayed at 1.1.0.
+
 ## 4.0.1 (2026-12)
 
 - wspr.silver: the opportunity rows' noise is WsprDaemon's, in dBm in 1 Hz as WsprDaemon defines it;

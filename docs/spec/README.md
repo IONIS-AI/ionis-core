@@ -4,8 +4,8 @@ One YAML file per IONIS table, named after the table (`wspr.bronze.yaml`). These
 [`../IONIS-DATA-SPEC-TABLES.md`](../IONIS-DATA-SPEC-TABLES.md) is generated from them by `specgen.py`.
 `specgen.py --check` fails when a spec is incomplete or the page is out of date.
 
-**This is IONIS Data Spec 1.1.0** (the version is in [`VERSION`](VERSION); changes in
-[`CHANGELOG.md`](CHANGELOG.md)). The spec has its own version, separate from ionis-core's software
+**This is the IONIS Data Spec.** Its version is in [`VERSION`](VERSION), and its changes are in
+[`CHANGELOG.md`](CHANGELOG.md). The spec has its own version, separate from ionis-core's software
 version.
 
 | Key | What it says |
@@ -34,6 +34,9 @@ deduplication. A flagged row stays in silver; a user of the data decides.
 **Silver is one row per observation, never aggregated.** Aggregation happens only in gold
 (signatures). V22's data threw away what the model later needed (power, station identity, the
 listening record); silver keeps it.
+
+**All times are UTC.** Every DateTime column holds UTC. Where the type names no time zone (a
+plain `DateTime`), it is read in the server's zone, and the server runs in UTC.
 
 **What stays out of these files:** this repository is public. Consumers are named by role or product,
 never by host, address, port, credential path, database user or person. The lab's own checks, and
