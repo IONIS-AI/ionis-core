@@ -4,6 +4,29 @@ Versions follow the rule in [README.md](README.md#versions): patch for wording o
 a new table, column, defect or planned target, major when an existing column's meaning or a layer
 rule changes.
 
+## 4.0.0 (2026-12)
+
+**Major: wspr.wsprdaemon_raw `id` and `ingested_at` change meaning.** `id` was 0 on every row and is
+now WsprDaemon's own spot id; `ingested_at` was WsprDaemon's 1970-01-01 default and is now our load
+time, with WsprDaemon's value kept as `wd_ingested_at`. Nothing read the table yet.
+
+**WsprDaemon loader (wsprdaemon-ingest).**
+- wspr.wsprdaemon_raw is WsprDaemon's `spots` table in general, not shaped around the minute 0-9
+  extract that is its first content: every column as served, WsprDaemon's units, one row per receiver.
+  **OURS-1 fixed:** the 0 in `id` was ours. WsprDaemon's id is an ALIAS (a hash of the spot), so its
+  exports never hold it and our loader filled the gap with 0; it is now the same ALIAS, and matches
+  WsprDaemon's id on a sample. **OURS-2 fixed:** the loader is merged and packaged, and loads from the
+  kept files with a load log; downloading moves to a separate WsprDaemon downloader. New columns `file_path` and
+  `wd_ingested_at`; noise units stated as WsprDaemon defines them (dBm in 1 Hz, receiver-calibrated);
+  the table comment no longer points to the non-existent wspr.backfill_wsprdaemon.
+- **New wspr.wsprdaemon_noise:** WsprDaemon's `noise` table as served, with `band` as WsprDaemon
+  names it (text: metres, 60eu/80eu, time-station channels). The input for silver's opportunity rows;
+  empty until the WsprDaemon downloader keeps its files.
+- **New wspr.wsprdaemon_ingest_log:** one row per file, with reconciliation from the file's own
+  Parquet footer (rows_read = row_count, nothing rejected).
+An existing table moves by fleet-ops `wsprdaemon-reload.yml`: the files are reloaded beside the live
+table, compared day by day, then swapped in.
+
 ## 3.1.0 (2026-12)
 
 **PSK Reporter capture loader (pskr-capture-ingest).**

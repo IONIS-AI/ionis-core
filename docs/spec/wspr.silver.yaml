@@ -36,7 +36,7 @@ planned:
   - "a source tag: WSPRnet archive, wspr.live, or WsprDaemon"
 
 columns:
-  spot_id: {type: UInt64, meaning: "the source's spot id (WSPRnet's; WsprDaemon rows get one derived from the spot)", values: unique per spot}
+  spot_id: {type: UInt64, meaning: "the source's spot id (WSPRnet's; WsprDaemon rows: WsprDaemon's own id, a hash of the spot)", values: unique per spot}
   source: {type: "Enum: wsprnet, wspr_live, wsprdaemon", meaning: where the spot came from, values: one of the three}
   trial_state: {type: "Enum: decoded, not_decoded, unknown", meaning: "decoded for a spot; the other two for opportunity rows (planned)", values: one of the three}
   timestamp: {type: DateTime, unit: UTC, meaning: start of the transmission window, values: on the mode's minute grid}
