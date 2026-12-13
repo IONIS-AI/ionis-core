@@ -36,7 +36,9 @@ derived_from:
         2026-12-12; 2025-09-26, 2025-12-10 and 2025-12-14 fetched again 2026-12-13 in counted
         6-hour pieces after their cut copies were set aside (OURS-11), and a clean 2026-12-10.
         The cut daily files for 2026-08-25 and 2026-12-10 are kept for audit and are not reload
-        inputs: the refetched copies replace them. A third folder, fetched 2026-12-13..14 in
+        inputs: the refetched copies replace them, and the reload names both days in -skip-daily
+        (a refetch replaces older refetches, not daily files); the dry-run check confirms
+        neither daily file is listed. A third folder, fetched 2026-12-13..14 in
         counted pieces, holds 117 days fetched again because their files were short of
         wspr.live's count (OURS-12): 2025-01-13 and 2025-09-22, whose cut 2026-12-12 copies it
         replaces, and the 115 daily days of 2026-08-01..2026-12-08 whose files were short. Of
@@ -319,7 +321,8 @@ defects:
         The two days were fetched again in counted pieces (ionis-apps 4.18.0) and now hold
         wspr.live's count, with every id bronze holds; the short days are fetched again for the
         reload (sources). Going forward (ionis-apps PR 76): each scheduled run, after its own
-        window, asks wspr.live for its counts of the 30 days before the settle window and fetches
+        window, asks wspr.live for its counts of the 30 days before the first day that run downloads
+        (a run on 2026-12-13 checks 2026-11-11..12-10) and fetches
         again, oldest first, up to 7 days whose count has grown, never keeping fewer rows or
         losing an id. Runs given -start/-end and dry runs don't check
     - id: OURS-9
