@@ -15,7 +15,10 @@ From comparing a fresh wspr.live refetch (508 days: 2025-01-01..2026-05-21, 2026
 - wspr.bronze `planned` (new): frequency in Hz; a `frequency_precision` column ('MHz' only for
   rows from the 2026-05 export); a `source` column naming each row's input.
 - wspr.bronze `open` (new): how wspr.silver holds a row with no frequency in Hz (proposal:
-  frequency_hz null, band from bronze's band code).
+  frequency_hz null, band from bronze's band code), and its flag for a receiver locator cut to 4
+  characters.
+- wspr.bronze `reconciliation`: after a reload, each day's ids equal the union of the inputs'
+  ids less the counted rejects.
 - wspr.bronze `derived_from.merge`: an id in several inputs is taken from the first of archive,
   refetch, daily files, 2026-05 export, after each input keeps one copy of an id it repeats. The
   export's band code is kept for its 'MHz' rows, and silver takes their band from it.
