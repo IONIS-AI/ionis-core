@@ -5,6 +5,11 @@ table: wspr.bronze
 layer: bronze
 status: active
 changed_in: 4.3.0
+planned:
+  - "frequency in Hz from every input (OURS-1), a negative frequency rejected and counted (OURS-4)"
+  - "frequency_precision LowCardinality(String): 'Hz' for every row except those taken from the export of bronze's own 2026-05 rows, which are 'MHz' (whole MHz, as bronze held them); silver uses an 'MHz' row's frequency for its band only and never as Hz, so its 0 is not SOURCE-20's 0"
+  - "source LowCardinality(String): which input each row came from (archive, wspr.live refetch, wspr.live daily, bronze 2026-05 export), so curation rules keyed to a source (SOURCE-19) apply to the row actually kept"
+
 summary: >-
   Every WSPR spot published by WSPRnet since March 2008: one row per spot, as the source reported
   it. About 13.24 billion rows. Bronze keeps the source's values, garbage included. Curated
@@ -18,12 +23,24 @@ derived_from:
     - name: wspr.live daily export
       what: the days the monthly archive doesn't have yet, one file per day
       kept: every daily file unaltered
+    - name: wspr.live refetch
+      what: >-
+        one file per UTC day, 2025-01-01 to 2026-05-21 plus 2026-08-25 and 2026-12-01, fetched
+        once (2026-12-12) in counted 6-hour pieces; a reload input
+      kept: every file unaltered, in a folder named for the fetch date; never overwritten
+    - name: export of bronze's own 2026-05 rows
+      what: >-
+        208,096,751 rows in Parquet, equal to bronze by count and by a hash of all 17 columns
+        (2026-12-13); the only copy of the 2026-05 spots wspr.live lacks (OURS-10). Frequency is
+        whole MHz
+      kept: read-only, with a provenance record; never overwritten
     - name: wspr.live queries (backfill)
       what: spots WSPRnet's monthly archive dropped, fetched from wspr.live by query
       kept: not kept today (see defect OURS-7)
   reproducible: >-
-    Yes from the archive and daily files. Not yet for backfilled spots, whose raw responses
-    aren't kept.
+    Today, yes from the archive and daily files, but not for backfilled spots, whose raw
+    responses aren't kept. After the reload, yes in full: every row comes from one of the kept
+    inputs above (archive, refetch, daily files, the 2026-05 export), by the merge rule.
   merge: >-
     The reload builds the table from the union of the monthly archive, a fresh wspr.live
     refetch (one file per day, 2025-01-01 onward) and the wspr.live daily files, keyed by id.
@@ -34,8 +51,8 @@ derived_from:
     every input (OURS-1); a negative frequency is rejected and counted, never wrapped (OURS-4).
     2026-05 is the exception (OURS-10): May 1 comes from the archive file; for May 2-31 an id
     also in wspr.live takes wspr.live's row (full precision); an id held only in the export of
-    bronze's own 2026-05 rows comes from that export with its frequency marked as whole MHz,
-    never presented as Hz.
+    bronze's own 2026-05 rows comes from that export with frequency_precision 'MHz' (planned),
+    never presented as Hz. Each row records which input it came from (planned `source`).
 
 writer:
   target: >-
@@ -323,10 +340,11 @@ defects:
         transmitter's own (a fixed receiver shown in three subsquares, each its transmitter's):
         10,883 shared ids differ from the archive in reporter_grid, none on any other day. The
         same days carry 1,364 transmitter locators at 6 characters where the archive has the
-        same square at 4. The archive's values win in the merge.
+        same square at 4. Outside 2026-05 the archive's row wins in the merge.
       curation: >-
-        on those 13 days, for an id only wspr.live has, a 6-character receiver locator equal to
-        the transmitter's is cut to its first 4 characters and flagged. A raw count of locators
+        on those 13 days, for a row taken from wspr.live (by its source, whether or not another
+        input also had the id; for 2026-05 the merge keeps wspr.live's row), a 6-character
+        receiver locator equal to the transmitter's is cut to its first 4 characters and flagged. A raw count of locators
         equal to the transmitter's is not the measure: real self-spots give 200,000-500,000 a month
     - id: SOURCE-20
       title: wspr.live frequency 0
