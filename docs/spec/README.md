@@ -17,7 +17,7 @@ version.
 | `open` | optional: a decision still to be made about the table |
 | `planned` | optional, on a built table: what its next version must change, which the fix package builds to |
 | `summary` | what the table is, for a reader of ionis-ai.com |
-| `derived_from` | its sources (raw files or tables), how they're kept, and whether it can be rebuilt from them |
+| `derived_from` | its sources (raw files or tables), how they're kept, and whether it can be rebuilt from them; optional `merge`: how rows from several sources become one, where they overlap |
 | `writer` | the one program that should write it, what writes it today, and what's to be retired |
 | `consumers` | every program, page or report that reads it, by role or product name |
 | `storage` | engine, partitioning and ordering |
