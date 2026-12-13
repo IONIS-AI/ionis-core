@@ -40,7 +40,9 @@ derived_from:
         counted pieces, holds 117 days fetched again because their files were short of
         wspr.live's count (OURS-12): 2025-01-13 and 2025-09-22, whose cut 2026-12-12 copies it
         replaces, and the daily days 2026-08-01..2026-12-08 that were short. Where a day is in
-        more than one refetch folder, only the newest folder's file is an input. A short daily
+        more than one refetch folder, only the newest folder's file is an input. Each folder's
+        day list is kept beside it as a manifest, and the reload refuses to start unless every
+        listed day's file is present, so it never runs on a batch still being fetched. A short daily
         file stays an input (its ids are a subset of the refetch, which ranks first); a reload
         input
       kept: every file unaltered, in a folder named for the fetch date; never overwritten
@@ -302,10 +304,11 @@ defects:
         wspr.live's gap.
       fix: >-
         The two days were fetched again in counted pieces (ionis-apps 4.18.0) and now hold
-        wspr.live's count, with every id bronze holds. The download checks the last 30 days
-        against wspr.live's daily counts each run and fetches a day again when it has grown,
-        never keeping fewer rows or losing an id (ionis-apps PR 76); the short days are being
-        fetched again for the reload
+        wspr.live's count, with every id bronze holds; the short days are fetched again for the
+        reload (sources). Going forward (ionis-apps PR 76): each scheduled run, after its own
+        window, asks wspr.live for its counts of the 30 days before the settle window and fetches
+        again, oldest first, up to 7 days whose count has grown, never keeping fewer rows or
+        losing an id. Runs given -start/-end and dry runs don't check
     - id: OURS-9
       title: the column comments in the database are wrong
       detail: >-
@@ -361,7 +364,8 @@ defects:
         Ids bronze holds that wspr.live lacks: 4,625 from the monthly archive (4,605 on
         2025-10-30, 20 on 2025-10-31), 478 on 2026-05-18..21 (198, 49, 56, 175) and 26,023 on
         2026-05-22 between 10:00 and 12:00 UTC, whose only copy is bronze's 2026-05 export,
-        where wspr.live is also short in minutes 10-59. Every other day compared has every id
+        where wspr.live is also short in minutes 10-59 (the 05-22 ids were looked up in
+        wspr.live by query, 2026-12-13, not only against the kept file). Every other day compared has every id
         bronze holds. First recorded as 405,505: 400,402 of those, on 2025-01-13 and 2025-09-22,
         were our refetch files cut short (OURS-12), and a clean fetch of both days holds every
         id bronze does.
