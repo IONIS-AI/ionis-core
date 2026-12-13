@@ -44,7 +44,9 @@ derived_from:
         count for each), and 2026-08-25 and 2026-12-01 come from the 2026-12-12 refetch. Where a day is in
         more than one refetch folder, only the newest folder's file is an input. Each folder's
         day list is kept beside it as a manifest, and the reload refuses to start unless every
-        listed day's file is present, so it never runs on a batch still being fetched. A short daily
+        listed day's file is present and every day file in the folder is listed, so it never
+        runs on a batch still being fetched nor reads a day nobody asked for (audit copies are
+        kept outside the folder). A short daily
         file stays an input (its ids are a subset of the refetch, which ranks first); a reload
         input
       kept: every file unaltered, in a folder named for the fetch date; never overwritten
@@ -292,12 +294,12 @@ defects:
     - id: OURS-12
       title: the wspr.live files hold fewer spots than wspr.live has for the day
       rows: 1171428
-      measured: "each wspr.live file's line count against wspr.live's own count for its day, 2025-01..2026-12, 2026-12-13"
       detail: >-
         Two kinds, counted on each day's best file (a refetched copy where one exists, so the
         cut 2026-08-25 and 2026-12-10 files of OURS-11 and the 2026-12-01 file of OURS-6 are not
-        counted here). Every daily file from 2026-08-01 on is short by 0.01 to 0.4% of its day,
-        768,541 spots in all (2026-08: 315,659; 09: 231,113; 10: 86,776; 11: 132,955; 12: 2,038):
+        counted here). Measured 2026-12-13, each file's lines against wspr.live's own count for
+        its day. 115 daily files of 2026-08-01..12-08 are short by 0.01 to 0.4% of their day,
+        768,541 spots in all (the other 13 days of that range are complete) (2026-08: 315,659; 09: 231,113; 10: 86,776; 11: 132,955; 12: 2,038):
         about 0.2% of a day's spots reach wspr.live more than 3 days late, and the download never
         fetched a day again after its 3-day settle window. Bronze is short the same: its distinct
         ids per day against wspr.live's count come to 768,541 short on those days, and it holds
