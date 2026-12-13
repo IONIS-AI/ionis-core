@@ -46,7 +46,9 @@ derived_from:
         day list is kept beside it as a manifest, and the reload refuses to start unless every
         listed day's file is present and every day file in the folder is listed, so it never
         runs on a batch still being fetched nor reads a day nobody asked for (audit copies are
-        kept outside the folder). A short daily
+        kept outside the folder). The reload is given all three folders, newest first. A folder
+        left out passes no manifest check, since it isn't named; it is caught by the per-day
+        count against wspr.live (reconciliation), where its days come up short. A short daily
         file stays an input (its ids are a subset of the refetch, which ranks first); a reload
         input
       kept: every file unaltered, in a folder named for the fetch date; never overwritten
@@ -239,8 +241,8 @@ defects:
       detail: >-
         If a day's first fetch is partial and the refreshes time out, the day is treated as final
         when its settle window ends, and the run reports success. 1,175,856 spots missing for
-        2026-12-01. The smaller shortfall in 2026-08…11 once put down to the same cause is spots
-        that arrived after the settle window (OURS-12).
+        2026-12-01. The smaller shortfall in 2026-08…11, once put down to the same cause, is
+        OURS-12 (its cause not measured).
       fix: a day is final only when its count matches the source's
     - id: OURS-7
       title: the backfill only fetches minutes 0-9, and keeps no raw file
