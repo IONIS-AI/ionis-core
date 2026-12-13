@@ -29,7 +29,7 @@ derived_from:
       kept: every file unaltered, with the server's ETag, so bronze can be rebuilt from it
     - name: wspr.live daily export
       what: the days the monthly archive doesn't have yet, one file per day
-      kept: every daily file unaltered
+      kept: every daily file as last fetched; a day whose wspr.live count grows within the 30-day late check is fetched again and its file replaced (OURS-12), never with fewer rows or an id lost
     - name: wspr.live refetch
       what: >-
         one file per UTC day, 2025-01-01 to 2026-05-21 plus 2026-08-25 and 2026-12-01, fetched
@@ -67,8 +67,11 @@ derived_from:
       kept: not kept today (see defect OURS-7)
   reproducible: >-
     Today, yes from the archive and daily files, but not for backfilled spots, whose raw
-    responses aren't kept. After the reload, yes in full: every row comes from one of the kept
+    responses aren't kept. After the reload, every row comes from one of the kept
     inputs above (archive, refetch, daily files, the 2026-05 export), by the merge rule.
+    Rebuilt from the current files it gives the current union: a daily file replaced by the
+    late check since holds more ids, so an earlier table is reproduced exactly only while its
+    daily files are unchanged (the reload records each one's size and lines).
   merge: >-
     The reload builds the table from the union of the inputs listed under sources (the monthly
     archive, exactly the refetch files listed there, the wspr.live daily files other than the
@@ -325,8 +328,7 @@ defects:
         (a run on 2026-12-13 checks 2026-11-11..12-10) and fetches
         again, oldest first, up to 7 days whose count has grown, never keeping fewer rows or
         losing an id. Runs given -start/-end and dry runs don't check. A daily file can so grow
-        in place after a reload has read it: the reload records each input it read (path, size,
-        lines), and a later reload from the grown files holds more ids, by design
+        in place after a reload has read it (see reproducible)
     - id: OURS-9
       title: the column comments in the database are wrong
       detail: >-
@@ -437,7 +439,7 @@ defects:
 
 freshness:
   expected_lag: under 48 hours
-  settle: a day is final 3 days after it ends, and only when its count matches the source (OURS-6)
+  settle: a day's routine fetches end 3 days after it, and only when its count matches the source (OURS-6); for 30 days more it can be fetched again if the source's count grows (OURS-12), so a daily file is final only after that
   check: the newest spot is under 48 hours old
 
 reconciliation:
