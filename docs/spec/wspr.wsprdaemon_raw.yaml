@@ -3,7 +3,7 @@
 table: wspr.wsprdaemon_raw
 layer: bronze
 status: active
-changed_in: 4.2.0
+changed_in: 4.4.0
 summary: >-
   WsprDaemon's spots table as wsprdaemon.org serves it: every column, WsprDaemon's units, one row
   per receiver. Kept separate from wspr.bronze and tagged with its source, never merged into it. Its
@@ -92,6 +92,7 @@ defects:
     - {id: SOURCE-5, title: power outside 0-60 or SNR outside ±50, columns: [power, snr], rows: 651, curation: reject from silver}
     - {id: SOURCE-6, title: "the same spot from more than one upload", rows: 8487909, detail: "same time, receiver, transmitter and band", curation: "flag as a re-upload in silver; the deduplicated view keeps one"}
     - {id: SOURCE-7, title: "a start minute off the mode's transmission grid", columns: [time, code], rows: 23, detail: "15 WSPR-2 and 4 FST4W-120 on odd minutes, 4 FST4W-300 at :01 or :03 (measured on the minute 0-9 extract)", curation: reject from silver}
+    - {id: SOURCE-9, title: "half the receivers stop reporting from 2024-05-11", rows: 0, measured: "the WsprDaemon bulk download, 4,818 days, distinct receivers per day, 2026-12-12", detail: "distinct receivers per day fall from 68-75 to 36 on 2024-05-11 and stay at 34-41; spots per receiver are unchanged, so it is a change in WsprDaemon's network, not lost data. A count of spots per day steps down by about half on that date", curation: "none; a stated change. A model or figure that counts spots across the date normalises per receiver"}
     - {id: SOURCE-8, title: "spots that reach WsprDaemon after the day is fetched", rows: "about 0.01% of a day", detail: "a day is fetched once, at 8 days old. Over the 60 days to 2026-12-11, of spots with a real arrival time 7.6% arrived more than 1 day late, 4.3% more than 2 days, 12 thousand of 158 million more than 7 days, at most 30 days; those after the fetch are not in the file. A quarter of the rows carry WsprDaemon's ingested_at default (1970-01-01), so their arrival is unknown", curation: "none; no second fetch for now"}
 
 freshness: {expected_lag: "8 days: a day is fetched once it is 8 days old (SOURCE-8)", check: "today the minute 0-9 extract: 52 days, 21,979,802 rows, until the whole-day reload"}

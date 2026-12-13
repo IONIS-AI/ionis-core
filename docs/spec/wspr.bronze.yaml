@@ -4,7 +4,7 @@
 table: wspr.bronze
 layer: bronze
 status: active
-changed_in: 4.3.0
+changed_in: 4.4.0
 open: >-
   wspr.silver requires a frequency in Hz; rows whose frequency_precision is 'MHz' have none. The
   proposal: silver keeps such a row with frequency_hz null and its band from bronze's band code
@@ -221,11 +221,12 @@ defects:
       fix: parse the CSV escape
     - id: OURS-6
       title: the live download can make a partial day final
-      rows: 1552274
+      rows: 1175856
       detail: >-
         If a day's first fetch is partial and the refreshes time out, the day is treated as final
         when its settle window ends, and the run reports success. 1,175,856 spots missing for
-        2026-12-01; about 376,418 more in 2026-08…11, probably the same cause.
+        2026-12-01. The smaller shortfall in 2026-08…11 once put down to the same cause is spots
+        that arrived after the settle window (OURS-12).
       fix: a day is final only when its count matches the source's
     - id: OURS-7
       title: the backfill only fetches minutes 0-9, and keeps no raw file
@@ -278,6 +279,25 @@ defects:
         first; a piece is kept only if every line is a row timed inside it and the rows match
         the count (exactly, once the window has settled). The five days were refetched that way
         and every piece matched. The loader refuses a file that ends in a server error
+    - id: OURS-12
+      title: the wspr.live files hold fewer spots than wspr.live has for the day
+      rows: 1171428
+      measured: "each wspr.live file's line count against wspr.live's own count for its day, 2025-01..2026-12, 2026-12-13"
+      detail: >-
+        Two kinds. Every daily file from 2026-08-01 on is short by 0.01 to 0.4% of its day,
+        768,541 spots in all (2026-08: 315,659; 09: 231,113; 10: 86,776; 11: 132,955; 12: 2,038):
+        about 0.2% of a day's spots reach wspr.live more than 3 days late, and the download never
+        fetched a day again after its 3-day settle window. Bronze is short the same spots, since
+        it was loaded from these files. Days to 2026-07-31 are complete (fetched again in bulk on
+        2026-09-06). And two refetched days were cut short with no error in the file: 2025-01-13
+        (98,967 short) and 2025-09-22 (303,920); they are the 400,402 of SOURCE-17 that were never
+        wspr.live's gap.
+      fix: >-
+        The two days were fetched again in counted pieces (ionis-apps 4.18.0) and now hold
+        wspr.live's count, with every id bronze holds. The download checks the last 30 days
+        against wspr.live's daily counts each run and fetches a day again when it has grown,
+        never keeping fewer rows or losing an id (ionis-apps PR 76); the short days are being
+        fetched again for the reload
     - id: OURS-9
       title: the column comments in the database are wrong
       detail: >-
@@ -327,14 +347,16 @@ defects:
         (velocity by day, type-2 telemetry)
     - id: SOURCE-17
       title: wspr.live lacks spots the archive has
-      rows: 405505
-      measured: "wspr.live refetch, 508 days: 2025-01-01..2026-05-21, 2026-08-25 and 2026-12-01 against bronze, 2026-12-13"
+      rows: 31126
+      measured: "wspr.live refetch, 508 days: 2025-01-01..2026-05-21, 2026-08-25 and 2026-12-01 against bronze, and the reload rehearsal for 2026-05-22; corrected 2026-12-13"
       detail: >-
-        Ids bronze holds that wspr.live lacks: 405,027 from the monthly archive (98,762 on
-        2025-01-13, 301,640 on 2025-09-22, 4,605 on 2025-10-30, 20 on 2025-10-31), and 478 on
-        2026-05-18..21 (198, 49, 56, 175) whose only copy is bronze's 2026-05 export, where
-        wspr.live is also short in minutes 10-59. Every other day of the 508 compared has every
-        id bronze holds.
+        Ids bronze holds that wspr.live lacks: 4,625 from the monthly archive (4,605 on
+        2025-10-30, 20 on 2025-10-31), 478 on 2026-05-18..21 (198, 49, 56, 175) and 26,023 on
+        2026-05-22 between 10:00 and 12:00 UTC, whose only copy is bronze's 2026-05 export,
+        where wspr.live is also short in minutes 10-59. Every other day compared has every id
+        bronze holds. First recorded as 405,505: 400,402 of those, on 2025-01-13 and 2025-09-22,
+        were our refetch files cut short (OURS-12), and a clean fetch of both days holds every
+        id bronze does.
       curation: none in silver; the merge is a union, archive first (derived_from.merge)
     - id: SOURCE-18
       title: wspr.live lists some spots twice under one id
