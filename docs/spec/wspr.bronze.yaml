@@ -14,7 +14,7 @@ open: >-
 
 planned:
   - "frequency in Hz from every input (OURS-1), a negative frequency rejected and counted (OURS-4)"
-  - "frequency_precision LowCardinality(String): 'Hz' for every row except those taken from the export of bronze's own 2026-05 rows, which are 'MHz' (whole MHz, as bronze held them); the reload keeps the export's band code for those rows, and silver takes their band from it, never from the whole-MHz value (sub-MHz bands are all 0) and never as Hz, so their 0 is not SOURCE-20's 0"
+  - "frequency_precision LowCardinality(String): 'Hz' for every row except those taken from the export of bronze's own 2026-05 rows, which are 'MHz': bronze held them in whole MHz, so the stored value is that whole MHz in Hz (14 MHz is 14,000,000) and only its MHz is known; the reload keeps the export's band code for those rows, and silver takes their band from it, never from the whole-MHz value (sub-MHz bands are all 0) and never as Hz, so their 0 is not SOURCE-20's 0"
   - "source LowCardinality(String): which input each row came from (archive, wspr.live refetch, wspr.live daily, bronze 2026-05 export), so curation rules keyed to a source (SOURCE-19) apply to the row actually kept"
 
 summary: >-
