@@ -38,7 +38,7 @@ derived_from:
         The cut daily files for 2026-08-25 and 2026-12-10 are kept for audit and are not reload
         inputs: the refetched copies replace them, and the reload names both days in -skip-daily
         (a refetch replaces older refetches, not daily files); the dry-run check confirms
-        neither daily file is listed. A third folder, fetched 2026-12-13..14 in
+        neither daily file is listed and the 2026-05 export is a May input. A third folder, fetched 2026-12-13..14 in
         counted pieces, holds 117 days fetched again because their files were short of
         wspr.live's count (OURS-12): 2025-01-13 and 2025-09-22, whose cut 2026-12-12 copies it
         replaces, and the 115 daily days of 2026-08-01..2026-12-08 whose files were short. Of
@@ -324,7 +324,9 @@ defects:
         window, asks wspr.live for its counts of the 30 days before the first day that run downloads
         (a run on 2026-12-13 checks 2026-11-11..12-10) and fetches
         again, oldest first, up to 7 days whose count has grown, never keeping fewer rows or
-        losing an id. Runs given -start/-end and dry runs don't check
+        losing an id. Runs given -start/-end and dry runs don't check. A daily file can so grow
+        in place after a reload has read it: the reload records each input it read (path, size,
+        lines), and a later reload from the grown files holds more ids, by design
     - id: OURS-9
       title: the column comments in the database are wrong
       detail: >-
