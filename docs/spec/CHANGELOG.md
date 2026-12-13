@@ -12,6 +12,10 @@ From comparing a fresh wspr.live refetch (2025-01-01..2026-05-22, 508 days) with
   earliest time, then a non-zero distance, then the lowest row hash; frequency in Hz from every
   input, negatives rejected and counted; 2026-05 takes wspr.live's row for shared ids and marks
   the frequency of ids held only in bronze's own export as whole MHz.
+- wspr.bronze `planned` (new): frequency in Hz; a `frequency_precision` column ('MHz' only for
+  rows from the 2026-05 export); a `source` column naming each row's input.
+- wspr.bronze `derived_from.sources`: the wspr.live refetch and the 2026-05 export are reload
+  inputs, kept unaltered; after the reload the table is reproducible in full.
 - wspr.bronze **SOURCE-17 (new):** wspr.live lacks 405,505 archive ids, on eight days.
 - wspr.bronze **SOURCE-18 (new):** wspr.live lists 2,371 ids twice (2,368 as the same spot 60 s
   apart).
