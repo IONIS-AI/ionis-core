@@ -40,7 +40,8 @@ derived_from:
         (a refetch replaces older refetches, not daily files); the dry-run check confirms
         neither daily file is listed and the 2026-05 export is a May input. The daily download
         is paused from the dry run until the merge, so the daily files the dry run lists are the
-        ones staged; if it ran meanwhile, the dry run is taken again and compared before staging
+        ones staged; if it ran meanwhile, the dry run (which lists each input's size and modification time) is taken again and
+        compared before staging
         goes on; a
         daily file whose size or modification time differs since is taken to have changed, and
         the reload starts again in a new target. The two -skip-daily days name these cut copies
