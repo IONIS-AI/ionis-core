@@ -4,6 +4,37 @@ Versions follow the rule in [README.md](README.md#versions): patch for wording o
 a new table, column, defect or planned target, major when an existing column's meaning or a layer
 rule changes.
 
+## 4.3.0 (2026-12)
+
+From comparing a fresh wspr.live refetch (508 days: 2025-01-01..2026-05-21, 2026-08-25 and 2026-12-01) with wspr.bronze:
+- wspr.bronze `derived_from.merge` (new): the reload is a union of the archive, the wspr.live
+  refetch and the daily files, keyed by id; the archive row wins; wspr.live duplicates keep the
+  earliest time, then a non-zero distance, then the lowest row hash; frequency in Hz from every
+  input, negatives rejected and counted; 2026-05 takes wspr.live's row for shared ids and marks
+  the frequency of ids held only in bronze's own export as whole MHz.
+- wspr.bronze `planned` (new): frequency in Hz; a `frequency_precision` column ('MHz' only for
+  rows from the 2026-05 export); a `source` column naming each row's input.
+- wspr.bronze `open` (new): how wspr.silver holds a row with no frequency in Hz (proposal:
+  frequency_hz null, band from bronze's band code), and its flag for a receiver locator cut to 4
+  characters.
+- wspr.bronze `reconciliation`: after a reload, each day's ids equal the union of the inputs'
+  ids less the counted rejects.
+- wspr.bronze `derived_from.merge`: an id in several inputs is taken from the first of archive,
+  refetch, daily files, 2026-05 export, after each input keeps one copy of an id it repeats. The
+  export's band code is kept for its 'MHz' rows, and silver takes their band from it.
+- wspr.bronze `derived_from.sources`: the wspr.live refetch and the 2026-05 export are reload
+  inputs, kept unaltered; after the reload the table is reproducible in full.
+- wspr.bronze **SOURCE-17 (new):** wspr.live lacks 405,505 ids bronze holds, on eight days:
+  405,027 from the monthly archive and 478 whose only copy is the 2026-05 export.
+- wspr.bronze **SOURCE-18 (new):** wspr.live lists 2,371 ids twice (2,368 as the same spot 60 s
+  apart).
+- wspr.bronze **SOURCE-19 (new):** on 13 days wspr.live gives the transmitter's locator as the
+  receiver's (10,883 ids) and 6-character transmitter locators (1,364).
+- wspr.bronze **SOURCE-20 (new):** 177,535 wspr.live spots with frequency 0.
+- wspr.bronze OURS-11 now covers all five days the wspr.live download saved cut short, fixed in
+  ionis-apps 4.18.0; OURS-10 records the refetch and the 2026-05 export; OURS-8 no longer says
+  the newest archive month is 2026-05 as if WSPRnet had stopped: it still publishes.
+
 ## 4.2.0 (2026-12)
 
 - wspr.wsprdaemon_raw `azimuth`, `rx_azimuth`: **Float32** (were Int16). WsprDaemon serves them as
