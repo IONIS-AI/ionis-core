@@ -36,7 +36,13 @@ derived_from:
         2026-12-12; 2025-09-26, 2025-12-10 and 2025-12-14 fetched again 2026-12-13 in counted
         6-hour pieces after their cut copies were set aside (OURS-11), and a clean 2026-12-10.
         The cut daily files for 2026-08-25 and 2026-12-10 are kept for audit and are not reload
-        inputs: the refetched copies replace them; a reload input
+        inputs: the refetched copies replace them. A third folder, fetched 2026-12-13..14 in
+        counted pieces, holds 117 days fetched again because their files were short of
+        wspr.live's count (OURS-12): 2025-01-13 and 2025-09-22, whose cut 2026-12-12 copies it
+        replaces, and the daily days 2026-08-01..2026-12-08 that were short. Where a day is in
+        more than one refetch folder, only the newest folder's file is an input. A short daily
+        file stays an input (its ids are a subset of the refetch, which ranks first); a reload
+        input
       kept: every file unaltered, in a folder named for the fetch date; never overwritten
     - name: export of bronze's own 2026-05 rows
       what: >-
@@ -55,7 +61,7 @@ derived_from:
     The reload builds the table from the union of the inputs listed under sources (the monthly
     archive, exactly the refetch files listed there, the wspr.live daily files other than the
     two cut ones, and the 2026-05 export), keyed by id.
-    wspr.live alone is not enough: it lacks 405,027 archive ids, and 478 held only in bronze's
+    wspr.live alone is not enough: it lacks 4,625 archive ids, and 26,501 held only in bronze's
     2026-05 export (SOURCE-17). First, inside each input, an id that appears twice keeps one
     copy (the rule below). Then, where an id is in more than one input, the row is taken from
     the first in this order: the monthly archive,
@@ -284,7 +290,9 @@ defects:
       rows: 1171428
       measured: "each wspr.live file's line count against wspr.live's own count for its day, 2025-01..2026-12, 2026-12-13"
       detail: >-
-        Two kinds. Every daily file from 2026-08-01 on is short by 0.01 to 0.4% of its day,
+        Two kinds, counted on each day's best file (a refetched copy where one exists, so the
+        cut 2026-08-25 and 2026-12-10 files of OURS-11 and the 2026-12-01 file of OURS-6 are not
+        counted here). Every daily file from 2026-08-01 on is short by 0.01 to 0.4% of its day,
         768,541 spots in all (2026-08: 315,659; 09: 231,113; 10: 86,776; 11: 132,955; 12: 2,038):
         about 0.2% of a day's spots reach wspr.live more than 3 days late, and the download never
         fetched a day again after its 3-day settle window. Bronze is short the same spots, since
@@ -415,7 +423,7 @@ reconciliation:
     how: >-
       after a reload, per day: the table's ids equal the union of the inputs' ids less the
       counted rejects, and the rows from each input are counted; a per-source count can't
-      check a union, since days like 2025-01-13 rightly hold ids wspr.live lacks
+      check a union, since days like 2025-10-30 rightly hold ids wspr.live lacks
   - against: WSPRnet monthly archive
     how: every archive month, ids and counts against bronze
   - against: wspr.live

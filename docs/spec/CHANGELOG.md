@@ -14,8 +14,11 @@ From counting every wspr.live file against wspr.live's own daily counts, and the
   were our cut files, not wspr.live's gap: a clean fetch holds every id bronze does. Adds
   26,023 export-only ids on 2026-05-22.
 - wspr.bronze **OURS-6:** 1,552,274 → 1,175,856; the 2026-08…11 shortfall it guessed at is OURS-12.
-- wspr.wsprdaemon_raw **SOURCE-9 (new):** half the receivers stop reporting from 2024-05-11;
-  spots per receiver unchanged.
+- wspr.bronze `derived_from.sources`: a third refetch folder (2026-12-13..14, 117 days) replaces
+  the cut copies; only the newest folder's file for a day is an input. `merge` and
+  `reconciliation` take the corrected SOURCE-17 counts.
+- wspr.wsprdaemon_raw **SOURCE-9 (new):** half as many receivers from 2024-05-11, spots per
+  remaining receiver unchanged; the cause is not yet checked.
 
 ## 4.3.0 (2026-12)
 
