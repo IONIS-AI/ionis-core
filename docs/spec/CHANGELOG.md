@@ -17,10 +17,12 @@ From comparing a fresh wspr.live refetch (508 days: 2025-01-01..2026-05-21, 2026
 - wspr.bronze `open` (new): how wspr.silver holds a row with no frequency in Hz (proposal:
   frequency_hz null, band from bronze's band code).
 - wspr.bronze `derived_from.merge`: an id in several inputs is taken from the first of archive,
-  refetch, daily files, 2026-05 export.
+  refetch, daily files, 2026-05 export, after each input keeps one copy of an id it repeats. The
+  export's band code is kept for its 'MHz' rows, and silver takes their band from it.
 - wspr.bronze `derived_from.sources`: the wspr.live refetch and the 2026-05 export are reload
   inputs, kept unaltered; after the reload the table is reproducible in full.
-- wspr.bronze **SOURCE-17 (new):** wspr.live lacks 405,505 archive ids, on eight days.
+- wspr.bronze **SOURCE-17 (new):** wspr.live lacks 405,505 ids bronze holds, on eight days:
+  405,027 from the monthly archive and 478 whose only copy is the 2026-05 export.
 - wspr.bronze **SOURCE-18 (new):** wspr.live lists 2,371 ids twice (2,368 as the same spot 60 s
   apart).
 - wspr.bronze **SOURCE-19 (new):** on 13 days wspr.live gives the transmitter's locator as the

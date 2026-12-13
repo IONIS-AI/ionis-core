@@ -12,7 +12,7 @@ open: >-
 
 planned:
   - "frequency in Hz from every input (OURS-1), a negative frequency rejected and counted (OURS-4)"
-  - "frequency_precision LowCardinality(String): 'Hz' for every row except those taken from the export of bronze's own 2026-05 rows, which are 'MHz' (whole MHz, as bronze held them); silver uses an 'MHz' row's frequency for its band only and never as Hz, so its 0 is not SOURCE-20's 0"
+  - "frequency_precision LowCardinality(String): 'Hz' for every row except those taken from the export of bronze's own 2026-05 rows, which are 'MHz' (whole MHz, as bronze held them); the reload keeps the export's band code for those rows, and silver takes their band from it, never from the whole-MHz value (sub-MHz bands are all 0) and never as Hz, so their 0 is not SOURCE-20's 0"
   - "source LowCardinality(String): which input each row came from (archive, wspr.live refetch, wspr.live daily, bronze 2026-05 export), so curation rules keyed to a source (SOURCE-19) apply to the row actually kept"
 
 summary: >-
@@ -31,7 +31,9 @@ derived_from:
     - name: wspr.live refetch
       what: >-
         one file per UTC day, 2025-01-01 to 2026-05-21 plus 2026-08-25 and 2026-12-01, fetched
-        once (2026-12-12) in counted 6-hour pieces; a reload input
+        2026-12-12; 2025-09-26, 2025-12-10 and 2025-12-14 fetched again 2026-12-13 in counted
+        6-hour pieces after their cut copies were set aside (OURS-11), with a clean 2026-12-10
+        that supersedes the cut daily file for that day; a reload input
       kept: every file unaltered, in a folder named for the fetch date; never overwritten
     - name: export of bronze's own 2026-05 rows
       what: >-
@@ -49,11 +51,13 @@ derived_from:
   merge: >-
     The reload builds the table from the union of the monthly archive, a fresh wspr.live
     refetch (one file per day, 2025-01-01 onward) and the wspr.live daily files, keyed by id.
-    wspr.live alone is not enough: it lacks 405,505 archive ids (SOURCE-17). Where an id is in
-    more than one input, the row is taken from the first in this order: the monthly archive,
+    wspr.live alone is not enough: it lacks 405,027 archive ids, and 478 held only in bronze's
+    2026-05 export (SOURCE-17). First, inside each input, an id that appears twice keeps one
+    copy (the rule below). Then, where an id is in more than one input, the row is taken from
+    the first in this order: the monthly archive,
     the wspr.live refetch, the wspr.live daily files, the 2026-05 export; so wspr.live adds
     only ids the archive lacks, and a tie between equal copies always keeps the same source.
-    Inside wspr.live an id that appears twice keeps the copy with the earliest timestamp, then
+    Inside an input, an id that appears twice keeps the copy with the earliest timestamp, then
     a non-zero distance, then the lowest row hash (SOURCE-18). Frequency is stored in Hz from
     every input (OURS-1); a negative frequency is rejected and counted, never wrapped (OURS-4).
     2026-05 is the exception (OURS-10): May 1 comes from the archive file; for May 2-31 an id
@@ -322,10 +326,11 @@ defects:
       rows: 405505
       measured: "wspr.live refetch, 508 days: 2025-01-01..2026-05-21, 2026-08-25 and 2026-12-01 against bronze, 2026-12-13"
       detail: >-
-        Archive ids missing from wspr.live: 98,762 on 2025-01-13, 301,640 on 2025-09-22, 4,605
-        on 2025-10-30, 20 on 2025-10-31, and 478 on 2026-05-18..21 (198, 49, 56, 175), where
+        Ids bronze holds that wspr.live lacks: 405,027 from the monthly archive (98,762 on
+        2025-01-13, 301,640 on 2025-09-22, 4,605 on 2025-10-30, 20 on 2025-10-31), and 478 on
+        2026-05-18..21 (198, 49, 56, 175) whose only copy is bronze's 2026-05 export, where
         wspr.live is also short in minutes 10-59. Every other day of the 508 compared has every
-        archive id.
+        id bronze holds.
       curation: none in silver; the merge is a union, archive first (derived_from.merge)
     - id: SOURCE-18
       title: wspr.live lists some spots twice under one id
