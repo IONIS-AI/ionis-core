@@ -102,6 +102,8 @@ def render(spec):
     if d.get("tables"):
         L.append("- Tables: " + ", ".join(f"`{x}`" for x in d["tables"]))
     L += ["", f"**Reproducible:** {cell(d.get('reproducible'))}", ""]
+    if d.get("merge"):
+        L += [f"**Merge:** {cell(d['merge'])}", ""]
 
     w = spec["writer"]
     L += ["### Writer", "", cell(w.get("target")), ""]
