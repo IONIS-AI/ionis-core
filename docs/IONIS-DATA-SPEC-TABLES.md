@@ -3132,7 +3132,7 @@ Not published.
 
 Every WSPR spot published by WSPRnet since March 2008: one row per spot, as the source reported it. About 13.24 billion rows. Bronze keeps the source's values, garbage included. Curated layers reject or correct; bronze never does.
 
-**Open:** wspr.silver requires a frequency in Hz; rows whose frequency_precision is 'MHz' have none. The proposal: silver keeps such a row with frequency_hz null and its band from bronze's band code (never an invented frequency), unless another rule rejects it. Decided with the fix package.
+**Open:** wspr.silver requires a frequency in Hz; rows whose frequency_precision is 'MHz' have none. The proposal: silver keeps such a row with frequency_hz null and its band from bronze's band code (never an invented frequency), unless another rule rejects it. wspr.silver also needs a flag for a receiver locator cut to 4 characters (SOURCE-19), so a corrected square is told apart from one reported at that precision. Both decided with the fix package.
 
 ### Planned (not built yet)
 
@@ -3152,7 +3152,7 @@ The fix package builds to this:
 
 **Reproducible:** Today, yes from the archive and daily files, but not for backfilled spots, whose raw responses aren't kept. After the reload, yes in full: every row comes from one of the kept inputs above (archive, refetch, daily files, the 2026-05 export), by the merge rule.
 
-**Merge:** The reload builds the table from the union of the monthly archive, a fresh wspr.live refetch (one file per day, 2025-01-01 onward) and the wspr.live daily files, keyed by id. wspr.live alone is not enough: it lacks 405,027 archive ids, and 478 held only in bronze's 2026-05 export (SOURCE-17). First, inside each input, an id that appears twice keeps one copy (the rule below). Then, where an id is in more than one input, the row is taken from the first in this order: the monthly archive, the wspr.live refetch, the wspr.live daily files, the 2026-05 export; so wspr.live adds only ids the archive lacks, and a tie between equal copies always keeps the same source. Inside an input, an id that appears twice keeps the copy with the earliest timestamp, then a non-zero distance, then the lowest row hash (SOURCE-18). Frequency is stored in Hz from every input (OURS-1); a negative frequency is rejected and counted, never wrapped (OURS-4). 2026-05 is the exception (OURS-10): May 1 comes from the archive file; for May 2-31 an id also in wspr.live takes wspr.live's row (full precision); an id held only in the export of bronze's own 2026-05 rows comes from that export with frequency_precision 'MHz' (planned), never presented as Hz. Each row records which input it came from (planned `source`).
+**Merge:** The reload builds the table from the union of the inputs listed under sources (the monthly archive, exactly the refetch files listed there, the wspr.live daily files other than the two cut ones, and the 2026-05 export), keyed by id. wspr.live alone is not enough: it lacks 405,027 archive ids, and 478 held only in bronze's 2026-05 export (SOURCE-17). First, inside each input, an id that appears twice keeps one copy (the rule below). Then, where an id is in more than one input, the row is taken from the first in this order: the monthly archive, the wspr.live refetch, the wspr.live daily files, the 2026-05 export; so wspr.live adds only ids the archive lacks, and a tie between equal copies always keeps the same source. Inside an input, an id that appears twice keeps the copy with the earliest timestamp, then a non-zero distance, then the lowest row hash (SOURCE-18). Frequency is stored in Hz from every input (OURS-1); a negative frequency is rejected and counted, never wrapped (OURS-4). 2026-05 is the exception (OURS-10): May 1 comes from the archive file; for May 2-31 an id also in wspr.live takes wspr.live's row (full precision); an id held only in the export of bronze's own 2026-05 rows comes from that export with frequency_precision 'MHz' (planned), never presented as Hz. Each row records which input it came from (planned `source`).
 
 ### Writer
 
@@ -3254,6 +3254,7 @@ MergeTree, partitioned by `toYYYYMM(timestamp)`, ordered by `(timestamp, band, c
 
 ### Reconciliation
 
+- Against **the reload's inputs:** after a reload, per day: the table's ids equal the union of the inputs' ids less the counted rejects, and the rows from each input are counted; a per-source count can't check a union, since days like 2025-01-13 rightly hold ids wspr.live lacks
 - Against **WSPRnet monthly archive:** every archive month, ids and counts against bronze
 - Against **wspr.live:** every day by count; sampled days column by column
 
