@@ -46,9 +46,11 @@ derived_from:
         day list is kept beside it as a manifest, and the reload refuses to start unless every
         listed day's file is present and every day file in the folder is listed, so it never
         runs on a batch still being fetched nor reads a day nobody asked for (audit copies are
-        kept outside the folder). The reload is given all three folders, newest first. A folder
-        left out passes no manifest check, since it isn't named; it is caught by the per-day
-        count against wspr.live (reconciliation), where its days come up short. A short daily
+        kept outside the folder). The reload is given all three folders, newest first, and before
+        staging its dry-run list is checked against the three manifests: every listed day is an
+        input from the newest folder that lists it (a folder left out is named by no manifest
+        check, so this is where it is caught). The per-day count against wspr.live stays a
+        separate reconciliation. A short daily
         file stays an input (its ids are a subset of the refetch, which ranks first); a reload
         input
       kept: every file unaltered, in a folder named for the fetch date; never overwritten
