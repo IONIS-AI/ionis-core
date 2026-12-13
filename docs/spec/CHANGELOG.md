@@ -4,6 +4,22 @@ Versions follow the rule in [README.md](README.md#versions): patch for wording o
 a new table, column, defect or planned target, major when an existing column's meaning or a layer
 rule changes.
 
+## 4.4.0 (2026-12)
+
+From counting every wspr.live file against wspr.live's own daily counts, and the WsprDaemon bulk download:
+- wspr.bronze **OURS-12 (new):** the wspr.live files hold fewer spots than wspr.live has. Daily
+  files from 2026-08-01 are short 768,541 spots (cause not measured; late arrival after the 3-day settle window is likely),
+  and bronze with them; two refetched days were cut short with no error in the file (402,887).
+- wspr.bronze **SOURCE-17:** 405,505 → 31,126. The 400,402 ids on 2025-01-13 and 2025-09-22
+  were our cut files, not wspr.live's gap: a clean fetch holds every id bronze does. Adds
+  26,023 export-only ids on 2026-05-22.
+- wspr.bronze **OURS-6:** 1,552,274 → 1,175,856; the 2026-08…11 shortfall it guessed at is OURS-12.
+- wspr.bronze `derived_from.sources`: a third refetch folder (2026-12-13..14, 117 days) replaces
+  the cut copies; only the newest folder's file for a day is an input. `merge` and
+  `reconciliation` take the corrected SOURCE-17 counts.
+- wspr.wsprdaemon_raw **SOURCE-9 (new):** half as many receivers from 2024-05-11, spots per
+  remaining receiver unchanged; the cause is not yet checked.
+
 ## 4.3.0 (2026-12)
 
 From comparing a fresh wspr.live refetch (508 days: 2025-01-01..2026-05-21, 2026-08-25 and 2026-12-01) with wspr.bronze:
