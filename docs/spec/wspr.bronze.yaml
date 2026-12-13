@@ -38,7 +38,9 @@ derived_from:
         The cut daily files for 2026-08-25 and 2026-12-10 are kept for audit and are not reload
         inputs: the refetched copies replace them, and the reload names both days in -skip-daily
         (a refetch replaces older refetches, not daily files); the dry-run check confirms
-        neither daily file is listed and the 2026-05 export is a May input. A third folder, fetched 2026-12-13..14 in
+        neither daily file is listed and the 2026-05 export is a May input. The daily download
+        is paused from the dry run until the merge, so the daily files the dry run lists are the
+        ones staged (a file replaced meanwhile makes staging refuse to go on). A third folder, fetched 2026-12-13..14 in
         counted pieces, holds 117 days fetched again because their files were short of
         wspr.live's count (OURS-12): 2025-01-13 and 2025-09-22, whose cut 2026-12-12 copies it
         replaces, and the 115 daily days of 2026-08-01..2026-12-08 whose files were short. Of
@@ -439,7 +441,7 @@ defects:
 
 freshness:
   expected_lag: under 48 hours
-  settle: a day's routine fetches end 3 days after it, and only when its count matches the source (OURS-6). For 30 days more, the late check compares the file's line count with wspr.live's current count and fetches the day again when wspr.live has more (OURS-12). After that no fetch is automatic, and a day still short (a failed refetch, or one past the 7-a-run cap) needs a refetch by hand; the late check logs each short day it finds
+  settle: a day's routine fetches end 3 days after it, and only when its count matches the source (OURS-6). For 30 days more, the late check compares the file's line count with wspr.live's current count and fetches the day again when wspr.live has more (OURS-12). After that no fetch is automatic, and a day still short (a failed refetch, or one past the 7-a-run cap) needs a refetch by hand; the late check logs each short day it finds. Routine fetching ends on the calendar, matched or not, and the late check looks only at days with a file: a day with no file at all is never retried and is not detected automatically
   check: the newest spot is under 48 hours old
 
 reconciliation:
