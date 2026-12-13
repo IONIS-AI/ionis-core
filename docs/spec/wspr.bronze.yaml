@@ -5,6 +5,11 @@ table: wspr.bronze
 layer: bronze
 status: active
 changed_in: 4.3.0
+open: >-
+  wspr.silver requires a frequency in Hz; rows whose frequency_precision is 'MHz' have none. The
+  proposal: silver keeps such a row with frequency_hz null and its band from bronze's band code
+  (never an invented frequency), unless another rule rejects it. Decided with the fix package.
+
 planned:
   - "frequency in Hz from every input (OURS-1), a negative frequency rejected and counted (OURS-4)"
   - "frequency_precision LowCardinality(String): 'Hz' for every row except those taken from the export of bronze's own 2026-05 rows, which are 'MHz' (whole MHz, as bronze held them); silver uses an 'MHz' row's frequency for its band only and never as Hz, so its 0 is not SOURCE-20's 0"
@@ -45,7 +50,9 @@ derived_from:
     The reload builds the table from the union of the monthly archive, a fresh wspr.live
     refetch (one file per day, 2025-01-01 onward) and the wspr.live daily files, keyed by id.
     wspr.live alone is not enough: it lacks 405,505 archive ids (SOURCE-17). Where an id is in
-    more than one source the archive row wins; wspr.live adds only ids the archive lacks.
+    more than one input, the row is taken from the first in this order: the monthly archive,
+    the wspr.live refetch, the wspr.live daily files, the 2026-05 export; so wspr.live adds
+    only ids the archive lacks, and a tie between equal copies always keeps the same source.
     Inside wspr.live an id that appears twice keeps the copy with the earliest timestamp, then
     a non-zero distance, then the lowest row hash (SOURCE-18). Frequency is stored in Hz from
     every input (OURS-1); a negative frequency is rejected and counted, never wrapped (OURS-4).
@@ -313,7 +320,7 @@ defects:
     - id: SOURCE-17
       title: wspr.live lacks spots the archive has
       rows: 405505
-      measured: "wspr.live refetch 2025-01-01..2026-05-22 against bronze, 2026-12-13"
+      measured: "wspr.live refetch, 508 days: 2025-01-01..2026-05-21, 2026-08-25 and 2026-12-01 against bronze, 2026-12-13"
       detail: >-
         Archive ids missing from wspr.live: 98,762 on 2025-01-13, 301,640 on 2025-09-22, 4,605
         on 2025-10-30, 20 on 2025-10-31, and 478 on 2026-05-18..21 (198, 49, 56, 175), where
@@ -323,7 +330,7 @@ defects:
     - id: SOURCE-18
       title: wspr.live lists some spots twice under one id
       rows: 2371
-      measured: "wspr.live refetch 2025-01-01..2026-05-22, 2026-12-13"
+      measured: "wspr.live refetch, 508 days: 2025-01-01..2026-05-21, 2026-08-25 and 2026-12-01, 2026-12-13"
       detail: >-
         2,368 ids (2025-01..03) appear twice, the same spot 60 s apart, every other field
         equal; where the archive has the id (all 2,368), it has the earlier time. Two more are
@@ -350,7 +357,7 @@ defects:
       title: wspr.live frequency 0
       columns: [frequency]
       rows: 177535
-      measured: "wspr.live refetch 2025-01-01..2026-05-22, 2026-12-13"
+      measured: "wspr.live refetch, 508 days: 2025-01-01..2026-05-21, 2026-08-25 and 2026-12-01, 2026-12-13"
       curation: reject from silver (outside every amateur band, SOURCE-11)
     - id: SOURCE-16
       title: singletons, possible false decodes
