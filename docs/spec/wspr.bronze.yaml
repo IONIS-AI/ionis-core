@@ -32,8 +32,9 @@ derived_from:
       what: >-
         one file per UTC day, 2025-01-01 to 2026-05-21 plus 2026-08-25 and 2026-12-01, fetched
         2026-12-12; 2025-09-26, 2025-12-10 and 2025-12-14 fetched again 2026-12-13 in counted
-        6-hour pieces after their cut copies were set aside (OURS-11), with a clean 2026-12-10
-        that supersedes the cut daily file for that day; a reload input
+        6-hour pieces after their cut copies were set aside (OURS-11), and a clean 2026-12-10.
+        The cut daily files for 2026-08-25 and 2026-12-10 are kept for audit and are not reload
+        inputs: the refetched copies replace them; a reload input
       kept: every file unaltered, in a folder named for the fetch date; never overwritten
     - name: export of bronze's own 2026-05 rows
       what: >-
@@ -352,7 +353,10 @@ defects:
         transmitter's own (a fixed receiver shown in three subsquares, each its transmitter's):
         10,883 shared ids differ from the archive in reporter_grid, none on any other day. The
         same days carry 1,364 transmitter locators at 6 characters where the archive has the
-        same square at 4. Outside 2026-05 the archive's row wins in the merge.
+        same square at 4. The receiver's own square survives in the first 4 characters: in all
+        10,883 shared ids they equal the archive's receiver square, so wspr.live adds the
+        transmitter's subsquare to the receiver's real square. Outside 2026-05 the archive's row
+        wins in the merge.
       curation: >-
         on those 13 days, for a row taken from wspr.live (by its source, whether or not another
         input also had the id; for 2026-05 the merge keeps wspr.live's row), a 6-character
