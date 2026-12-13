@@ -78,8 +78,10 @@ derived_from:
     every input (OURS-1); a negative frequency is rejected and counted, never wrapped (OURS-4).
     2026-05 is the exception (OURS-10): May 1 comes from the archive file; for May 2-31 an id
     also in wspr.live takes wspr.live's row (full precision); an id held only in the export of
-    bronze's own 2026-05 rows comes from that export with frequency_precision 'MHz' (planned),
-    never presented as Hz. Each row records which input it came from (planned `source`).
+    bronze's own 2026-05 rows comes from that export with frequency_precision 'MHz' (planned):
+    its frequency column holds the whole MHz in Hz (14 MHz as 14,000,000), which is not a
+    measurement to the Hz; silver never reads it as one and never derives a band from it (the
+    export's band code is kept). Each row records which input it came from (planned `source`).
 
 writer:
   target: >-
@@ -300,8 +302,10 @@ defects:
         counted here). Measured 2026-12-13, each file's lines against wspr.live's own count for
         its day. 115 daily files of 2026-08-01..12-08 are short by 0.01 to 0.4% of their day,
         768,541 spots in all (the other 13 days of that range are complete) (2026-08: 315,659; 09: 231,113; 10: 86,776; 11: 132,955; 12: 2,038):
-        about 0.2% of a day's spots reach wspr.live more than 3 days late, and the download never
-        fetched a day again after its 3-day settle window. Bronze is short the same: its distinct
+        the cause is not measured. The likely one is late arrival (spots reaching wspr.live
+        after the download's 3-day settle window, after which it never fetched a day again),
+        but wspr.live records no arrival time, and a file already short at its last fetch would
+        look the same; the shortfall is a count, not an arrival rate. Bronze is short the same: its distinct
         ids per day against wspr.live's count come to 768,541 short on those days, and it holds
         no id more than wspr.live on any day of 2026-08-01..12-08. Days to 2026-07-31 are complete (fetched again in bulk on
         2026-09-06). And two refetched days were cut short with no error in the file: 2025-01-13

@@ -8,7 +8,7 @@ rule changes.
 
 From counting every wspr.live file against wspr.live's own daily counts, and the WsprDaemon bulk download:
 - wspr.bronze **OURS-12 (new):** the wspr.live files hold fewer spots than wspr.live has. Daily
-  files from 2026-08-01 are short 768,541 spots (late arrivals after the 3-day settle window),
+  files from 2026-08-01 are short 768,541 spots (cause not measured; late arrival after the 3-day settle window is likely),
   and bronze with them; two refetched days were cut short with no error in the file (402,887).
 - wspr.bronze **SOURCE-17:** 405,505 → 31,126. The 400,402 ids on 2025-01-13 and 2025-09-22
   were our cut files, not wspr.live's gap: a clean fetch holds every id bronze does. Adds
