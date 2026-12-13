@@ -39,7 +39,9 @@ derived_from:
         inputs: the refetched copies replace them. A third folder, fetched 2026-12-13..14 in
         counted pieces, holds 117 days fetched again because their files were short of
         wspr.live's count (OURS-12): 2025-01-13 and 2025-09-22, whose cut 2026-12-12 copies it
-        replaces, and the daily days 2026-08-01..2026-12-08 that were short. Where a day is in
+        replaces, and the 115 daily days of 2026-08-01..2026-12-08 whose files were short. Of
+        that range's other 15 days, 13 have complete daily files (bronze holds wspr.live's
+        count for each), and 2026-08-25 and 2026-12-01 come from the 2026-12-12 refetch. Where a day is in
         more than one refetch folder, only the newest folder's file is an input. Each folder's
         day list is kept beside it as a manifest, and the reload refuses to start unless every
         listed day's file is present, so it never runs on a batch still being fetched. A short daily
@@ -297,8 +299,9 @@ defects:
         counted here). Every daily file from 2026-08-01 on is short by 0.01 to 0.4% of its day,
         768,541 spots in all (2026-08: 315,659; 09: 231,113; 10: 86,776; 11: 132,955; 12: 2,038):
         about 0.2% of a day's spots reach wspr.live more than 3 days late, and the download never
-        fetched a day again after its 3-day settle window. Bronze is short the same spots, since
-        it was loaded from these files. Days to 2026-07-31 are complete (fetched again in bulk on
+        fetched a day again after its 3-day settle window. Bronze is short the same: its distinct
+        ids per day against wspr.live's count come to 768,541 short on those days, and it holds
+        no id more than wspr.live on any day of 2026-08-01..12-08. Days to 2026-07-31 are complete (fetched again in bulk on
         2026-09-06). And two refetched days were cut short with no error in the file: 2025-01-13
         (98,967 short) and 2025-09-22 (303,920); they are the 400,402 of SOURCE-17 that were never
         wspr.live's gap.
