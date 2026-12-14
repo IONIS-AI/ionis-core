@@ -3256,7 +3256,7 @@ MergeTree, partitioned by `toYYYYMM(timestamp)`, ordered by `(timestamp, band, c
 
 ### Reconciliation
 
-- Against **the reload's inputs:** after a reload, per day: the table's ids equal the union of the inputs' ids less the counted rejects, and the rows from each input are counted; a per-source count can't check a union, since days like 2025-10-30 rightly hold ids wspr.live lacks
+- Against **the reload's inputs:** after a reload, per day: the table's ids equal the union of the ids of the input rows accepted (a rejected line adds no id, but its id stays when another input has an accepted row for it, OURS-4), the rejected lines are counted apart, and the rows from each input are counted; a per-source count can't check a union, since days like 2025-10-30 rightly hold ids wspr.live lacks
 - Against **WSPRnet monthly archive:** every archive month, ids and counts against bronze
 - Against **wspr.live:** every day by count; sampled days column by column
 
