@@ -1,5 +1,5 @@
 Name:           ionis-core
-Version:        4.12.0
+Version:        4.13.0
 Release:        1%{?dist}
 Summary:        Core database schemas for the IONIS propagation analysis system
 
@@ -111,6 +111,16 @@ echo "------------------------------------------------------------"
 %{_datadir}/%{name}/pg/*.sql
 
 %changelog
+* Mon Dec 14 2026 KI7MT <ki7mt@yahoo.com> - 4.13.0-1
+- IONIS Data Spec 5.0.0: wspr.bronze is the table wspr-reload builds (19 columns): frequency in
+  Hz, frequency_precision, source, version String, code Int8, partitioned by UTC month. Writers:
+  wspr-reload and wspr-live-ingest (ionis-apps 4.19.0); the daily path appends by id within the
+  file's day plus an hour either side, and corrections arrive with the next reload.
+- src/01: the 19-column CREATE TABLE; fn_wspr_validate_schema_v2 checks those columns;
+  v_data_integrity counts only 'Hz' zeros and checks column_count 15. src/38: bronze_uniform is
+  CREATE OR REPLACE, so it is made again after a swap.
+- ionis-db-init: before applying any DDL, compares wspr.bronze with the bundled manifest; the old
+  17-column table exits 2 with the migration steps, an unreadable one exits 1, nothing applied.
 * Fri Dec 11 2026 KI7MT <ki7mt@yahoo.com> - 4.12.0-1
 - IONIS Data Spec 4.2.0: wspr.wsprdaemon_raw azimuth and rx_azimuth are Float32 (src/52), since
   WsprDaemon serves Float32 in its later files and Int16 would cut a fraction off; src/53 changes an
