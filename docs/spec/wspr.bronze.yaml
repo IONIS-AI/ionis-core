@@ -4,13 +4,15 @@
 table: wspr.bronze
 layer: bronze
 status: active
-changed_in: 4.4.0
+changed_in: 4.5.0
 open: >-
   wspr.silver requires a frequency in Hz; rows whose frequency_precision is 'MHz' have none. The
   proposal: silver keeps such a row with frequency_hz null and its band from bronze's band code
   (never an invented frequency), unless another rule rejects it. wspr.silver also needs a flag
   for a receiver locator cut to 4 characters (SOURCE-19), so a corrected square is told apart
-  from one reported at that precision. Both decided with the fix package.
+  from one reported at that precision, and a flag for one kept but suspect (SOURCE-19's
+  2026-05-22 rows), so a consumer can tell a changed locator from an unchanged one. Both
+  decided with the fix package.
 
 planned:
   - "frequency in Hz from every input (OURS-1), a negative frequency rejected and counted (OURS-4)"
@@ -93,6 +95,9 @@ derived_from:
     Inside an input, an id that appears twice keeps the copy with the earliest timestamp, then
     a non-zero distance, then the lowest row hash (SOURCE-18). Frequency is stored in Hz from
     every input (OURS-1); a negative frequency is rejected and counted, never wrapped (OURS-4).
+    Rejection happens as each input is read, before any of this: a rejected line is no
+    copy of its id, so where the archive's line is rejected and wspr.live has the id, the
+    wspr.live row is kept (11 ids, OURS-4).
     2026-05 is the exception (OURS-10): May 1 comes from the archive file; for May 2-31 an id
     also in wspr.live takes wspr.live's row (full precision); an id held only in the export of
     bronze's own 2026-05 rows comes from that export with frequency_precision 'MHz' (planned):
@@ -160,6 +165,11 @@ columns:
     unit: Hz (target). Today it holds whole MHz (OURS-1)
     meaning: received frequency
     values: inside an amateur allocation; see band
+    empty_means: >-
+      with frequency_precision 'Hz', 0 is the source's own 0: frequency unknown (SOURCE-20);
+      its band code is outside every amateur band, so silver rejects the row (SOURCE-11) and
+      bronze keeps it. With 'MHz' (bronze's 2026-05 export), 0 is a 2200 m or 630 m frequency
+      cut to whole MHz, a real spot whose band comes from the export's band code
     source_check: the archive's MHz value times 1,000,000
   callsign:
     type: FixedString(16)
@@ -242,8 +252,14 @@ defects:
     - id: OURS-4
       title: negative source frequencies wrap around
       columns: [frequency]
-      rows: 91
-      detail: values like -1.7 MHz become numbers near 2^64
+      rows: 118
+      detail: >-
+        values like -1.7 MHz become numbers near 2^64, or 0. Counted by the reload's rejects
+        (2026-12-14), 118 archive lines with a negative frequency: 107 have no other copy
+        (2008-04 3, 2013-01 1, 2017-08 48, 2018-10 40, 2021-03 4, 2022-11 11; each read back
+        from its archive file), which bronze holds near 2^64 (80) or as 0 (27); 11 have a
+        wspr.live copy with frequency 0 (2025-05-07 1, 2025-09-13 1, 2026-02-24 9), which the
+        merge keeps (SOURCE-20). Their callsigns and locators are valid
       fix: reject at load and count; bronze keeps what arrived only when the type can hold it
     - id: OURS-5
       title: an escaped comma shifts the columns
@@ -370,7 +386,21 @@ defects:
     - {id: SOURCE-11, title: outside every amateur band, columns: [band, frequency], rows: 5857008, curation: reject from silver}
     - {id: SOURCE-12, title: timestamp off the mode's minute grid, columns: [timestamp], rows: 2616963, curation: reject from silver}
     - {id: SOURCE-13, title: version not reported, columns: [version], rows: 1802880170, curation: none needed; empty means not reported}
-    - {id: SOURCE-14, title: re-uploads under a new id, rows: 60578, measured: 2026-05 only, curation: "flag as a re-upload in silver; the deduplicated view keeps one row per (reporter, callsign, timestamp, frequency, snr)"}
+    - id: SOURCE-14
+      title: re-uploads under a new id
+      rows: 1677832
+      measured: "2026-05 (60,578); 2026-01-03 (1,617,254 duplicates within the burst: the reload against bronze, 2026-12-14)"
+      detail: >-
+        On 2026-01-03 22:10-23:56 one receiver has a burst of 1,618,131 rows in
+        wspr.live that are 877 distinct spots (reporter, callsign, timestamp, frequency, snr), so
+        1,617,254 are duplicates within the burst (how many the deduplicated view removes depends
+        on the rows outside it); counted against rows outside the burst,
+        1,613,845 share that key with a spot held under an id not in the burst. Their ids run from 11,482,499,053
+        to 12,641,438,435, so they were uploaded again and again over months. The WSPRnet archive
+        doesn't have them; bronze gets them from the reload, which takes every id with an
+        accepted row in the wspr.live files it reads. No other receiver-day in the reload's additions is more than 5 rows per
+        distinct spot with 5,000 rows or more
+      curation: "flag as a re-upload in silver; the deduplicated view keeps one row per (reporter, callsign, timestamp, frequency, snr)"
     - id: SOURCE-15
       title: balloon and telemetry transmitters, not stations
       columns: [callsign]
@@ -421,18 +451,53 @@ defects:
         same square at 4. The receiver's own square survives in the first 4 characters: in all
         10,883 shared ids they equal the archive's receiver square, so wspr.live adds the
         transmitter's subsquare to the receiver's real square. Outside 2026-05 the archive's row
-        wins in the merge.
+        wins in the merge. The 12,247 rows and the archive comparison cover those 13 days. A
+        separate measure, 2026-05-22 (no archive copy; the wspr.live daily file against bronze's
+        own rows, 2026-12-14): 636 receiver locators equal the transmitter's 6 characters where
+        bronze has the same square at 4. That shows the pattern but can't tell a wrong subsquare
+        from a real self-spot.
       curation: >-
         on those 13 days, for a row taken from wspr.live (by its source, whether or not another
         input also had the id; for 2026-05 the merge keeps wspr.live's row), a 6-character
         receiver locator equal to the transmitter's is cut to its first 4 characters and flagged. A raw count of locators
-        equal to the transmitter's is not the measure: real self-spots give 200,000-500,000 a month
+        equal to the transmitter's is not the measure: real self-spots give 200,000-500,000 a month.
+        Proposed for 2026-05-22, decided with the fix package (see open): a row from the
+        wspr.live daily file whose 6-character receiver locator equals the transmitter's keeps
+        its locator and is flagged as suspect
     - id: SOURCE-20
-      title: wspr.live frequency 0
+      title: the source's frequency 0 (wspr.live and the archive)
       columns: [frequency]
-      rows: 177535
-      measured: "wspr.live refetch, 508 days: 2025-01-01..2026-05-21, 2026-08-25 and 2026-12-01, 2026-12-13"
+      rows: 178614
+      measured: "the reload, 2026-12-14, frequency 0 with frequency_precision 'Hz': wspr.live refetch 176,900, archive 1,714"
+      detail: >-
+        176,773 are one window, 2025-05-07 09:44-15:10 UTC (1,078 receivers, 1,248 transmitters,
+        the first at 09:44, then every hour from 10 to 15, none outside 09:44-15:10): wspr.live has frequency 0 and distance 0 for
+        them, and the WSPRnet archive has no accepted row for those ids: it has no line for 176,772, and one, 9968389759, has a line with a negative
+        frequency (OURS-4). As kept after the merge, 176,772 have distance 0; 9968389759 is
+        listed twice by wspr.live (SOURCE-18) and the merge keeps its copy with distance 2036.
+        Callsigns, locators, SNR, power and time are intact. The band code computed from 0 is
+        outside every amateur band (code 1 for all 178,614). The rest: 2025-01 76, 2025-10 41,
+        2025-09 1, 2026-02 9 from wspr.live, and 1,714 archive rows from 2018 on. Not counted
+        here: 42 rows of bronze's 2026-05 export with frequency 0 and precision 'MHz', which are
+        2200 m and 630 m spots (band codes 100 and 101), and bronze's other zeros: 251,456,088
+        whose reload copy is a sub-MHz frequency (cut to whole MHz, OURS-1) and 27 negative
+        archive lines (OURS-4)
       curation: reject from silver (outside every amateur band, SOURCE-11)
+    - id: SOURCE-21
+      title: the WSPRnet archive lacks spots wspr.live has
+      rows: 2445125
+      measured: "the reload against bronze, ids in neither the archive nor bronze, less the 2026-01-03 burst, 2025-01..2026-04, 2026-12-14"
+      detail: >-
+        4,063,256 ids from wspr.live that the monthly archive and bronze don't have, less every
+        row of SOURCE-14's 2026-01-03 burst (1,618,131 rows from one receiver): 2,445,125 ids
+        from 2,365 receivers, counted as ids, not deduplicated by spot key. Ids an earlier backfill
+        already put in bronze aren't counted, so this is what the reload adds, not the archive's whole gap. Two kinds.
+        Late uploads: a station that uploads weeks after the fact misses the month's archive file;
+        one receiver alone has 1,088,789 (2025-04..08, each month's last 8-15 days), and its spots of
+        2025-04-23..30 carry ids wspr.live assigned around 2025-05-15. And an hour the archive
+        drops: 2026-01-17 14:00-14:59 holds 16,381 archive lines against about 300,000 in the
+        hours around it, and wspr.live adds 217,486. The rest is spread across every month
+      curation: none; the reload takes every id with an accepted row in the wspr.live files it reads (derived_from.merge; a rejected line adds no id); a spot uploaded after those files were fetched is still missing
     - id: SOURCE-16
       title: singletons, possible false decodes
       columns: [callsign, reporter]
@@ -460,8 +525,10 @@ freshness:
 reconciliation:
   - against: the reload's inputs
     how: >-
-      after a reload, per day: the table's ids equal the union of the inputs' ids less the
-      counted rejects, and the rows from each input are counted; a per-source count can't
+      after a reload, per day: the table's ids equal the union of the ids of the input rows
+      accepted (a rejected line adds no id, but its id stays when another input has an accepted
+      row for it, OURS-4), the rejected lines are counted apart, and the rows from each input are
+      counted; a per-source count can't
       check a union, since days like 2025-10-30 rightly hold ids wspr.live lacks
   - against: WSPRnet monthly archive
     how: every archive month, ids and counts against bronze

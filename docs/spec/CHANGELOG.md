@@ -4,6 +4,33 @@ Versions follow the rule in [README.md](README.md#versions): patch for wording o
 a new table, column, defect or planned target, major when an existing column's meaning or a layer
 rule changes.
 
+## 4.5.0 (2026-12)
+
+From the id-level diff of the full WSPR reload against wspr.bronze (every id range, measured
+columns; 2026-12-14). Bronze 13,268,278,682 ids, the reload 13,274,300,789: +6,022,214 ids only
+in the reload, all from wspr.live, and 107 only in bronze; no id is in bronze twice.
+- wspr.bronze **SOURCE-21 (new):** the WSPRnet archive lacks spots wspr.live has: 2,445,125 ids in neither the
+  archive nor bronze (so not counting any an earlier backfill recovered), less the 2026-01-03 burst
+  (2025-01..2026-04): late uploads (one receiver, 1,088,789, about three weeks late) and a dropped
+  hour (2026-01-17 14:00, +217,486).
+- wspr.bronze **SOURCE-14:** 60,578 → 1,677,832. 2026-01-03 22:10-23:56: a burst of 1,618,131
+  rows from one receiver, 877 distinct spots (1,617,254 duplicates within the burst),
+  uploaded again under new ids over months.
+- wspr.bronze **SOURCE-20:** now the source's frequency 0 from wspr.live and the archive:
+  177,535 (wspr.live refetch only) → 178,614 kept by the reload (wspr.live 176,900, archive
+  1,714). Cause of the wspr.live rows: one window,
+  2025-05-07 09:44-15:10 (176,773 with no archive row kept; 176,772 with distance 0 after the
+  merge). Curation unchanged.
+- wspr.bronze `frequency` **empty_means:** with precision 'Hz', 0 is the source's own 0,
+  frequency unknown, and silver rejects it; with 'MHz' (the 2026-05 export), 0 is a 2200 m or
+  630 m frequency cut to whole MHz, a real spot banded from the export's code.
+- wspr.bronze **SOURCE-19:** 2026-05-22 (wspr.live daily, no archive copy) shows the same
+  pattern against bronze (636 rows); proposed: flagged, not cut, since nothing tells a wrong
+  subsquare from a self-spot that day (decided with the fix package).
+- wspr.bronze **OURS-4:** 91 → 118 archive lines with a negative frequency; 107 have no other
+  copy, 11 have a wspr.live copy with frequency 0. `derived_from.merge` says rejection comes
+  before source order, so those 11 keep the wspr.live row.
+
 ## 4.4.0 (2026-12)
 
 From counting every wspr.live file against wspr.live's own daily counts, and the WsprDaemon bulk download:
