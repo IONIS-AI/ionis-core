@@ -455,7 +455,7 @@ defects:
         separate measure, 2026-05-22 (no archive copy; the wspr.live daily file against bronze's
         own rows, 2026-12-14): 636 receiver locators equal the transmitter's 6 characters where
         bronze has the same square at 4. That shows the pattern but can't tell a wrong subsquare
-        from a real self-spot, so that day is flagged, not cut.
+        from a real self-spot.
       curation: >-
         on those 13 days, for a row taken from wspr.live (by its source, whether or not another
         input also had the id; for 2026-05 the merge keeps wspr.live's row), a 6-character
