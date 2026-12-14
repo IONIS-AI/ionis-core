@@ -4,6 +4,26 @@ Versions follow the rule in [README.md](README.md#versions): patch for wording o
 a new table, column, defect or planned target, major when an existing column's meaning or a layer
 rule changes.
 
+## 5.0.0 (2026-12)
+
+wspr.bronze is the table wspr-reload builds (KI7MT/ki7mt-ai-lab-devel#78), swapped in for the
+old one. Major: frequency's meaning changes from whole MHz to Hz.
+- wspr.bronze: 19 columns. `frequency` is Hz; new `frequency_precision` ('Hz', or 'MHz' for
+  the 26,501 rows from the 2026-05 export) and `source` (the input the row came from);
+  `version` String; `code` Int8. Partitioned by `toYYYYMM(timestamp, 'UTC')`. The `planned`
+  list is built and removed. About 13.27 billion rows.
+- wspr.bronze writers: wspr-reload (history) and wspr-live-ingest (each day), one parser and
+  one converter. wspr-turbo and wspr-backfill retired; the backfill's source entry removed
+  (its spots are in the kept wspr.live files).
+- wspr.bronze merge: the daily path is append-only by id. A held id keeps its row; wspr.live's
+  later corrections arrive with the next reload. A -full run passes over the two cut daily files
+  kept for audit by path and size.
+- wspr.bronze OURS-1, 2, 3, 4, 5, 7, 8 done; OURS-9 done in part.
+- wspr.bronze_uniform: OURS-2 (new, done): CREATE OR REPLACE VIEW, run again after a swap.
+- wspr.v_data_integrity: OURS-1 and OURS-2 done (column_count 15; zero frequency in 'Hz' rows).
+- wspr.ingest_log: wspr-live-ingest is its one writer, and records rows read and rejects;
+  OURS-1 done.
+
 ## 4.5.0 (2026-12)
 
 From the id-level diff of the full WSPR reload against wspr.bronze (every id range, measured

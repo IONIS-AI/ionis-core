@@ -1,6 +1,6 @@
 # IONIS data spec: tables
 
-**IONIS Data Spec 4.5.0.** Changes are listed in [docs/spec/CHANGELOG.md](spec/CHANGELOG.md).
+**IONIS Data Spec 5.0.0.** Changes are listed in [docs/spec/CHANGELOG.md](spec/CHANGELOG.md).
 
 Generated from `docs/spec/*.yaml` by `docs/spec/specgen.py`. Don't edit this page; edit the YAML.
 The design behind it is in [IONIS-DATA-SPEC.md](IONIS-DATA-SPEC.md).
@@ -3128,19 +3128,11 @@ Not published.
 
 ## `wspr.bronze`
 
-**Layer:** bronze · **Status:** active · **Changed in:** 4.5.0
+**Layer:** bronze · **Status:** active · **Changed in:** 5.0.0
 
-Every WSPR spot published by WSPRnet since March 2008: one row per spot, as the source reported it. About 13.24 billion rows. Bronze keeps the source's values, garbage included. Curated layers reject or correct; bronze never does.
+Every WSPR spot published by WSPRnet since March 2008: one row per spot, as the source reported it. About 13.27 billion rows. Bronze keeps the source's values, garbage included. Curated layers reject or correct; bronze never does.
 
 **Open:** wspr.silver requires a frequency in Hz; rows whose frequency_precision is 'MHz' have none. The proposal: silver keeps such a row with frequency_hz null and its band from bronze's band code (never an invented frequency), unless another rule rejects it. wspr.silver also needs a flag for a receiver locator cut to 4 characters (SOURCE-19), so a corrected square is told apart from one reported at that precision, and a flag for one kept but suspect (SOURCE-19's 2026-05-22 rows), so a consumer can tell a changed locator from an unchanged one. Both decided with the fix package.
-
-### Planned (not built yet)
-
-The fix package builds to this:
-
-- frequency in Hz from every input (OURS-1), a negative frequency rejected and counted (OURS-4)
-- frequency_precision LowCardinality(String): 'Hz' for every row except those taken from the export of bronze's own 2026-05 rows, which are 'MHz': bronze held them in whole MHz, so the stored value is that whole MHz in Hz (14 MHz is 14,000,000) and only its MHz is known; the reload keeps the export's band code for those rows, and silver takes their band from it, never from the whole-MHz value (sub-MHz bands are all 0) and never as Hz, so their 0 is not SOURCE-20's 0
-- source LowCardinality(String): which input each row came from (archive, wspr.live refetch, wspr.live daily, bronze 2026-05 export), so curation rules keyed to a source (SOURCE-19) apply to the row actually kept
 
 ### Derived from
 
@@ -3148,25 +3140,21 @@ The fix package builds to this:
 - **wspr.live daily export:** the days the monthly archive doesn't have yet, one file per day. Kept: every daily file as last fetched; a day whose file holds fewer lines than wspr.live's current count within the 30-day late check is fetched again and its file replaced (OURS-12), never with fewer rows or an id lost.
 - **wspr.live refetch:** one file per UTC day, 2025-01-01 to 2026-05-21 plus 2026-08-25 and 2026-12-01, fetched 2026-12-12; 2025-09-26, 2025-12-10 and 2025-12-14 fetched again 2026-12-13 in counted 6-hour pieces after their cut copies were set aside (OURS-11), and a clean 2026-12-10. The cut daily files for 2026-08-25 and 2026-12-10 are kept for audit and are not reload inputs: the refetched copies replace them, and the reload names both days in -skip-daily (a refetch replaces older refetches, not daily files); the dry-run check confirms neither daily file is listed and the 2026-05 export is a May input. The daily download is paused from the dry run until the merge, so the daily files the dry run lists are the ones staged; if it ran meanwhile, the dry run (which lists each input's size and modification time) is taken again and compared before staging goes on; a daily file whose size or modification time differs since is taken to have changed, and the reload starts again in a new target. The two -skip-daily days name these cut copies only: a later reload checks each skipped day's daily file against its refetch's ids before skipping it again. A third folder, fetched 2026-12-13..14 in counted pieces, holds 117 days fetched again because their files were short of wspr.live's count (OURS-12): 2025-01-13 and 2025-09-22, whose cut 2026-12-12 copies it replaces, and the 115 daily days of 2026-08-01..2026-12-08 whose files were short. Of that range's other 15 days, 13 have complete daily files (bronze holds wspr.live's count for each), and 2026-08-25 and 2026-12-01 come from the 2026-12-12 refetch. Where a day is in more than one refetch folder, only the newest folder's file is an input. Each folder's day list is kept beside it as a manifest, and the reload refuses to start unless every listed day's file is present and every day file in the folder is listed, so it never runs on a batch still being fetched nor reads a day nobody asked for (audit copies are kept outside the folder). The reload is given all three folders, newest first, and before staging its dry-run list is checked against the three manifests: every listed day is an input from the newest folder that lists it (a folder left out is named by no manifest check, so this is where it is caught). The per-day count against wspr.live stays a separate reconciliation. A short daily file stays an input (its ids are a subset of the refetch, which ranks first); a reload input. Kept: every file unaltered, in a folder named for the fetch date; never overwritten.
 - **export of bronze's own 2026-05 rows:** 208,096,751 rows in Parquet, equal to bronze by count and by a hash of all 17 columns (2026-12-13); the only copy of the 2026-05 spots wspr.live lacks (OURS-10). Frequency is whole MHz. Kept: read-only, with a provenance record; never overwritten.
-- **wspr.live queries (backfill):** spots WSPRnet's monthly archive dropped, fetched from wspr.live by query. Kept: not kept today (see defect OURS-7).
 
-**Reproducible:** Today, yes from the archive and daily files, but not for backfilled spots, whose raw responses aren't kept. After the reload, every row comes from one of the kept inputs above (archive, refetch, daily files, the 2026-05 export), by the merge rule. Rebuilt from the current files it gives the current union: a daily file replaced by the late check since can change it, so an exact replay of an earlier table needs the files it read (the reload records each one's size and lines, not the file).
+**Reproducible:** Yes: every row comes from one of the kept inputs above (archive, refetch, daily files, the 2026-05 export), by the merge rule, and records which in `source`. Rebuilt from the current files it gives the current union: a daily file replaced by the late check since can change it, so an exact replay of an earlier table needs the files it read (the reload records each one's size and lines, not the file). The same holds for the rows the daily ingest added after a reload: it keeps the first copy of an id it loaded, so replaying it needs the file versions it read, in order; a reload from the current files can keep a later copy instead.
 
-**Merge:** The reload builds the table from the union of the inputs listed under sources (the monthly archive, exactly the refetch files listed there, the wspr.live daily files other than the two cut ones, and the 2026-05 export), keyed by id. wspr.live alone is not enough: it lacks 4,625 archive ids, and 26,501 held only in bronze's 2026-05 export (SOURCE-17). First, inside each input, an id that appears twice keeps one copy (the rule below). Then, where an id is in more than one input, the row is taken from the first in this order: the monthly archive, the wspr.live refetch, the wspr.live daily files, the 2026-05 export; so wspr.live adds only ids the archive lacks, and a tie between equal copies always keeps the same source. Inside an input, an id that appears twice keeps the copy with the earliest timestamp, then a non-zero distance, then the lowest row hash (SOURCE-18). Frequency is stored in Hz from every input (OURS-1); a negative frequency is rejected and counted, never wrapped (OURS-4). Rejection happens as each input is read, before any of this: a rejected line is no copy of its id, so where the archive's line is rejected and wspr.live has the id, the wspr.live row is kept (11 ids, OURS-4). 2026-05 is the exception (OURS-10): May 1 comes from the archive file; for May 2-31 an id also in wspr.live takes wspr.live's row (full precision); an id held only in the export of bronze's own 2026-05 rows comes from that export with frequency_precision 'MHz' (planned): its frequency column holds the whole MHz in Hz (14 MHz as 14,000,000), which is not a measurement to the Hz; silver never reads it as one and never derives a band from it (the export's band code is kept). Each row records which input it came from (planned `source`).
+**Merge:** The reload builds the table from the union of the inputs listed under sources (the monthly archive, exactly the refetch files listed there, the wspr.live daily files other than the two cut ones, and the 2026-05 export), keyed by id. wspr.live alone is not enough: it lacks 4,625 archive ids, and 26,501 held only in bronze's 2026-05 export (SOURCE-17). First, inside each input, an id that appears twice keeps one copy (the rule below). Then, where an id is in more than one input, the row is taken from the first in this order: the monthly archive, the wspr.live refetch, the wspr.live daily files, the 2026-05 export; so wspr.live adds only ids the archive lacks, and a tie between equal copies always keeps the same source. Inside an input, an id that appears twice keeps the copy with the earliest timestamp, then a non-zero distance, then the lowest row hash (SOURCE-18). Frequency is stored in Hz from every input (OURS-1); a negative frequency is rejected and counted, never wrapped (OURS-4). Rejection happens as each input is read, before any of this: a rejected line is no copy of its id, so where the archive's line is rejected and wspr.live has the id, the wspr.live row is kept (11 ids, OURS-4). 2026-05 is the exception (OURS-10): May 1 comes from the archive file; for May 2-31 an id also in wspr.live takes wspr.live's row (full precision); an id held only in the export of bronze's own 2026-05 rows comes from that export with frequency_precision 'MHz': its frequency column holds the whole MHz in Hz (14 MHz as 14,000,000), which is not a measurement to the Hz; silver never reads it as one and never derives a band from it (the export's band code is kept). Each row records which input it came from (`source`). After a reload, wspr-live-ingest adds each day's spots with the same parser, converter and copy order, as source 'wspr.live daily'. The daily path is append-only by id: an id the table holds within the file's UTC day and an hour either side (the window the ingest looks up) keeps its row, and a later copy of it in a file fetched again is not compared with it (measured 2026-12-14 against the reload over every day the earlier ingest loaded the same way: no kept copy differed). So corrections wspr.live makes after it first published a spot (SOURCE-10, SOURCE-19, copies arriving late) reach bronze through the next reload, not the daily run. A -full run of the ingest passes over the two cut daily files kept for audit (2026-08-25 and 2026-12-10, OURS-11) by path and size (-skip-files): their clean refetches are the inputs, and a file the download later replaces loads as any other. A scheduled run passes no -skip-files: there both copies are skipped by the load log, which records them at their current size; on a host whose log does not, they are kept outside the live directory, or every run refuses them. When a reloaded table is swapped in, the daily ingest stays stopped from the reload's dry run until the swap, and one -full run follows it before the schedule resumes: the load log survives the swap, so a file it records at its current size would otherwise be skipped though its rows are only in the old table.
 
 ### Writer
 
-One loader, from the raw files only. Download and insert are separate steps, so every inserted row has a raw file to be checked against.
+Two programs, one set of rules: wspr-reload builds the table from the kept inputs into a new table, which replaces this one; wspr-live-ingest adds each day. Both read and convert through one parser and one converter and refuse a target not in this shape. Download and insert are separate steps, so every inserted row has a raw file to be checked against.
 
 | Today | Repo | Input | Scheduled |
 |---|---|---|---|
-| `wspr-turbo` | IONIS-AI/ionis-apps | monthly archive | yes |
+| `wspr-reload` | IONIS-AI/ionis-apps | the archive, the refetch and daily files, the 2026-05 export | no |
 | `wspr-live-ingest` | IONIS-AI/ionis-apps | wspr.live daily files | yes |
-| `wspr-backfill` | IONIS-AI/ionis-apps | wspr.live queries | no |
 
-To retire: `wspr-ingest`, `wspr-ingest-cpu`, `wspr-ingest-fast`, `wspr-shredder`, `wspr-parquet-native`.
-
-**Open:** Three programs write this table today, each with its own parser, and they disagree (OURS-3). Which program becomes the one loader is a decision for the fix package.
+To retire: `wspr-ingest`, `wspr-ingest-cpu`, `wspr-ingest-fast`, `wspr-shredder`, `wspr-parquet-native`, `wspr-turbo`, `wspr-backfill`.
 
 ### Consumers
 
@@ -3181,7 +3169,7 @@ To retire: `wspr-ingest`, `wspr-ingest-cpu`, `wspr-ingest-fast`, `wspr-shredder`
 
 ### Storage
 
-MergeTree, partitioned by `toYYYYMM(timestamp)`, ordered by `(timestamp, band, callsign)`. The column types mirror the C struct the CUDA tools read (wspr_structs.h), so fixed-width strings pad with NUL bytes. Read them with trimRight(toString(col), '\0').
+MergeTree, partitioned by `toYYYYMM(timestamp, 'UTC')`, ordered by `(timestamp, band, callsign)`. Callsigns, locators and mode are fixed-width and pad with NUL bytes; read them with trimRight(toString(col), '\0'). The table no longer matches the C struct of the CUDA tools (wspr_structs.h), which describes the 17-column layout before 5.0.0.
 
 ### Columns
 
@@ -3192,7 +3180,8 @@ MergeTree, partitioned by `toYYYYMM(timestamp)`, ordered by `(timestamp, band, c
 | `reporter` | FixedString(16) |  | receiving station's callsign, with an optional -N suffix when one station runs several receivers | 3-12 of A-Z 0-9 /, optional -suffix of 1-2 |  | equals the archive's `reporter` |
 | `reporter_grid` | FixedString(8) |  | receiver's Maidenhead locator | 4 or 6 characters |  |  |
 | `snr` | Int8 | dB in 2500 Hz | signal-to-noise ratio | -50 to +50 |  |  |
-| `frequency` | UInt64 | Hz (target). Today it holds whole MHz (OURS-1) | received frequency | inside an amateur allocation; see band | with frequency_precision 'Hz', 0 is the source's own 0: frequency unknown (SOURCE-20); its band code is outside every amateur band, so silver rejects the row (SOURCE-11) and bronze keeps it. With 'MHz' (bronze's 2026-05 export), 0 is a 2200 m or 630 m frequency cut to whole MHz, a real spot whose band comes from the export's band code | the archive's MHz value times 1,000,000 |
+| `frequency` | UInt64 | Hz; how much of it is measured is in frequency_precision | received frequency | inside an amateur allocation; see band | with frequency_precision 'Hz', 0 is the source's own 0: frequency unknown (SOURCE-20); its band code is outside every amateur band, so silver rejects the row (SOURCE-11) and bronze keeps it. With 'MHz' (bronze's 2026-05 export), 0 is a 2200 m or 630 m frequency cut to whole MHz, a real spot whose band comes from the export's band code | the archive's MHz value times 1,000,000 |
+| `frequency_precision` | LowCardinality(String) |  | how much of frequency is measured | 'Hz' for every row from the archive and wspr.live; 'MHz' for the 26,501 rows taken from the export of bronze's own 2026-05 rows (OURS-10), whose frequency is the whole MHz in Hz (14 MHz as 14,000,000) and whose band is the export's band code |  |  |
 | `callsign` | FixedString(16) |  | transmitting station's callsign | 3-12 of A-Z 0-9 / |  |  |
 | `grid` | FixedString(8) |  | transmitter's Maidenhead locator as the WSPR message carries it | 4 or 6 characters |  |  |
 | `power` | Int8 | dBm | transmitter power, as the WSPR message encodes it | 0 to 60 |  |  |
@@ -3201,26 +3190,27 @@ MergeTree, partitioned by `toYYYYMM(timestamp)`, ordered by `(timestamp, band, c
 | `azimuth` | UInt16 | degrees | short-path bearing from transmitter to receiver | 0 to 359. The source writes 360 for bearings that round up to north; read 360 as 0 |  |  |
 | `band` | Int32 |  | IONIS band code, computed from the frequency at load (ionis-apps internal/bands) | an amateur-band code (100 and up). Codes 0-11 mean outside every amateur allocation |  |  |
 | `mode` | FixedString(8) |  | always WSPR. The actual mode is in `code` | WSPR |  |  |
-| `version` | FixedString(8) |  | reporter's decoding software and version, as reported | free text; empty when the software didn't report one | not reported by the source |  |
-| `code` | UInt8 |  | the mode, as WSPRnet codes it: 1 WSPR-2, 2 WSPR-15, 3 FST4W-120, 4 FST4W-300, 5 FST4W-900, 8 FST4W-1800. Before 2023-01-16 FST4W-120 and FST4W-900 were sent as 1. The source also sends 0 (to 2020) and -1 (from 2023), undocumented | 0, 1, 2, 3, 4, 5, 8, and -1 (needs a signed type, OURS-3) |  |  |
+| `version` | String |  | reporter's decoding software and version, as reported | free text; empty when the software didn't report one | not reported by the source |  |
+| `code` | Int8 |  | the mode, as WSPRnet codes it: 1 WSPR-2, 2 WSPR-15, 3 FST4W-120, 4 FST4W-300, 5 FST4W-900, 8 FST4W-1800. Before 2023-01-16 FST4W-120 and FST4W-900 were sent as 1. The source also sends 0 (to 2020) and -1 (from 2023), undocumented | 0, 1, 2, 3, 4, 5, 8, and -1 |  |  |
 | `column_count` | UInt8 |  | columns in the source row | 15 |  |  |
+| `source` | LowCardinality(String) |  | the input the row came from (derived_from.sources), so a curation rule keyed to a source (SOURCE-19) applies to the row actually kept | archive, wspr.live refetch, wspr.live daily, bronze 2026-05 export |  |  |
 
 ### Defects: ours (to fix)
 
 | Id | Defect | Rows | Detail | Fix |
 |---|---|--:|---|---|
-| OURS-1 | frequency holds whole MHz | 13,240,154,455 | wspr-turbo, wspr-live-ingest, wspr-backfill and wspr-parquet-native store uint64(MHz), so 14.097120 MHz is stored as 14. Every source frequency below 1 MHz becomes 0: 249,257,121 rows on 2200 m and 630 m. | reload from the raw files, which hold the full precision (Collection V2, COLLECTION-V2-MIGRATION.md) |
-| OURS-2 | version cut at 8 characters | 3,282,242,864 | the column is FixedString(8); archive rows with a longer version (WD_3.3.2-2 → WD_3.3.2) | a wider type, reloaded from raw |
-| OURS-3 | the source's code -1 is lost, two different ways | 4,448,116 | wspr-turbo stores -1 as 0 (4,150,103 rows; recoverable by date, since the source uses 0 only through 2020). wspr-live-ingest stores it as 255 (298,013 rows) and still writes them. | a signed type and one parser |
-| OURS-4 | negative source frequencies wrap around | 118 | values like -1.7 MHz become numbers near 2^64, or 0. Counted by the reload's rejects (2026-12-14), 118 archive lines with a negative frequency: 107 have no other copy (2008-04 3, 2013-01 1, 2017-08 48, 2018-10 40, 2021-03 4, 2022-11 11; each read back from its archive file), which bronze holds near 2^64 (80) or as 0 (27); 11 have a wspr.live copy with frequency 0 (2025-05-07 1, 2025-09-13 1, 2026-02-24 9), which the merge keeps (SOURCE-20). Their callsigns and locators are valid | reject at load and count; bronze keeps what arrived only when the type can hold it |
-| OURS-5 | an escaped comma shifts the columns | 2 | ids 38447903 and 339290536 (callsigns with a trailing backslash-comma) | parse the CSV escape |
+| OURS-1 | frequency holds whole MHz | 13,240,154,455 | wspr-turbo, wspr-live-ingest, wspr-backfill and wspr-parquet-native store uint64(MHz), so 14.097120 MHz is stored as 14. Every source frequency below 1 MHz becomes 0: 249,257,121 rows on 2200 m and 630 m. | Done (5.0.0): reloaded from the raw files, which hold the full precision, and the daily ingest converts the same way. The 26,501 rows only in bronze's 2026-05 export stay whole MHz and say so (frequency_precision 'MHz', OURS-10) |
+| OURS-2 | version cut at 8 characters | 3,282,242,864 | the column is FixedString(8); archive rows with a longer version (WD_3.3.2-2 → WD_3.3.2) | Done (5.0.0): version is a String, reloaded from raw; 4,167,259,553 rows have more than 8 characters |
+| OURS-3 | the source's code -1 is lost, two different ways | 4,448,116 | wspr-turbo stores -1 as 0 (4,150,103 rows; recoverable by date, since the source uses 0 only through 2020). wspr-live-ingest stores it as 255 (298,013 rows) and still writes them. | Done (5.0.0): code is Int8 and both writers use one converter; 4,499,627 rows hold -1 |
+| OURS-4 | negative source frequencies wrap around | 118 | values like -1.7 MHz become numbers near 2^64, or 0. Counted by the reload's rejects (2026-12-14), 118 archive lines with a negative frequency: 107 have no other copy (2008-04 3, 2013-01 1, 2017-08 48, 2018-10 40, 2021-03 4, 2022-11 11; each read back from its archive file), which bronze holds near 2^64 (80) or as 0 (27); 11 have a wspr.live copy with frequency 0 (2025-05-07 1, 2025-09-13 1, 2026-02-24 9), which the merge keeps (SOURCE-20). Their callsigns and locators are valid | Done (5.0.0): the reload and the daily ingest reject a negative frequency and count it; bronze keeps what arrived only when the type can hold it |
+| OURS-5 | an escaped comma shifts the columns | 2 | ids 38447903 and 339290536 (callsigns with a trailing backslash-comma) | Done (5.0.0): the reload parses the CSV escape |
 | OURS-6 | the live download can make a partial day final | 1,175,856 | If a day's first fetch is partial and the refreshes time out, the day is treated as final when its settle window ends, and the run reports success. 1,175,856 spots missing for 2026-12-01. The smaller shortfall in 2026-08…11, once put down to the same cause, is OURS-12 (its cause not measured). | a day is final only when its count matches the source's |
-| OURS-7 | the backfill only fetches minutes 0-9, and keeps no raw file | 1,778,141 | The backfill recovers spots WSPRnet's archive dropped by querying wspr.live, but only for minutes 0-9, so spots dropped in minutes 10-59 are never recovered: 1,116,714 in 2025-04…08 and 661,427 in 2026-01. It fetches and inserts in one step, keeping no raw file. | fetch to a raw file first, any minute, then load like any other source |
-| OURS-8 | an archive month that grows deletes the other loaders' rows (latent) | 0 | wspr-turbo drops a month's whole partition and reloads it from the archive whenever the archive file grows. That also deletes the rows wspr-live-ingest and wspr-backfill wrote for that month, and their watermarks then skip those files, so the rows aren't reloaded. A failed partition drop only logs a warning and the month is then loaded twice. It hasn't happened yet: the newest archive month we hold is 2026-05 (our download of the archive has been off since WSPRnet replaced that month in place; WSPRnet still publishes), and live loading began 2026-09. | the single loader (see writer). Until then, wspr-turbo must not reload a month other loaders have written to |
+| OURS-7 | the backfill only fetches minutes 0-9, and keeps no raw file | 1,778,141 | The backfill recovers spots WSPRnet's archive dropped by querying wspr.live, but only for minutes 0-9, so spots dropped in minutes 10-59 are never recovered: 1,116,714 in 2025-04…08 and 661,427 in 2026-01. It fetches and inserts in one step, keeping no raw file. | Done (5.0.0): wspr-backfill is removed. The reload takes wspr.live's spots, any minute, from the kept refetch and daily files |
+| OURS-8 | an archive month that grows deletes the other loaders' rows (latent) | 0 | wspr-turbo drops a month's whole partition and reloads it from the archive whenever the archive file grows. That also deletes the rows wspr-live-ingest and wspr-backfill wrote for that month, and their watermarks then skip those files, so the rows aren't reloaded. A failed partition drop only logs a warning and the month is then loaded twice. It hasn't happened yet: the newest archive month we hold is 2026-05 (our download of the archive has been off since WSPRnet replaced that month in place; WSPRnet still publishes), and live loading began 2026-09. | Done (5.0.0): wspr-turbo is retired (ionis-apps 4.19.0); the table is rebuilt whole by wspr-reload, never a month at a time |
 | OURS-10 | 2026-05-02 to 05-21 have no raw file | 0 | On 2026-05-24 a changed ETag made wspr-download replace the 2.28 GB wsprspots-2026-05.csv.gz (126,113,837 rows when loaded) with WSPRnet's new 14 MB copy, which holds May 1 only. wspr.live files start on 05-22. Bronze still holds the 20 days (about 130 million spots), but nothing can rebuild them, and no older copy survives anywhere. | refetch the 20 days from wspr.live as raw files before the reload. wspr-download now refuses a copy smaller than the file it holds, even with --force. Done 2026-12-12: the refetch holds every id bronze has for 05-02..17, but lacks 478 on 05-18..21 (SOURCE-17), so bronze's own 2026-05 rows were also exported to a read-only file (208,096,751 rows, equal to bronze by count and by a hash of all 17 columns) and kept as raw. Its frequencies are whole MHz (OURS-1); the merge rule says how it is used |
 | OURS-11 | the wspr.live download saved days the server cut short as complete | 436,645 | wspr.live stops a query after 15 s. By then it has sent status 200 and started the rows, so it writes its error text (Code 159, timeout exceeded) into the answer and stops. The download checked the status and the compression, both passed, and the day was kept as complete; later runs skipped it as final. Five files: the daily files for 2026-08-25 (6,410,082 spots; bronze holds 436,645 more for the day) and 2026-12-10, and three refetched days, 2025-09-26, 2025-12-10 and 2025-12-14. Bronze for 2026-12-10 is complete (7,484,347, equal to a clean refetch): the rest of that day came from other files. | ionis-apps 4.18.0: each day is fetched in 6-hour pieces, each counted on the server first; a piece is kept only if every line is a row timed inside it and the rows match the count (exactly, once the window has settled). The five days were refetched that way and every piece matched. The loader refuses a file that ends in a server error |
 | OURS-12 | the wspr.live files hold fewer spots than wspr.live has for the day | 1,171,428 | Two kinds, counted on each day's best file (a refetched copy where one exists, so the cut 2026-08-25 and 2026-12-10 files of OURS-11 and the 2026-12-01 file of OURS-6 are not counted here). Measured 2026-12-13, each file's lines against wspr.live's own count for its day. 115 daily files of 2026-08-01..12-08 are short by 0.01 to 0.4% of their day, 768,541 spots in all (the other 13 days of that range are complete) (2026-08: 315,659; 09: 231,113; 10: 86,776; 11: 132,955; 12: 2,038): the cause is not measured. The likely one is late arrival (spots reaching wspr.live after the download's 3-day settle window, after which it never fetched a day again), but wspr.live records no arrival time, and a file already short at its last fetch would look the same; the shortfall is a count, not an arrival rate. Bronze is short the same: its distinct ids per day against wspr.live's count come to 768,541 short on those days, and it holds no id more than wspr.live on any day of 2026-08-01..12-08. Days to 2026-07-31 are complete (fetched again in bulk on 2026-09-06). And two refetched days were cut short with no error in the file: 2025-01-13 (98,967 short) and 2025-09-22 (303,920); they are the 400,402 of SOURCE-17 that were never wspr.live's gap. | The two days were fetched again in counted pieces (ionis-apps 4.18.0) and now hold wspr.live's count, with every id bronze holds; the short days are fetched again for the reload (sources). Going forward (ionis-apps PR 76): each scheduled run, after its own window, asks wspr.live for its counts of the 30 days before the first day that run downloads (a run on 2026-12-13 checks 2026-11-11..12-10) and fetches again, oldest first, up to 7 days whose file holds fewer lines than that count, never keeping fewer rows or losing an id. Runs given -start/-end and dry runs don't check. A daily file can so grow in place after a reload has read it (see reproducible) |
-| OURS-9 | the column comments in the database are wrong |  | frequency says Hz (it is MHz), azimuth says 0-359 (360 occurs), band says ADIF band id (it is the IONIS code), mode says WSPR-15 is possible (always WSPR), code says status (it is the mode). | comments generated from this spec |
+| OURS-9 | the column comments in the database are wrong |  | frequency says Hz (it is MHz), azimuth says 0-359 (360 occurs), band says ADIF band id (it is the IONIS code), mode says WSPR-15 is possible (always WSPR), code says status (it is the mode). | Done in part (5.0.0): the wrong comments went with the old table. The reloaded table comments frequency (Hz), frequency_precision and source; the other columns carry none. Comments generated from this spec are still to be built |
 
 ### Defects: source (garbage in, handled by curation)
 
@@ -3266,7 +3256,7 @@ Bronze itself isn't published. ham-stats.com reads it directly today for its WSP
 
 ## `wspr.bronze_uniform`
 
-**Layer:** bronze · **Status:** active · **Changed in:** 1.0.0
+**Layer:** bronze · **Status:** active · **Changed in:** 5.0.0
 
 wspr.bronze without minutes 0-9 of each hour: a view, for time-of-day work. Since 2023-10-16 WSPRnet has under-reported minutes 0-9 (wspr.bronze SOURCE-1), so a share-by-minute or share-by-hour figure from bronze is biased; this view is uniform across the whole record.
 
@@ -3300,7 +3290,8 @@ ionis-core src/38-wspr_bronze_uniform.sql (the view's definition)
 
 | Id | Defect | Rows | Detail | Fix |
 |---|---|--:|---|---|
-| OURS-1 | inherits wspr.bronze's defects |  | the same rows minus minutes 0-9: frequency in whole MHz on 11,386,609,584 rows, and so on | as wspr.bronze |
+| OURS-1 | inherits wspr.bronze's defects |  | the same rows minus minutes 0-9 | as wspr.bronze |
+| OURS-2 | the view keeps the columns it was made with |  | A view's columns are fixed when it is created. Before 5.0.0 the file created it only if missing, so after wspr.bronze was replaced the view would have kept the 17-column layout (version FixedString(8), code UInt8: a longer version fails, -1 reads as 255) | Done (5.0.0): CREATE OR REPLACE VIEW; whenever wspr.bronze is replaced, 01-wspr_schema_v2.sql (v_data_integrity) and 38-wspr_bronze_uniform.sql are run again |
 
 ### Defects: source (garbage in, handled by curation)
 
@@ -4174,7 +4165,7 @@ MergeTree, partitioned by `none`, ordered by `(band, hour, tx_grid_4, rx_grid_4)
 
 ## `wspr.ingest_log`
 
-**Layer:** meta · **Status:** active · **Changed in:** 1.2.0
+**Layer:** meta · **Status:** active · **Changed in:** 5.0.0
 
 The load log for wspr.bronze: one row per archive month or live-day file loaded, with its size, so an unchanged file isn't loaded twice and a grown one is.
 
@@ -4185,18 +4176,17 @@ The load log for wspr.bronze: one row per archive month or live-day file loaded,
 
 ### Writer
 
-the single wspr.bronze loader (see wspr.bronze)
+wspr-live-ingest, the daily writer of wspr.bronze (wspr-reload keeps its own log of the inputs it read)
 
 | Today | Repo | Input | Scheduled |
 |---|---|---|---|
-| `wspr-turbo` | IONIS-AI/ionis-apps | archive months | yes |
 | `wspr-live-ingest` | IONIS-AI/ionis-apps | live-day files | yes |
 
 ### Consumers
 
 | Consumer | Use |
 |---|---|
-| the wspr.bronze loaders | skip files already loaded at the same size |
+| wspr-live-ingest | skip files already loaded at the same size |
 | service-intelligence | load monitoring |
 
 ### Storage
@@ -4209,9 +4199,9 @@ ReplacingMergeTree, partitioned by `none`, ordered by `(file_path)`.
 |---|---|---|---|---|---|---|
 | `file_path` | String |  | the file, relative to the data directory: wsprspots-YYYY-MM.csv.gz or YYYY/MM/DD.jsonl.gz | each file under exactly one name |  |  |
 | `file_size` | UInt64 | bytes | the file's size when loaded | positive |  |  |
-| `rows_read` | Nullable(UInt64) |  | rows read from the file: row_count + the sum of rejects | at least row_count | NULL: not measured (a loader that does not record reconciliation yet, or a load before spec 1.2.0) |  |
+| `rows_read` | Nullable(UInt64) |  | rows read from the file: row_count + the sum of rejects | at least row_count | NULL: not measured (a load before wspr-live-ingest recorded it, ionis-apps 4.19.0) |  |
 | `row_count` | UInt64 |  | rows loaded | 0 or more | 0: recorded without loading (primed) |  |
-| `rejects` | Map(String, UInt64) |  | rows not loaded, by reason (e.g. 'frequency negative') | reason to a positive count | empty: nothing rejected |  |
+| `rejects` | Map(String, UInt64) |  | rows not loaded, by reason (e.g. 'frequency negative'; wspr-live-ingest also counts 'id already held' and 'second copy of an id') | reason to a positive count | empty: nothing rejected |  |
 | `loaded_at` | DateTime | UTC | when it was loaded | not in the future |  |  |
 | `elapsed_ms` | UInt32 | ms | how long the load took | under an hour |  |  |
 | `hostname` | LowCardinality(String) |  | the loading machine | present |  |  |
@@ -4220,7 +4210,7 @@ ReplacingMergeTree, partitioned by `none`, ordered by `(file_path)`.
 
 | Id | Defect | Rows | Detail | Fix |
 |---|---|--:|---|---|
-| OURS-1 | files logged under two names | 202 | wspr-turbo walks into the live directory and logs every live day a second time as live/YYYY/MM/DD.jsonl.gz with 0 rows (201), and one archive month is logged with a relative path climbing out of the data directory. Nothing was loaded twice, but the watermark's key isn't unique. | one loader and normalised paths |
+| OURS-1 | files logged under two names | 202 | wspr-turbo walks into the live directory and logs every live day a second time as live/YYYY/MM/DD.jsonl.gz with 0 rows (201), and one archive month is logged with a relative path climbing out of the data directory. Nothing was loaded twice, but the watermark's key isn't unique. | Done (5.0.0): wspr-turbo is retired, and wspr-live-ingest logs each file under one name. The 202 rows logged under the second name stay; nothing reads them |
 
 ### Freshness
 
@@ -4237,11 +4227,11 @@ Not published.
 
 ## `wspr.v_data_integrity`
 
-**Layer:** meta · **Status:** active · **Changed in:** 1.0.0
+**Layer:** meta · **Status:** active · **Changed in:** 5.0.0
 
 A one-row integrity summary of wspr.bronze, as a view.
 
-**Open:** Nothing reads it, and two of its counts are wrong. Fix it or retire it; the health check generated from this spec replaces it.
+**Open:** Nothing reads it. Retire it once the health check generated from this spec replaces it.
 
 ### Derived from
 
@@ -4268,11 +4258,11 @@ ionis-core src/01-wspr_schema_v2.sql
 | Column | Type | Unit | Meaning | Values | Empty / zero means | Checked against source |
 |---|---|---|---|---|---|---|
 | `total_rows` | UInt64 |  | rows in wspr.bronze | positive |  |  |
-| `zero_frequency` | UInt64 |  | rows with frequency 0 | 0 |  |  |
+| `zero_frequency` | UInt64 |  | rows with frequency 0 and frequency_precision 'Hz': the source's own 0 (wspr.bronze SOURCE-20) | 178,614 after the 5.0.0 reload; silver rejects them |  |  |
 | `zero_timestamp` | UInt64 |  | rows at 1970-01-01 | 0 |  |  |
 | `empty_callsign` | UInt64 |  | rows with no transmitter | 0 |  |  |
 | `empty_reporter` | UInt64 |  | rows with no receiver | 0 |  |  |
-| `non_v2_rows` | UInt64 |  | rows whose column_count isn't 17 | 0 (but see OURS-1) |  |  |
+| `non_v2_rows` | UInt64 |  | rows whose column_count isn't 15, the source's column count | 0 |  |  |
 | `earliest_spot` | DateTime |  | first spot | 2008-03 on |  |  |
 | `latest_spot` | DateTime |  | newest spot | within 2 days |  |  |
 
@@ -4280,8 +4270,8 @@ ionis-core src/01-wspr_schema_v2.sql
 
 | Id | Defect | Rows | Detail | Fix |
 |---|---|--:|---|---|
-| OURS-1 | non_v2_rows counts every row |  | it tests column_count != 17, but every loader writes 15 | test 15 |
-| OURS-2 | zero_frequency counts the whole-MHz defect | 250,951,300 | every source frequency below 1 MHz stored as 0 (wspr.bronze OURS-1), not missing frequencies | correct once frequency is in Hz |
+| OURS-1 | non_v2_rows counts every row |  | it tests column_count != 17, but every loader writes 15 | Done (5.0.0): it tests 15 |
+| OURS-2 | zero_frequency counts the whole-MHz defect | 250,951,300 | every source frequency below 1 MHz stored as 0 (wspr.bronze OURS-1), not missing frequencies | Done (5.0.0): frequency is in Hz, and it counts 'Hz' rows only (a 'MHz' 0 is a real 2200 m or 630 m spot) |
 
 ### Freshness
 

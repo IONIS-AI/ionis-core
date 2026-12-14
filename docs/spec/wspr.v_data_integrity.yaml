@@ -3,9 +3,9 @@
 table: wspr.v_data_integrity
 layer: meta
 status: active
-changed_in: 1.0.0
+changed_in: 5.0.0
 summary: A one-row integrity summary of wspr.bronze, as a view.
-open: Nothing reads it, and two of its counts are wrong. Fix it or retire it; the health check generated from this spec replaces it.
+open: Nothing reads it. Retire it once the health check generated from this spec replaces it.
 
 derived_from:
   tables: [wspr.bronze]
@@ -21,18 +21,18 @@ consumers:
 
 columns:
   total_rows: {type: UInt64, meaning: rows in wspr.bronze, values: positive}
-  zero_frequency: {type: UInt64, meaning: rows with frequency 0, values: 0}
+  zero_frequency: {type: UInt64, meaning: "rows with frequency 0 and frequency_precision 'Hz': the source's own 0 (wspr.bronze SOURCE-20)", values: "178,614 after the 5.0.0 reload; silver rejects them"}
   zero_timestamp: {type: UInt64, meaning: rows at 1970-01-01, values: 0}
   empty_callsign: {type: UInt64, meaning: rows with no transmitter, values: 0}
   empty_reporter: {type: UInt64, meaning: rows with no receiver, values: 0}
-  non_v2_rows: {type: UInt64, meaning: "rows whose column_count isn't 17", values: "0 (but see OURS-1)"}
+  non_v2_rows: {type: UInt64, meaning: "rows whose column_count isn't 15, the source's column count", values: "0"}
   earliest_spot: {type: DateTime, meaning: first spot, values: 2008-03 on}
   latest_spot: {type: DateTime, meaning: newest spot, values: within 2 days}
 
 defects:
   ours:
-    - {id: OURS-1, title: non_v2_rows counts every row, columns: [non_v2_rows], detail: "it tests column_count != 17, but every loader writes 15", fix: test 15, or drop the column}
-    - {id: OURS-2, title: zero_frequency counts the whole-MHz defect, columns: [zero_frequency], rows: 250951300, detail: "every source frequency below 1 MHz stored as 0 (wspr.bronze OURS-1), not missing frequencies", fix: correct once frequency is in Hz}
+    - {id: OURS-1, title: non_v2_rows counts every row, columns: [non_v2_rows], detail: "it tests column_count != 17, but every loader writes 15", fix: "Done (5.0.0): it tests 15"}
+    - {id: OURS-2, title: zero_frequency counts the whole-MHz defect, columns: [zero_frequency], rows: 250951300, detail: "every source frequency below 1 MHz stored as 0 (wspr.bronze OURS-1), not missing frequencies", fix: "Done (5.0.0): frequency is in Hz, and it counts 'Hz' rows only (a 'MHz' 0 is a real 2200 m or 630 m spot)"}
 
 freshness: {expected_lag: none; computed when read, check: none}
 reconciliation: []
