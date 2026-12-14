@@ -472,8 +472,8 @@ defects:
       detail: >-
         176,773 are one window, 2025-05-07 09:44-15:10 UTC (1,078 receivers, 1,248 transmitters,
         the first at 09:44, then every hour from 10 to 15, none outside 09:44-15:10): wspr.live has frequency 0 and distance 0 for
-        them, and the WSPRnet archive has no line for those ids (one, 9968389759, has a negative
-        frequency, OURS-4). As kept after the merge, 176,772 have distance 0; 9968389759 is
+        them, and the WSPRnet archive has no accepted row for those ids: it has no line for 176,772, and one, 9968389759, has a line with a negative
+        frequency (OURS-4). As kept after the merge, 176,772 have distance 0; 9968389759 is
         listed twice by wspr.live (SOURCE-18) and the merge keeps its copy with distance 2036.
         Callsigns, locators, SNR, power and time are intact. The band code computed from 0 is
         outside every amateur band (code 1 for all 178,614). The rest: 2025-01 76, 2025-10 41,
