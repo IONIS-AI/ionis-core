@@ -25,8 +25,8 @@ in the reload, all from wspr.live, and 107 only in bronze; no id is in bronze tw
   frequency unknown, and silver rejects it; with 'MHz' (the 2026-05 export), 0 is a 2200 m or
   630 m frequency cut to whole MHz, a real spot banded from the export's code.
 - wspr.bronze **SOURCE-19:** 2026-05-22 (wspr.live daily, no archive copy) shows the same
-  pattern against bronze (636 rows); flagged, not cut, since nothing tells a wrong subsquare
-  from a self-spot that day.
+  pattern against bronze (636 rows); proposed: flagged, not cut, since nothing tells a wrong
+  subsquare from a self-spot that day (decided with the fix package).
 - wspr.bronze **OURS-4:** 91 → 118 archive lines with a negative frequency; 107 have no other
   copy, 11 have a wspr.live copy with frequency 0. `derived_from.merge` says rejection comes
   before source order, so those 11 keep the wspr.live row.

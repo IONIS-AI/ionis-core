@@ -461,8 +461,9 @@ defects:
         input also had the id; for 2026-05 the merge keeps wspr.live's row), a 6-character
         receiver locator equal to the transmitter's is cut to its first 4 characters and flagged. A raw count of locators
         equal to the transmitter's is not the measure: real self-spots give 200,000-500,000 a month.
-        On 2026-05-22, a row from the wspr.live daily file whose 6-character receiver locator
-        equals the transmitter's is flagged only, its locator kept
+        Proposed for 2026-05-22, decided with the fix package (see open): a row from the
+        wspr.live daily file whose 6-character receiver locator equals the transmitter's keeps
+        its locator and is flagged as suspect
     - id: SOURCE-20
       title: the source's frequency 0 (wspr.live and the archive)
       columns: [frequency]
