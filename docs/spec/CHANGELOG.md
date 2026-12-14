@@ -9,7 +9,8 @@ rule changes.
 From the id-level diff of the full WSPR reload against wspr.bronze (every id range, measured
 columns; 2026-12-14). Bronze 13,268,278,682 ids, the reload 13,274,300,789: +6,022,214 ids only
 in the reload, all from wspr.live, and 107 only in bronze; no id is in bronze twice.
-- wspr.bronze **SOURCE-21 (new):** the WSPRnet archive lacks 2,445,125 ids wspr.live has, less the 2026-01-03 burst
+- wspr.bronze **SOURCE-21 (new):** the WSPRnet archive lacks spots wspr.live has: 2,445,125 ids in neither the
+  archive nor bronze (so not counting any an earlier backfill recovered), less the 2026-01-03 burst
   (2025-01..2026-04): late uploads (one receiver, 1,088,789, about three weeks late) and a dropped
   hour (2026-01-17 14:00, +217,486).
 - wspr.bronze **SOURCE-14:** 60,578 → 1,677,832. 2026-01-03 22:10-23:56: a burst of 1,618,131
