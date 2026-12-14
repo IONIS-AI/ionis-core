@@ -524,8 +524,10 @@ freshness:
 reconciliation:
   - against: the reload's inputs
     how: >-
-      after a reload, per day: the table's ids equal the union of the inputs' ids less the
-      counted rejects, and the rows from each input are counted; a per-source count can't
+      after a reload, per day: the table's ids equal the union of the ids of the input rows
+      accepted (a rejected line adds no id, but its id stays when another input has an accepted
+      row for it, OURS-4), the rejected lines are counted apart, and the rows from each input are
+      counted; a per-source count can't
       check a union, since days like 2025-10-30 rightly hold ids wspr.live lacks
   - against: WSPRnet monthly archive
     how: every archive month, ids and counts against bronze
