@@ -397,8 +397,8 @@ defects:
         on the rows outside it); counted against rows outside the burst,
         1,613,845 share that key with a spot held under an id not in the burst. Their ids run from 11,482,499,053
         to 12,641,438,435, so they were uploaded again and again over months. The WSPRnet archive
-        doesn't have them; bronze gets them from the reload, which takes every id in the
-        wspr.live files it reads. No other receiver-day in the reload's additions is more than 5 rows per
+        doesn't have them; bronze gets them from the reload, which takes every id with an
+        accepted row in the wspr.live files it reads. No other receiver-day in the reload's additions is more than 5 rows per
         distinct spot with 5,000 rows or more
       curation: "flag as a re-upload in silver; the deduplicated view keeps one row per (reporter, callsign, timestamp, frequency, snr)"
     - id: SOURCE-15
@@ -497,7 +497,7 @@ defects:
         2025-04-23..30 carry ids wspr.live assigned around 2025-05-15. And an hour the archive
         drops: 2026-01-17 14:00-14:59 holds 16,381 archive lines against about 300,000 in the
         hours around it, and wspr.live adds 217,486. The rest is spread across every month
-      curation: none; the reload takes every id in the wspr.live files it reads (derived_from.merge); a spot uploaded after those files were fetched is still missing
+      curation: none; the reload takes every id with an accepted row in the wspr.live files it reads (derived_from.merge; a rejected line adds no id); a spot uploaded after those files were fetched is still missing
     - id: SOURCE-16
       title: singletons, possible false decodes
       columns: [callsign, reporter]
