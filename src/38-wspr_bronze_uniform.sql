@@ -63,7 +63,11 @@
 -- concluding otherwise.
 -- =============================================================================
 
-CREATE VIEW IF NOT EXISTS wspr.bronze_uniform AS
+-- CREATE OR REPLACE, not IF NOT EXISTS: a view's columns are fixed when it is made, so
+-- after wspr.bronze is replaced (wspr-reload, EXCHANGE TABLES) the view must be made again
+-- or it keeps the old table's columns. After every such swap, run 01-wspr_schema_v2.sql
+-- (v_data_integrity, fn_wspr_validate_schema_v2) and then this file again.
+CREATE OR REPLACE VIEW wspr.bronze_uniform AS
 SELECT *
 FROM wspr.bronze
 WHERE toMinute(timestamp) >= 10;

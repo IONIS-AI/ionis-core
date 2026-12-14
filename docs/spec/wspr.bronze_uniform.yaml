@@ -3,7 +3,7 @@
 table: wspr.bronze_uniform
 layer: bronze
 status: active
-changed_in: 1.0.0
+changed_in: 5.0.0
 summary: >-
   wspr.bronze without minutes 0-9 of each hour: a view, for time-of-day work. Since 2023-10-16
   WSPRnet has under-reported minutes 0-9 (wspr.bronze SOURCE-1), so a share-by-minute or
@@ -26,7 +26,14 @@ columns:
 
 defects:
   ours:
-    - {id: OURS-1, title: "inherits wspr.bronze's defects", detail: "the same rows minus minutes 0-9: frequency in whole MHz on 11,386,609,584 rows, and so on", fix: as wspr.bronze}
+    - {id: OURS-1, title: "inherits wspr.bronze's defects", detail: "the same rows minus minutes 0-9", fix: as wspr.bronze}
+    - id: OURS-2
+      title: the view keeps the columns it was made with
+      detail: >-
+        A view's columns are fixed when it is created. Before 5.0.0 the file created it only if
+        missing, so after wspr.bronze was replaced the view would have kept the 17-column layout
+        (version FixedString(8), code UInt8: a longer version fails, -1 reads as 255)
+      fix: "Done (5.0.0): CREATE OR REPLACE VIEW; whenever wspr.bronze is replaced, 01-wspr_schema_v2.sql (v_data_integrity) and 38-wspr_bronze_uniform.sql are run again"
   source:
     - {id: SOURCE-1, title: "inherits wspr.bronze's source classes", curation: as wspr.bronze}
 
