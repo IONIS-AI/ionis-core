@@ -16,6 +16,10 @@ every version with its first-seen fetch time. Minor: new tables.
 - SOURCE-1 on each: as-of unknown before the raw layer (dated copies from 2026-12-11/12). Versions
   in the first kept copy have asof_known = 0 and first_seen = that copy's fetch time (an upper
   bound); valid as-of values from then on.
+- Each versions table records withdrawals: a key a complete copy no longer holds gets a row with
+  withdrawn = 1 (NOAA: only inside the copy's own 7-day span). first_seen is the response's
+  receipt; copies kept before the downloaders' fix get fetched_at + 5 minutes. NOAA Kp: history/
+  is authoritative, live-history/ only before its first history/ copy.
 - solar.ingest_log: also one row per kept copy a versions loader processes, even when it adds
   none; versions freshness is measured on it.
 - New solar.hp30_bronze: GFZ Hp30 and ap30 since 1985, every line a row, rebuilt each run.

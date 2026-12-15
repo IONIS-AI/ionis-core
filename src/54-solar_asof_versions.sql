@@ -18,14 +18,26 @@
 -- differ from that key's latest version, so an unchanged file adds nothing, a revision adds
 -- one row, and a value that goes A -> B -> A adds three. Nothing is ever updated or deleted.
 --
--- first_seen is the FETCH time of the kept raw copy the version was first seen in: the
--- fetched_at in that copy's .meta.json, or for a copy without one, the HHMMSS in its name
--- under the dated directory. Not the load time: a backfill loads late but dates correctly.
--- The value as of time t is the latest version with first_seen <= t.
+-- WITHDRAWALS. A key that a complete copy no longer holds (Penticton re-times a reading, a
+-- line is dropped) gets a row with withdrawn = 1 and NULL values. For NOAA's 7-day window,
+-- only keys inside the copy's own time span count: a key older than the window has expired,
+-- not been withdrawn.
+--
+-- first_seen is when the response that held the version was RECEIVED: the fetched_at in the
+-- kept copy's .meta.json. Copies kept before the downloaders were fixed (ionis-apps, B6)
+-- stamped fetched_at at the request's start, so for them first_seen = fetched_at + 5 minutes,
+-- the longest downloader timeout: no response can have arrived later. Not the load time: a
+-- backfill loads late but dates correctly. The value as of time t is the latest version
+-- with first_seen <= t, and none if that version is withdrawn.
+--
+-- NOAA KP SOURCES. history/ holds NOAA fetches; live-history/ holds solar-live-update's
+-- snapshots of the current file, which can lag a fetch. history/ is authoritative; a
+-- live-history copy is used only before the feed's first history/ copy (2026-12-11 06:45:07Z),
+-- and first_seen for it is the snapshot time in its name, an upper bound on receipt.
 --
 -- BEFORE THE RAW LAYER. Dated raw copies exist from 2026-12-11/12. A version present in the
 -- first kept copy of a file was published at some unknown time before that fetch, so it is
--- stored with asof_known = 0 and first_seen = that first fetch time, an upper bound
+-- stored with asof_known = 0 and first_seen = that first copy's receipt time, an upper bound
 -- (SOURCE-1 in each table's spec). It is a valid as-of value from first_seen on; for an
 -- observation before first_seen there is no as-of value and silver flags the row hindcast.
 --
@@ -45,7 +57,8 @@ CREATE TABLE IF NOT EXISTS solar.kp_versions
     kp             Nullable(Float32)         COMMENT 'Kp, real-valued; NULL where GFZ publishes -1',
     ap             Nullable(UInt16)          COMMENT 'ap; NULL where GFZ publishes -1',
     definitive     Nullable(UInt8)           COMMENT 'D: 1 definitive, 0 provisional',
-    first_seen     DateTime('UTC')           COMMENT 'Fetch time of the kept copy this version first appeared in (for asof_known = 0, the first kept copy: an upper bound)',
+    withdrawn      UInt8 DEFAULT 0           COMMENT '1: the key is gone from this copy; values are NULL and the key has no as-of value from first_seen on',
+    first_seen     DateTime('UTC')           COMMENT 'Receipt time of the kept copy this version first appeared in (see header; for asof_known = 0, the first kept copy: an upper bound)',
     asof_known     UInt8                     COMMENT '1: first appeared between the previous kept copy and first_seen; 0: already in the first kept copy, published at an unknown earlier time (SOURCE-1)',
     source_file    String                    COMMENT 'The kept raw copy, relative to the raw directory (history/YYYY/MM/DD/HHMMSS-<file>.gz)',
     source_sha256  String                    COMMENT 'SHA-256 of that copy, as its .meta.json holds it, or computed when it has none',
@@ -63,7 +76,8 @@ CREATE TABLE IF NOT EXISTS solar.sfi_versions
     observed_flux  Nullable(Float32)         COMMENT 'fluxobsflux, sfu',
     adjusted_flux  Nullable(Float32)         COMMENT 'fluxadjflux (to 1 AU), sfu',
     ursi_flux      Nullable(Float32)         COMMENT 'fluxursi, sfu',
-    first_seen     DateTime('UTC')           COMMENT 'Fetch time of the kept copy this version first appeared in (for asof_known = 0, the first kept copy: an upper bound)',
+    withdrawn      UInt8 DEFAULT 0           COMMENT '1: the key is gone from this copy; values are NULL and the key has no as-of value from first_seen on',
+    first_seen     DateTime('UTC')           COMMENT 'Receipt time of the kept copy this version first appeared in (see header; for asof_known = 0, the first kept copy: an upper bound)',
     asof_known     UInt8                     COMMENT '1: first appeared between the previous kept copy and first_seen; 0: already in the first kept copy, published at an unknown earlier time (SOURCE-1)',
     source_file    String                    COMMENT 'The kept raw copy, relative to the raw directory',
     source_sha256  String                    COMMENT 'SHA-256 of that copy',
@@ -81,7 +95,8 @@ CREATE TABLE IF NOT EXISTS solar.ssn_versions
     ssn_stddev     Nullable(Float32)         COMMENT 'Its standard deviation',
     observations   Nullable(UInt16)          COMMENT 'Number of observations',
     definitive     Nullable(UInt8)           COMMENT '1 definitive, 0 provisional',
-    first_seen     DateTime('UTC')           COMMENT 'Fetch time of the kept copy this version first appeared in (for asof_known = 0, the first kept copy: an upper bound)',
+    withdrawn      UInt8 DEFAULT 0           COMMENT '1: the key is gone from this copy; values are NULL and the key has no as-of value from first_seen on',
+    first_seen     DateTime('UTC')           COMMENT 'Receipt time of the kept copy this version first appeared in (see header; for asof_known = 0, the first kept copy: an upper bound)',
     asof_known     UInt8                     COMMENT '1: first appeared between the previous kept copy and first_seen; 0: already in the first kept copy, published at an unknown earlier time (SOURCE-1)',
     source_file    String                    COMMENT 'The kept raw copy, relative to the raw directory',
     source_sha256  String                    COMMENT 'SHA-256 of that copy',
@@ -101,7 +116,8 @@ CREATE TABLE IF NOT EXISTS solar.kp_noaa_versions
     kp             Nullable(Float32)         COMMENT 'Kp, as sent',
     a_running      Nullable(UInt16)          COMMENT 'a_running, as sent',
     station_count  Nullable(UInt8)           COMMENT 'station_count: magnetometers in the estimate',
-    first_seen     DateTime('UTC')           COMMENT 'Fetch time of the kept copy this version first appeared in (for asof_known = 0, the first kept copy: an upper bound)',
+    withdrawn      UInt8 DEFAULT 0           COMMENT '1: the key is gone from this copy; values are NULL and the key has no as-of value from first_seen on',
+    first_seen     DateTime('UTC')           COMMENT 'Receipt time of the kept copy this version first appeared in (see header; for asof_known = 0, the first kept copy: an upper bound)',
     asof_known     UInt8                     COMMENT '1: first appeared between the previous kept copy and first_seen; 0: already in the first kept copy, published at an unknown earlier time (SOURCE-1)',
     source_file    String                    COMMENT 'The kept raw copy, relative to the raw directory',
     source_sha256  String                    COMMENT 'SHA-256 of that copy',
@@ -144,7 +160,8 @@ CREATE TABLE IF NOT EXISTS solar.hp30_versions
     hp30           Nullable(Float32)         COMMENT 'Hp30; NULL where GFZ publishes -1.000',
     ap30           Nullable(UInt16)          COMMENT 'ap30; NULL where GFZ publishes -1',
     definitive     Nullable(UInt8)           COMMENT 'D, as sent (reserved, currently 0)',
-    first_seen     DateTime('UTC')           COMMENT 'Fetch time of the kept copy this version first appeared in (for asof_known = 0, the first kept copy: an upper bound)',
+    withdrawn      UInt8 DEFAULT 0           COMMENT '1: the key is gone from this copy; values are NULL and the key has no as-of value from first_seen on',
+    first_seen     DateTime('UTC')           COMMENT 'Receipt time of the kept copy this version first appeared in (see header; for asof_known = 0, the first kept copy: an upper bound)',
     asof_known     UInt8                     COMMENT '1: first appeared between the previous kept copy and first_seen; 0: already in the first kept copy, published at an unknown earlier time (SOURCE-1)',
     source_file    String                    COMMENT 'The kept raw copy, relative to the raw directory',
     source_sha256  String                    COMMENT 'SHA-256 of that copy',

@@ -10,7 +10,8 @@ derived_from:
   tables: []
   reproducible: no; it records loads as they happen
 writer:
-  target: dscovr-archive-ingest, goes-xrs-ingest, and the *_versions loaders
+  target: dscovr-archive-ingest, goes-xrs-ingest, and the *_versions loaders (solar-kp-ingest, solar-sfi-ingest,
+    solar-ssn-ingest, solar-hp30-ingest, solar-kp-noaa-versions), which ship with the ionis-apps B6 change
   today:
   - program: dscovr-archive-ingest
     repo: IONIS-AI/ionis-apps
@@ -19,10 +20,6 @@ writer:
   - program: goes-xrs-ingest
     repo: IONIS-AI/ionis-apps
     input: GOES XRS files
-    scheduled: true
-  - program: solar-kp-ingest, solar-sfi-ingest, solar-ssn-ingest, solar-hp30-ingest, solar-kp-noaa-versions
-    repo: IONIS-AI/ionis-apps
-    input: kept raw copies (history/ and live-history/)
     scheduled: true
 consumers:
 - name: the ingesters and versions loaders

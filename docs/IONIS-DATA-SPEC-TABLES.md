@@ -1999,12 +1999,7 @@ Every line of GFZ's Hp30 and ap30 file: the half-hourly, open-ended member of th
 
 ### Writer
 
-ionis-apps solar-hp30-download then solar-hp30-ingest, daily (one fetch a day)
-
-| Today | Repo | Input | Scheduled |
-|---|---|---|---|
-| `solar-hp30-download` | IONIS-AI/ionis-apps | GFZ Hp30 file | yes |
-| `solar-hp30-ingest` | IONIS-AI/ionis-apps | the downloaded file | yes |
+ionis-apps solar-hp30-download then solar-hp30-ingest, daily (one fetch a day); ships with the ionis-apps B6 change (nothing writes it before then)
 
 ### Consumers
 
@@ -2061,21 +2056,17 @@ Every version of GFZ's Hp30 and ap30 for each 30-minute interval, with when we f
 
 ### Writer
 
-ionis-apps solar-hp30-ingest, after each load of hp30_bronze
-
-| Today | Repo | Input | Scheduled |
-|---|---|---|---|
-| `solar-hp30-ingest` | IONIS-AI/ionis-apps | the downloaded file and its kept copy | yes |
+ionis-apps solar-hp30-ingest, after each load of hp30_bronze; ships with the ionis-apps B6 change (nothing writes it before then)
 
 ### Consumers
 
 | Consumer | Use |
 |---|---|
-| solar.silver build (planned) | the value as of each observation: the latest version with first_seen <= t |
+| solar.silver build (planned) | the value as of each observation: the latest version with first_seen <= t, none if it is withdrawn |
 
 ### Storage
 
-MergeTree, append-only: a load adds a row for a key only when its values differ from that key's latest version; nothing is updated or deleted, partitioned by `none`, ordered by `(observed_at, ingested_at)`. 
+MergeTree, append-only: a load adds a row for a key only when its values differ from that key's latest version, and a withdrawn row when a complete copy no longer holds the key; nothing is updated or deleted, partitioned by `none`, ordered by `(observed_at, ingested_at)`. 
 
 ### Columns
 
@@ -2085,7 +2076,8 @@ MergeTree, append-only: a load adds a row for a key only when its values differ 
 | `hp30` | Nullable(Float32) |  | Hp30; NULL where GFZ publishes -1.000 | 0 or more (open-ended, unlike Kp) |  |  |
 | `ap30` | Nullable(UInt16) |  | ap30; NULL where GFZ publishes -1 | as sent |  |  |
 | `definitive` | Nullable(UInt8) |  | D, as sent: reserved by GFZ, currently always 0 | 0 |  |  |
-| `first_seen` | DateTime('UTC') | UTC | fetch time of the kept raw copy this version first appeared in: fetched_at from its .meta.json, or the HHMMSS of its name under the dated directory. For asof_known = 0, the first kept copy's fetch time, an upper bound | 2026-12-11 or later |  |  |
+| `withdrawn` | UInt8 |  | 1: the key is gone from this copy (values NULL); it has no as-of value from first_seen on | 0, 1 |  |  |
+| `first_seen` | DateTime('UTC') | UTC | when the response holding this version was received: the kept copy's fetched_at. Copies kept before the downloaders' B6 fix stamped the request start, so for them fetched_at + 5 minutes (the longest downloader timeout). For asof_known = 0, the first kept copy's time, an upper bound | 2026-12-11 or later |  |  |
 | `asof_known` | UInt8 |  | 1: first appeared between the previous kept copy and first_seen; 0: already in the first kept copy, published at an unknown earlier time (SOURCE-1) | 0, 1 |  |  |
 | `source_file` | String |  | the kept raw copy, relative to the raw directory | history/YYYY/MM/DD/HHMMSS-<file>.gz or live-history/YYYY/MM/DD/HHMMSS-<file>.gz |  |  |
 | `source_sha256` | String |  | SHA-256 of that copy's content, from its .meta.json or computed | 64 hex characters |  |  |
@@ -2181,27 +2173,23 @@ Every version of NOAA SWPC's estimated planetary Kp, with when we first saw it: 
 
 ### Derived from
 
-- **NOAA SWPC planetary K-index (7-day JSON):** every kept copy of the file, in fetch order. Kept: dated raw copies with their .meta.json, never overwritten.
+- **NOAA SWPC planetary K-index (7-day JSON):** every kept copy of the file, in fetch order. Kept: history/ copies with their .meta.json, authoritative; live-history/ snapshots of the current file only before the first history/ copy (2026-12-11 06:45:07Z), timed by their names.
 
 **Reproducible:** yes, from the kept copies (2026-12-11 on); versions before them are only what the first copy held
 
 ### Writer
 
-ionis-apps solar-kp-noaa-versions, after each live fetch
-
-| Today | Repo | Input | Scheduled |
-|---|---|---|---|
-| `solar-kp-noaa-versions` | IONIS-AI/ionis-apps | the kept copies of noaa_kp_index.json | yes |
+ionis-apps solar-kp-noaa-versions, after each live fetch; ships with the ionis-apps B6 change (nothing writes it before then)
 
 ### Consumers
 
 | Consumer | Use |
 |---|---|
-| solar.silver build (planned) | the value as of each observation: the latest version with first_seen <= t |
+| solar.silver build (planned) | the value as of each observation: the latest version with first_seen <= t, none if it is withdrawn |
 
 ### Storage
 
-MergeTree, append-only: a load adds a row for a key only when its values differ from that key's latest version; nothing is updated or deleted, partitioned by `none`, ordered by `(observed_at, ingested_at)`. 
+MergeTree, append-only: a load adds a row for a key only when its values differ from that key's latest version, and a withdrawn row when a complete copy no longer holds the key; nothing is updated or deleted, partitioned by `none`, ordered by `(observed_at, ingested_at)`. 
 
 ### Columns
 
@@ -2211,7 +2199,8 @@ MergeTree, append-only: a load adds a row for a key only when its values differ 
 | `kp` | Nullable(Float32) |  | Kp, as sent | 0-9 |  |  |
 | `a_running` | Nullable(UInt16) |  | a_running, as sent | as sent |  |  |
 | `station_count` | Nullable(UInt8) |  | magnetometers in the estimate; rises as late data arrive | as sent |  |  |
-| `first_seen` | DateTime('UTC') | UTC | fetch time of the kept raw copy this version first appeared in: fetched_at from its .meta.json, or the HHMMSS of its name under the dated directory. For asof_known = 0, the first kept copy's fetch time, an upper bound | 2026-12-11 or later |  |  |
+| `withdrawn` | UInt8 |  | 1: the key is gone from this copy (values NULL); it has no as-of value from first_seen on | 0, 1 |  |  |
+| `first_seen` | DateTime('UTC') | UTC | when the response holding this version was received: the kept copy's fetched_at. Copies kept before the downloaders' B6 fix stamped the request start, so for them fetched_at + 5 minutes (the longest downloader timeout). For asof_known = 0, the first kept copy's time, an upper bound | 2026-12-11 or later |  |  |
 | `asof_known` | UInt8 |  | 1: first appeared between the previous kept copy and first_seen; 0: already in the first kept copy, published at an unknown earlier time (SOURCE-1) | 0, 1 |  |  |
 | `source_file` | String |  | the kept raw copy, relative to the raw directory | history/YYYY/MM/DD/HHMMSS-<file>.gz or live-history/YYYY/MM/DD/HHMMSS-<file>.gz |  |  |
 | `source_sha256` | String |  | SHA-256 of that copy's content, from its .meta.json or computed | 64 hex characters |  |  |
@@ -2251,21 +2240,17 @@ Every version of GFZ's Kp and ap for each 3-hour interval, with when we first sa
 
 ### Writer
 
-ionis-apps solar-kp-ingest, after each load of kp_bronze
-
-| Today | Repo | Input | Scheduled |
-|---|---|---|---|
-| `solar-kp-ingest` | IONIS-AI/ionis-apps | the downloaded file and its kept copy | yes |
+ionis-apps solar-kp-ingest, after each load of kp_bronze; ships with the ionis-apps B6 change (nothing writes it before then)
 
 ### Consumers
 
 | Consumer | Use |
 |---|---|
-| solar.silver build (planned) | the value as of each observation: the latest version with first_seen <= t |
+| solar.silver build (planned) | the value as of each observation: the latest version with first_seen <= t, none if it is withdrawn |
 
 ### Storage
 
-MergeTree, append-only: a load adds a row for a key only when its values differ from that key's latest version; nothing is updated or deleted, partitioned by `none`, ordered by `(observed_at, ingested_at)`. 
+MergeTree, append-only: a load adds a row for a key only when its values differ from that key's latest version, and a withdrawn row when a complete copy no longer holds the key; nothing is updated or deleted, partitioned by `none`, ordered by `(observed_at, ingested_at)`. 
 
 ### Columns
 
@@ -2275,7 +2260,8 @@ MergeTree, append-only: a load adds a row for a key only when its values differ 
 | `kp` | Nullable(Float32) |  | Kp, real-valued; NULL where GFZ publishes -1 | 0-9 |  |  |
 | `ap` | Nullable(UInt16) |  | ap; NULL where GFZ publishes -1 | as sent |  |  |
 | `definitive` | Nullable(UInt8) |  | D: 1 definitive, 0 provisional | 0, 1 |  |  |
-| `first_seen` | DateTime('UTC') | UTC | fetch time of the kept raw copy this version first appeared in: fetched_at from its .meta.json, or the HHMMSS of its name under the dated directory. For asof_known = 0, the first kept copy's fetch time, an upper bound | 2026-12-11 or later |  |  |
+| `withdrawn` | UInt8 |  | 1: the key is gone from this copy (values NULL); it has no as-of value from first_seen on | 0, 1 |  |  |
+| `first_seen` | DateTime('UTC') | UTC | when the response holding this version was received: the kept copy's fetched_at. Copies kept before the downloaders' B6 fix stamped the request start, so for them fetched_at + 5 minutes (the longest downloader timeout). For asof_known = 0, the first kept copy's time, an upper bound | 2026-12-11 or later |  |  |
 | `asof_known` | UInt8 |  | 1: first appeared between the previous kept copy and first_seen; 0: already in the first kept copy, published at an unknown earlier time (SOURCE-1) | 0, 1 |  |  |
 | `source_file` | String |  | the kept raw copy, relative to the raw directory | history/YYYY/MM/DD/HHMMSS-<file>.gz or live-history/YYYY/MM/DD/HHMMSS-<file>.gz |  |  |
 | `source_sha256` | String |  | SHA-256 of that copy's content, from its .meta.json or computed | 64 hex characters |  |  |
@@ -2383,21 +2369,17 @@ Every version of each Penticton 10.7 cm flux measurement, with when we first saw
 
 ### Writer
 
-ionis-apps solar-sfi-ingest, after each load of sfi_bronze
-
-| Today | Repo | Input | Scheduled |
-|---|---|---|---|
-| `solar-sfi-ingest` | IONIS-AI/ionis-apps | the downloaded file and its kept copy | yes |
+ionis-apps solar-sfi-ingest, after each load of sfi_bronze; ships with the ionis-apps B6 change (nothing writes it before then)
 
 ### Consumers
 
 | Consumer | Use |
 |---|---|
-| solar.silver build (planned) | the value as of each observation: the latest version with first_seen <= t |
+| solar.silver build (planned) | the value as of each observation: the latest version with first_seen <= t, none if it is withdrawn |
 
 ### Storage
 
-MergeTree, append-only: a load adds a row for a key only when its values differ from that key's latest version; nothing is updated or deleted, partitioned by `none`, ordered by `(observed_at, julian, ingested_at)`. 
+MergeTree, append-only: a load adds a row for a key only when its values differ from that key's latest version, and a withdrawn row when a complete copy no longer holds the key; nothing is updated or deleted, partitioned by `none`, ordered by `(observed_at, julian, ingested_at)`. 
 
 ### Columns
 
@@ -2408,7 +2390,8 @@ MergeTree, append-only: a load adds a row for a key only when its values differ 
 | `observed_flux` | Nullable(Float32) | sfu | fluxobsflux | as sent |  |  |
 | `adjusted_flux` | Nullable(Float32) | sfu | fluxadjflux, adjusted to 1 AU | as sent |  |  |
 | `ursi_flux` | Nullable(Float32) | sfu | fluxursi | as sent |  |  |
-| `first_seen` | DateTime('UTC') | UTC | fetch time of the kept raw copy this version first appeared in: fetched_at from its .meta.json, or the HHMMSS of its name under the dated directory. For asof_known = 0, the first kept copy's fetch time, an upper bound | 2026-12-11 or later |  |  |
+| `withdrawn` | UInt8 |  | 1: the key is gone from this copy (values NULL); it has no as-of value from first_seen on | 0, 1 |  |  |
+| `first_seen` | DateTime('UTC') | UTC | when the response holding this version was received: the kept copy's fetched_at. Copies kept before the downloaders' B6 fix stamped the request start, so for them fetched_at + 5 minutes (the longest downloader timeout). For asof_known = 0, the first kept copy's time, an upper bound | 2026-12-11 or later |  |  |
 | `asof_known` | UInt8 |  | 1: first appeared between the previous kept copy and first_seen; 0: already in the first kept copy, published at an unknown earlier time (SOURCE-1) | 0, 1 |  |  |
 | `source_file` | String |  | the kept raw copy, relative to the raw directory | history/YYYY/MM/DD/HHMMSS-<file>.gz or live-history/YYYY/MM/DD/HHMMSS-<file>.gz |  |  |
 | `source_sha256` | String |  | SHA-256 of that copy's content, from its .meta.json or computed | 64 hex characters |  |  |
@@ -2509,21 +2492,17 @@ Every version of SIDC's daily sunspot number, with when we first saw it: provisi
 
 ### Writer
 
-ionis-apps solar-ssn-ingest, after each load of ssn_bronze
-
-| Today | Repo | Input | Scheduled |
-|---|---|---|---|
-| `solar-ssn-ingest` | IONIS-AI/ionis-apps | the downloaded file and its kept copy | yes |
+ionis-apps solar-ssn-ingest, after each load of ssn_bronze; ships with the ionis-apps B6 change (nothing writes it before then)
 
 ### Consumers
 
 | Consumer | Use |
 |---|---|
-| solar.silver build (planned) | the value as of each observation: the latest version with first_seen <= t |
+| solar.silver build (planned) | the value as of each observation: the latest version with first_seen <= t, none if it is withdrawn |
 
 ### Storage
 
-MergeTree, append-only: a load adds a row for a key only when its values differ from that key's latest version; nothing is updated or deleted, partitioned by `none`, ordered by `(observed_on, ingested_at)`. 
+MergeTree, append-only: a load adds a row for a key only when its values differ from that key's latest version, and a withdrawn row when a complete copy no longer holds the key; nothing is updated or deleted, partitioned by `none`, ordered by `(observed_on, ingested_at)`. 
 
 ### Columns
 
@@ -2534,7 +2513,8 @@ MergeTree, append-only: a load adds a row for a key only when its values differ 
 | `ssn_stddev` | Nullable(Float32) |  | its standard deviation | as sent |  |  |
 | `observations` | Nullable(UInt16) |  | number of observations | as sent |  |  |
 | `definitive` | Nullable(UInt8) |  | 1 definitive, 0 provisional | 0, 1 |  |  |
-| `first_seen` | DateTime('UTC') | UTC | fetch time of the kept raw copy this version first appeared in: fetched_at from its .meta.json, or the HHMMSS of its name under the dated directory. For asof_known = 0, the first kept copy's fetch time, an upper bound | 2026-12-11 or later |  |  |
+| `withdrawn` | UInt8 |  | 1: the key is gone from this copy (values NULL); it has no as-of value from first_seen on | 0, 1 |  |  |
+| `first_seen` | DateTime('UTC') | UTC | when the response holding this version was received: the kept copy's fetched_at. Copies kept before the downloaders' B6 fix stamped the request start, so for them fetched_at + 5 minutes (the longest downloader timeout). For asof_known = 0, the first kept copy's time, an upper bound | 2026-12-11 or later |  |  |
 | `asof_known` | UInt8 |  | 1: first appeared between the previous kept copy and first_seen; 0: already in the first kept copy, published at an unknown earlier time (SOURCE-1) | 0, 1 |  |  |
 | `source_file` | String |  | the kept raw copy, relative to the raw directory | history/YYYY/MM/DD/HHMMSS-<file>.gz or live-history/YYYY/MM/DD/HHMMSS-<file>.gz |  |  |
 | `source_sha256` | String |  | SHA-256 of that copy's content, from its .meta.json or computed | 64 hex characters |  |  |
@@ -2722,13 +2702,12 @@ The load log for the DSCOVR archive and GOES X-ray tables, one row per file load
 
 ### Writer
 
-dscovr-archive-ingest, goes-xrs-ingest, and the *_versions loaders
+dscovr-archive-ingest, goes-xrs-ingest, and the *_versions loaders (solar-kp-ingest, solar-sfi-ingest, solar-ssn-ingest, solar-hp30-ingest, solar-kp-noaa-versions), which ship with the ionis-apps B6 change
 
 | Today | Repo | Input | Scheduled |
 |---|---|---|---|
 | `dscovr-archive-ingest` | IONIS-AI/ionis-apps | DSCOVR archive files | no |
 | `goes-xrs-ingest` | IONIS-AI/ionis-apps | GOES XRS files | yes |
-| `solar-kp-ingest, solar-sfi-ingest, solar-ssn-ingest, solar-hp30-ingest, solar-kp-noaa-versions` | IONIS-AI/ionis-apps | kept raw copies (history/ and live-history/) | yes |
 
 ### Consumers
 
