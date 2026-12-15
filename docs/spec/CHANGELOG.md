@@ -12,15 +12,17 @@ every version with its first-seen fetch time. Minor: new tables.
 - New solar.kp_versions, solar.sfi_versions, solar.ssn_versions, solar.hp30_versions and
   solar.kp_noaa_versions: append-only; a load adds a row for a key only when its values differ
   from that key's latest version. first_seen is the fetch time of the kept raw copy. An SFI
-  measurement is (observed_at, julian): 49 hours hold two readings.
+  measurement is (observed_at, julian, reading_seq): 49 hours hold two readings, 13 of them with
+  the same julian.
 - SOURCE-1 on each: as-of unknown before the raw layer (dated copies from 2026-12-11/12). Versions
   in the first kept copy have asof_known = 0 and first_seen = that copy's fetch time (an upper
   bound); valid as-of values from then on.
 - Each versions table records withdrawals: a key a complete copy no longer holds gets a row with
   withdrawn = 1 (NOAA: only inside the copy's own 7-day span). first_seen is the response's
-  receipt; copies kept before the downloaders' fix get fetched_at + 5 minutes. copy_order (the
+  receipt, rounded up to the millisecond; copies kept before the downloaders' fix get fetched_at +
+  5 minutes + 1 second. copy_order (the
   copy's recorded fetched_at) decides which eligible version is newest. Only a copy in which every
-  line parsed can withdraw; NOAA coverage is the 7 days before the copy's fetch. first_seen keeps
+  line parsed can withdraw; NOAA coverage runs from 00:00 UTC of the copy's oldest day to its fetch. first_seen keeps
   milliseconds. NOAA Kp: history/ only, live-history/ is not used.
 - solar.ingest_log: also one row per kept copy a versions loader processes, even when it adds
   none; versions freshness is measured on it.

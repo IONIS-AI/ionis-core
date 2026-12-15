@@ -23,16 +23,17 @@
 -- WITHDRAWALS. A key that a complete copy no longer holds (Penticton re-times a reading, a
 -- line is dropped) gets a row with withdrawn = 1 and NULL values. Only a copy in which every
 -- line parsed can withdraw: a reading that turned unreadable is not a reading withdrawn. NOAA
--- publishes a 7-day window, so its coverage is the 7 days before the copy's fetch time, not
--- the span of the rows that survived: a key inside it that the copy lacks is withdrawn (the
--- newest interval included); an older one has expired.
+-- publishes a window that expires whole UTC days, so its coverage runs from 00:00 UTC of the
+-- copy's oldest day to the copy's fetch time, not to its newest surviving row: a key inside
+-- it that the copy lacks is withdrawn (the newest interval included); an older one expired.
 --
 -- first_seen is when the response that held the version was RECEIVED: the fetched_at in the
 -- kept copy's .meta.json. Copies kept before the downloaders were fixed (ionis-apps, B6)
--- stamped fetched_at at the request's start, so for them first_seen = fetched_at + 5 minutes,
--- the longest downloader timeout: no response can have arrived later. (5 minutes is the
--- default; no unit or script on the host passes -timeout, checked 2026-12-15.) first_seen
--- keeps milliseconds, so a receipt is never rounded down to before it happened. Not the load time: a
+-- stamped fetched_at, in whole seconds, at the request's start, so for them first_seen =
+-- fetched_at + 5 minutes + 1 second: the downloaders' timeout (the default; no unit or script
+-- on the host passes -timeout, checked 2026-12-15) plus the truncated second. No response can
+-- have arrived later. New receipts are rounded UP to the millisecond before they are stored,
+-- so a receipt is never dated before it happened. Not the load time: a
 -- backfill loads late but dates correctly.
 --
 -- THE VALUE AS OF t: among a key's versions with first_seen <= t, the one with the greatest
@@ -83,7 +84,8 @@ SETTINGS index_granularity = 8192;
 CREATE TABLE IF NOT EXISTS solar.sfi_versions
 (
     observed_at    DateTime                  COMMENT 'fluxdate + fluxtime, UTC (sfi_bronze.observed_at)',
-    julian         Float64                   COMMENT 'fluxjulian: the exact time. With observed_at, the key: Penticton has published two readings in the same rounded hour (49 such hours)',
+    julian         Float64                   COMMENT 'fluxjulian: the exact time. Penticton has published two readings in the same rounded hour (49 such hours)',
+    reading_seq    UInt8                     COMMENT 'Occurrence in file order among lines with the same observed_at and julian, from 1. 13 pairs share both (2021-2024), differing only in carrington digits. Key: (observed_at, julian, reading_seq)',
     observed_flux  Nullable(Float32)         COMMENT 'fluxobsflux, sfu',
     adjusted_flux  Nullable(Float32)         COMMENT 'fluxadjflux (to 1 AU), sfu',
     ursi_flux      Nullable(Float32)         COMMENT 'fluxursi, sfu',
@@ -96,7 +98,7 @@ CREATE TABLE IF NOT EXISTS solar.sfi_versions
     ingested_at    DateTime DEFAULT now()
 )
 ENGINE = MergeTree
-ORDER BY (observed_at, julian, ingested_at)
+ORDER BY (observed_at, julian, reading_seq, ingested_at)
 SETTINGS index_granularity = 8192;
 
 -- SIDC daily sunspot number (solar.ssn_bronze), every day since 1818.
