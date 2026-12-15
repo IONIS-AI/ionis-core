@@ -5,9 +5,9 @@ layer: bronze
 status: active
 changed_in: 5.1.0
 summary: 'Every version of each Penticton 10.7 cm flux measurement, with when we first saw it. Penticton has
-  no definitive flag; a correction is a new version. A measurement is (observed_at, julian): Penticton has
-  published two readings in one rounded hour 49 times. The value as of time t is the latest version first seen
-  at or before t (#78, B6).'
+  no definitive flag; a correction is a new version. A measurement is (observed_at, julian, reading_seq): Penticton
+  has published two readings in one rounded hour 49 times, and 13 with the same julian too. The value as of
+  time t is the latest version first seen at or before t (#78, B6).'
 derived_from:
   sources:
   - name: Penticton 10.7 cm flux table
@@ -30,6 +30,7 @@ storage:
   order_by:
   - observed_at
   - julian
+  - reading_seq
   - ingested_at
 columns:
   observed_at:
@@ -39,8 +40,13 @@ columns:
     unit: UTC
   julian:
     type: Float64
-    meaning: fluxjulian, the exact time; with observed_at, the measurement's key
+    meaning: fluxjulian, the exact time
     values: as sent
+  reading_seq:
+    type: UInt8
+    meaning: 'occurrence in file order among lines with the same observed_at and julian, from 1; 13 pairs share
+      both (2021-2024), differing only in carrington digits. Key: (observed_at, julian, reading_seq)'
+    values: 1, 2
   observed_flux:
     type: Nullable(Float32)
     meaning: fluxobsflux
@@ -59,7 +65,8 @@ columns:
   withdrawn:
     type: UInt8
     meaning: '1: the key is gone from this copy (values NULL); it has no as-of value from first_seen on. Only
-      a copy in which every line parsed can withdraw; for NOAA, coverage is the 7 days before the copy''s fetch'
+      a copy in which every line parsed can withdraw; for NOAA, coverage runs from 00:00 UTC of the copy''s
+      oldest day to its fetch time'
     values: 0, 1
   copy_order:
     type: DateTime64(3, 'UTC')
@@ -69,9 +76,9 @@ columns:
   first_seen:
     type: DateTime64(3, 'UTC')
     meaning: 'when the response holding this version was received: the kept copy''s fetched_at. Copies kept
-      before the downloaders'' B6 fix stamped the request start, so for them fetched_at + 5 minutes (the downloaders''
-      timeout; no unit passes another). Milliseconds kept, never rounded down. For asof_known = 0, the first
-      kept copy''s time, an upper bound'
+      before the downloaders'' B6 fix stamped the request start, so for them fetched_at + 5 minutes + 1 second
+      (the downloaders'' timeout, which no unit overrides, plus the truncated second). New receipts are rounded
+      up to the millisecond. For asof_known = 0, the first kept copy''s time, an upper bound'
     values: 2026-12-11 or later
     unit: UTC
   asof_known:
