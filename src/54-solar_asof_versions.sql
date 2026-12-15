@@ -34,7 +34,9 @@
 -- fetched_at + 5 minutes + 1 second: the downloaders' timeout (the default; no unit or script
 -- on the host passes -timeout, checked 2026-12-15) plus the truncated second. No response can
 -- have arrived later. New receipts are rounded UP to the millisecond before they are stored,
--- so a receipt is never dated before it happened. Not the load time: a
+-- so a receipt is never dated before it happened. The two are told apart by the .meta.json:
+-- the fixed downloaders write "fetched_at_kind": "receipt"; a copy without that field is
+-- legacy (request start, whole seconds) and gets the bound above. Not the load time: a
 -- backfill loads late but dates correctly.
 --
 -- THE VALUE AS OF t: among a key's versions with first_seen <= t, the one with the greatest

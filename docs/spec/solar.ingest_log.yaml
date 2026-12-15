@@ -43,7 +43,7 @@ columns:
   row_count:
     type: UInt64
     meaning: rows loaded from the file
-    values: 1440 for a DSCOVR/GOES day; versions added for a kept copy, often 0
+    values: 1440 for a DSCOVR/GOES day; for a kept copy, the versions stored with that copy as source_file, counted after the insert (so a retry counts an earlier attempt's rows too), often 0. Written only once that count is verified
   skipped_rows:
     type: UInt64
     meaning: records not loaded; for a kept copy, keys unchanged from their latest version

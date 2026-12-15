@@ -63,8 +63,9 @@ columns:
     type: DateTime64(3, 'UTC')
     meaning: 'when the response holding this version was received: the kept copy''s fetched_at. Copies kept
       before the downloaders'' B6 fix stamped the request start, so for them fetched_at + 5 minutes + 1 second
-      (the downloaders'' timeout, which no unit overrides, plus the truncated second). New receipts are rounded
-      up to the millisecond. For asof_known = 0, the first kept copy''s time, an upper bound'
+      (the downloaders'' timeout, which no unit overrides, plus the truncated second). A copy whose .meta.json
+      has fetched_at_kind = receipt is new; one without it is old. New receipts are rounded up to the millisecond.
+      For asof_known = 0, the first kept copy''s time, an upper bound'
     values: 2026-12-11 or later
     unit: UTC
   asof_known:
@@ -105,7 +106,8 @@ freshness:
 reconciliation:
 - against: the latest kept copy of noaa_kp_index.json
   how: for every interval in that copy, the latest version equals the copy's values; every key in the copy's
-    coverage whose latest version is withdrawn is absent from it
+    coverage whose latest version is withdrawn is absent from it, and every visible one in that coverage is
+    present
 - against: the kept raw copies
   how: replaying every kept copy in fetch order reproduces the table
 published:
