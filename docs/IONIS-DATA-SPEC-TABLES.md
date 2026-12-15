@@ -2176,7 +2176,7 @@ Every version of NOAA SWPC's estimated planetary Kp, with when we first saw it: 
 
 - **NOAA SWPC planetary K-index (7-day JSON):** every kept copy of the file, in fetch order. Kept: history/ copies with their .meta.json only (from 2026-12-11 06:45:07Z); live-history/ snapshots are not used: their names are stamped before the copy, so they do not bound receipt.
 
-**Reproducible:** yes, from the kept copies (2026-12-11 on); versions before them are only what the first copy held. A hole on 2026-12-11 from 00:00:52Z to 06:45:07Z (6.7 h): only live-history/ snapshots exist for it, and they are not used, so a revision NOAA made in those hours has no version of its own; the baseline at 06:45:07Z holds the values as they stood then
+**Reproducible:** yes, from the kept copies (2026-12-11 on); versions before them are only what the first copy held. A hole on 2026-12-11 from 00:00:52Z to 06:45:07Z (6.7 h): only live-history/ snapshots exist for it, and they are not used, so a revision NOAA made in those hours has no version of its own. The baseline is the copy fetched at 06:45:07Z (its recorded fetched_at, the request's start); by the legacy rule its first_seen is 06:50:08Z, and an as-of join may use it only from then
 
 ### Writer
 
