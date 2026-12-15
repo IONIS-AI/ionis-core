@@ -77,8 +77,9 @@ columns:
     type: DateTime64(3, 'UTC')
     meaning: 'when the response holding this version was received: the kept copy''s fetched_at. Copies kept
       before the downloaders'' B6 fix stamped the request start, so for them fetched_at + 5 minutes + 1 second
-      (the downloaders'' timeout, which no unit overrides, plus the truncated second). New receipts are rounded
-      up to the millisecond. For asof_known = 0, the first kept copy''s time, an upper bound'
+      (the downloaders'' timeout, which no unit overrides, plus the truncated second). A copy whose .meta.json
+      has fetched_at_kind = receipt is new; one without it is old. New receipts are rounded up to the millisecond.
+      For asof_known = 0, the first kept copy''s time, an upper bound'
     values: 2026-12-11 or later
     unit: UTC
   asof_known:
@@ -121,7 +122,8 @@ reconciliation:
   how: replaying every kept copy in fetch order reproduces the table
 - against: the bronze snapshot
   how: for every key bronze holds with no parse error, the latest version is not withdrawn and equals that
-    row; every key whose latest version is withdrawn is absent from bronze. A key on a line that failed to
-    parse keeps its last version and is not compared
+    row; every key whose latest version is withdrawn is absent from bronze; and every key whose latest version
+    is visible is in bronze, so a missed withdrawal fails. A key on a line that failed to parse keeps its last
+    version and is not compared
 published:
   none_directly: Not published itself.

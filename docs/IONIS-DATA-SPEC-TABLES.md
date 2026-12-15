@@ -2078,7 +2078,7 @@ MergeTree, append-only: a load adds a row for a key only when its values differ 
 | `definitive` | Nullable(UInt8) |  | D, as sent: reserved by GFZ, currently always 0 | 0 |  |  |
 | `withdrawn` | UInt8 |  | 1: the key is gone from this copy (values NULL); it has no as-of value from first_seen on. Only a copy in which every line parsed can withdraw; for NOAA, coverage runs from 00:00 UTC seven days before the fetch's UTC date to the fetch time, by NOAA's window policy | 0, 1 |  |  |
 | `copy_order` | DateTime64(3, 'UTC') | UTC | the kept copy's fetched_at as recorded, unadjusted; orders the versions of one key, newest wins | 2026-12-11 or later |  |  |
-| `first_seen` | DateTime64(3, 'UTC') | UTC | when the response holding this version was received: the kept copy's fetched_at. Copies kept before the downloaders' B6 fix stamped the request start, so for them fetched_at + 5 minutes + 1 second (the downloaders' timeout, which no unit overrides, plus the truncated second). New receipts are rounded up to the millisecond. For asof_known = 0, the first kept copy's time, an upper bound | 2026-12-11 or later |  |  |
+| `first_seen` | DateTime64(3, 'UTC') | UTC | when the response holding this version was received: the kept copy's fetched_at. Copies kept before the downloaders' B6 fix stamped the request start, so for them fetched_at + 5 minutes + 1 second (the downloaders' timeout, which no unit overrides, plus the truncated second). A copy whose .meta.json has fetched_at_kind = receipt is new; one without it is old. New receipts are rounded up to the millisecond. For asof_known = 0, the first kept copy's time, an upper bound | 2026-12-11 or later |  |  |
 | `asof_known` | UInt8 |  | 1: first appeared between the previous kept copy and first_seen; 0: already in the first kept copy, published at an unknown earlier time (SOURCE-1) | 0, 1 |  |  |
 | `source_file` | String |  | the kept raw copy, relative to the raw directory | history/YYYY/MM/DD/HHMMSS-<file>.gz |  |  |
 | `source_sha256` | String |  | SHA-256 of that copy's content, from its .meta.json or computed | 64 hex characters |  |  |
@@ -2098,7 +2098,7 @@ MergeTree, append-only: a load adds a row for a key only when its values differ 
 ### Reconciliation
 
 - Against **the kept raw copies:** replaying every kept copy in fetch order reproduces the table
-- Against **the bronze snapshot:** for every key bronze holds with no parse error, the latest version is not withdrawn and equals that row; every key whose latest version is withdrawn is absent from bronze. A key on a line that failed to parse keeps its last version and is not compared
+- Against **the bronze snapshot:** for every key bronze holds with no parse error, the latest version is not withdrawn and equals that row; every key whose latest version is withdrawn is absent from bronze; and every key whose latest version is visible is in bronze, so a missed withdrawal fails. A key on a line that failed to parse keeps its last version and is not compared
 
 ### Published
 
@@ -2202,7 +2202,7 @@ MergeTree, append-only: a load adds a row for a key only when its values differ 
 | `station_count` | Nullable(UInt8) |  | magnetometers in the estimate; rises as late data arrive | as sent |  |  |
 | `withdrawn` | UInt8 |  | 1: the key is gone from this copy (values NULL); it has no as-of value from first_seen on. Only a copy in which every line parsed can withdraw; for NOAA, coverage runs from 00:00 UTC seven days before the fetch's UTC date to the fetch time, by NOAA's window policy | 0, 1 |  |  |
 | `copy_order` | DateTime64(3, 'UTC') | UTC | the kept copy's fetched_at as recorded, unadjusted; orders the versions of one key, newest wins | 2026-12-11 or later |  |  |
-| `first_seen` | DateTime64(3, 'UTC') | UTC | when the response holding this version was received: the kept copy's fetched_at. Copies kept before the downloaders' B6 fix stamped the request start, so for them fetched_at + 5 minutes + 1 second (the downloaders' timeout, which no unit overrides, plus the truncated second). New receipts are rounded up to the millisecond. For asof_known = 0, the first kept copy's time, an upper bound | 2026-12-11 or later |  |  |
+| `first_seen` | DateTime64(3, 'UTC') | UTC | when the response holding this version was received: the kept copy's fetched_at. Copies kept before the downloaders' B6 fix stamped the request start, so for them fetched_at + 5 minutes + 1 second (the downloaders' timeout, which no unit overrides, plus the truncated second). A copy whose .meta.json has fetched_at_kind = receipt is new; one without it is old. New receipts are rounded up to the millisecond. For asof_known = 0, the first kept copy's time, an upper bound | 2026-12-11 or later |  |  |
 | `asof_known` | UInt8 |  | 1: first appeared between the previous kept copy and first_seen; 0: already in the first kept copy, published at an unknown earlier time (SOURCE-1) | 0, 1 |  |  |
 | `source_file` | String |  | the kept raw copy, relative to the raw directory | history/YYYY/MM/DD/HHMMSS-<file>.gz |  |  |
 | `source_sha256` | String |  | SHA-256 of that copy's content, from its .meta.json or computed | 64 hex characters |  |  |
@@ -2221,7 +2221,7 @@ MergeTree, append-only: a load adds a row for a key only when its values differ 
 
 ### Reconciliation
 
-- Against **the latest kept copy of noaa_kp_index.json:** for every interval in that copy, the latest version equals the copy's values; every key in the copy's coverage whose latest version is withdrawn is absent from it
+- Against **the latest kept copy of noaa_kp_index.json:** for every interval in that copy, the latest version equals the copy's values; every key in the copy's coverage whose latest version is withdrawn is absent from it, and every visible one in that coverage is present
 - Against **the kept raw copies:** replaying every kept copy in fetch order reproduces the table
 
 ### Published
@@ -2264,7 +2264,7 @@ MergeTree, append-only: a load adds a row for a key only when its values differ 
 | `definitive` | Nullable(UInt8) |  | D: 1 definitive, 0 provisional | 0, 1 |  |  |
 | `withdrawn` | UInt8 |  | 1: the key is gone from this copy (values NULL); it has no as-of value from first_seen on. Only a copy in which every line parsed can withdraw; for NOAA, coverage runs from 00:00 UTC seven days before the fetch's UTC date to the fetch time, by NOAA's window policy | 0, 1 |  |  |
 | `copy_order` | DateTime64(3, 'UTC') | UTC | the kept copy's fetched_at as recorded, unadjusted; orders the versions of one key, newest wins | 2026-12-11 or later |  |  |
-| `first_seen` | DateTime64(3, 'UTC') | UTC | when the response holding this version was received: the kept copy's fetched_at. Copies kept before the downloaders' B6 fix stamped the request start, so for them fetched_at + 5 minutes + 1 second (the downloaders' timeout, which no unit overrides, plus the truncated second). New receipts are rounded up to the millisecond. For asof_known = 0, the first kept copy's time, an upper bound | 2026-12-11 or later |  |  |
+| `first_seen` | DateTime64(3, 'UTC') | UTC | when the response holding this version was received: the kept copy's fetched_at. Copies kept before the downloaders' B6 fix stamped the request start, so for them fetched_at + 5 minutes + 1 second (the downloaders' timeout, which no unit overrides, plus the truncated second). A copy whose .meta.json has fetched_at_kind = receipt is new; one without it is old. New receipts are rounded up to the millisecond. For asof_known = 0, the first kept copy's time, an upper bound | 2026-12-11 or later |  |  |
 | `asof_known` | UInt8 |  | 1: first appeared between the previous kept copy and first_seen; 0: already in the first kept copy, published at an unknown earlier time (SOURCE-1) | 0, 1 |  |  |
 | `source_file` | String |  | the kept raw copy, relative to the raw directory | history/YYYY/MM/DD/HHMMSS-<file>.gz |  |  |
 | `source_sha256` | String |  | SHA-256 of that copy's content, from its .meta.json or computed | 64 hex characters |  |  |
@@ -2284,7 +2284,7 @@ MergeTree, append-only: a load adds a row for a key only when its values differ 
 ### Reconciliation
 
 - Against **the kept raw copies:** replaying every kept copy in fetch order reproduces the table
-- Against **the bronze snapshot:** for every key bronze holds with no parse error, the latest version is not withdrawn and equals that row; every key whose latest version is withdrawn is absent from bronze. A key on a line that failed to parse keeps its last version and is not compared
+- Against **the bronze snapshot:** for every key bronze holds with no parse error, the latest version is not withdrawn and equals that row; every key whose latest version is withdrawn is absent from bronze; and every key whose latest version is visible is in bronze, so a missed withdrawal fails. A key on a line that failed to parse keeps its last version and is not compared
 
 ### Published
 
@@ -2396,7 +2396,7 @@ MergeTree, append-only: a load adds a row for a key only when its values differ 
 | `ursi_flux` | Nullable(Float32) | sfu | fluxursi | as sent |  |  |
 | `withdrawn` | UInt8 |  | 1: the key is gone from this copy (values NULL); it has no as-of value from first_seen on. Only a copy in which every line parsed can withdraw; for NOAA, coverage runs from 00:00 UTC seven days before the fetch's UTC date to the fetch time, by NOAA's window policy | 0, 1 |  |  |
 | `copy_order` | DateTime64(3, 'UTC') | UTC | the kept copy's fetched_at as recorded, unadjusted; orders the versions of one key, newest wins | 2026-12-11 or later |  |  |
-| `first_seen` | DateTime64(3, 'UTC') | UTC | when the response holding this version was received: the kept copy's fetched_at. Copies kept before the downloaders' B6 fix stamped the request start, so for them fetched_at + 5 minutes + 1 second (the downloaders' timeout, which no unit overrides, plus the truncated second). New receipts are rounded up to the millisecond. For asof_known = 0, the first kept copy's time, an upper bound | 2026-12-11 or later |  |  |
+| `first_seen` | DateTime64(3, 'UTC') | UTC | when the response holding this version was received: the kept copy's fetched_at. Copies kept before the downloaders' B6 fix stamped the request start, so for them fetched_at + 5 minutes + 1 second (the downloaders' timeout, which no unit overrides, plus the truncated second). A copy whose .meta.json has fetched_at_kind = receipt is new; one without it is old. New receipts are rounded up to the millisecond. For asof_known = 0, the first kept copy's time, an upper bound | 2026-12-11 or later |  |  |
 | `asof_known` | UInt8 |  | 1: first appeared between the previous kept copy and first_seen; 0: already in the first kept copy, published at an unknown earlier time (SOURCE-1) | 0, 1 |  |  |
 | `source_file` | String |  | the kept raw copy, relative to the raw directory | history/YYYY/MM/DD/HHMMSS-<file>.gz |  |  |
 | `source_sha256` | String |  | SHA-256 of that copy's content, from its .meta.json or computed | 64 hex characters |  |  |
@@ -2416,7 +2416,7 @@ MergeTree, append-only: a load adds a row for a key only when its values differ 
 ### Reconciliation
 
 - Against **the kept raw copies:** replaying every kept copy in fetch order reproduces the table
-- Against **the bronze snapshot:** for every key bronze holds with no parse error, the latest version is not withdrawn and equals that row; every key whose latest version is withdrawn is absent from bronze. A key on a line that failed to parse keeps its last version and is not compared
+- Against **the bronze snapshot:** for every key bronze holds with no parse error, the latest version is not withdrawn and equals that row; every key whose latest version is withdrawn is absent from bronze; and every key whose latest version is visible is in bronze, so a missed withdrawal fails. A key on a line that failed to parse keeps its last version and is not compared
 
 ### Published
 
@@ -2520,7 +2520,7 @@ MergeTree, append-only: a load adds a row for a key only when its values differ 
 | `definitive` | Nullable(UInt8) |  | 1 definitive, 0 provisional | 0, 1 |  |  |
 | `withdrawn` | UInt8 |  | 1: the key is gone from this copy (values NULL); it has no as-of value from first_seen on. Only a copy in which every line parsed can withdraw; for NOAA, coverage runs from 00:00 UTC seven days before the fetch's UTC date to the fetch time, by NOAA's window policy | 0, 1 |  |  |
 | `copy_order` | DateTime64(3, 'UTC') | UTC | the kept copy's fetched_at as recorded, unadjusted; orders the versions of one key, newest wins | 2026-12-11 or later |  |  |
-| `first_seen` | DateTime64(3, 'UTC') | UTC | when the response holding this version was received: the kept copy's fetched_at. Copies kept before the downloaders' B6 fix stamped the request start, so for them fetched_at + 5 minutes + 1 second (the downloaders' timeout, which no unit overrides, plus the truncated second). New receipts are rounded up to the millisecond. For asof_known = 0, the first kept copy's time, an upper bound | 2026-12-11 or later |  |  |
+| `first_seen` | DateTime64(3, 'UTC') | UTC | when the response holding this version was received: the kept copy's fetched_at. Copies kept before the downloaders' B6 fix stamped the request start, so for them fetched_at + 5 minutes + 1 second (the downloaders' timeout, which no unit overrides, plus the truncated second). A copy whose .meta.json has fetched_at_kind = receipt is new; one without it is old. New receipts are rounded up to the millisecond. For asof_known = 0, the first kept copy's time, an upper bound | 2026-12-11 or later |  |  |
 | `asof_known` | UInt8 |  | 1: first appeared between the previous kept copy and first_seen; 0: already in the first kept copy, published at an unknown earlier time (SOURCE-1) | 0, 1 |  |  |
 | `source_file` | String |  | the kept raw copy, relative to the raw directory | history/YYYY/MM/DD/HHMMSS-<file>.gz |  |  |
 | `source_sha256` | String |  | SHA-256 of that copy's content, from its .meta.json or computed | 64 hex characters |  |  |
@@ -2540,7 +2540,7 @@ MergeTree, append-only: a load adds a row for a key only when its values differ 
 ### Reconciliation
 
 - Against **the kept raw copies:** replaying every kept copy in fetch order reproduces the table
-- Against **the bronze snapshot:** for every key bronze holds with no parse error, the latest version is not withdrawn and equals that row; every key whose latest version is withdrawn is absent from bronze. A key on a line that failed to parse keeps its last version and is not compared
+- Against **the bronze snapshot:** for every key bronze holds with no parse error, the latest version is not withdrawn and equals that row; every key whose latest version is withdrawn is absent from bronze; and every key whose latest version is visible is in bronze, so a missed withdrawal fails. A key on a line that failed to parse keeps its last version and is not compared
 
 ### Published
 
@@ -2732,7 +2732,7 @@ ReplacingMergeTree, partitioned by `none`, ordered by `(file_path)`.
 |---|---|---|---|---|---|---|
 | `file_path` | String |  | source file, relative to the solar data dir | a DSCOVR or GOES archive file, or a kept raw copy (history/YYYY/MM/DD/HHMMSS-<file>.gz) |  |  |
 | `file_size` | UInt64 |  | bytes at load time | positive |  |  |
-| `row_count` | UInt64 |  | rows loaded from the file | 1440 for a DSCOVR/GOES day; versions added for a kept copy, often 0 |  |  |
+| `row_count` | UInt64 |  | rows loaded from the file | 1440 for a DSCOVR/GOES day; for a kept copy, the versions stored with that copy as source_file, counted after the insert (so a retry counts an earlier attempt's rows too), often 0. Written only once that count is verified |  |  |
 | `skipped_rows` | UInt64 |  | records not loaded; for a kept copy, keys unchanged from their latest version | zero for DSCOVR/GOES; any for a kept copy |  |  |
 | `loaded_at` | DateTime |  | load time, UTC | not in the future |  |  |
 | `elapsed_ms` | UInt32 |  | processing time | under 10 minutes |  |  |
