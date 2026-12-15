@@ -399,7 +399,7 @@ solar.sfi_bronze	source_file	LowCardinality(String)
 solar.sfi_bronze	ingested_at	DateTime	
 solar.sfi_versions	observed_at	DateTime	
 solar.sfi_versions	julian	Float64	
-solar.sfi_versions	reading_seq	UInt8	
+solar.sfi_versions	carrington	Float64	
 solar.sfi_versions	observed_flux	Nullable(Float32)	
 solar.sfi_versions	adjusted_flux	Nullable(Float32)	
 solar.sfi_versions	ursi_flux	Nullable(Float32)	

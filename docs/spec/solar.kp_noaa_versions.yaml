@@ -51,8 +51,8 @@ columns:
   withdrawn:
     type: UInt8
     meaning: '1: the key is gone from this copy (values NULL); it has no as-of value from first_seen on. Only
-      a copy in which every line parsed can withdraw; for NOAA, coverage runs from 00:00 UTC of the copy''s
-      oldest day to its fetch time'
+      a copy in which every line parsed can withdraw; for NOAA, coverage runs from 00:00 UTC seven days before
+      the fetch''s UTC date to the fetch time, by NOAA''s window policy'
     values: 0, 1
   copy_order:
     type: DateTime64(3, 'UTC')
@@ -104,7 +104,8 @@ freshness:
     an unchanged copy adds no version)'
 reconciliation:
 - against: the latest kept copy of noaa_kp_index.json
-  how: for every interval in that 7-day copy, the latest version equals the copy's values
+  how: for every interval in that copy, the latest version equals the copy's values; every key in the copy's
+    coverage whose latest version is withdrawn is absent from it
 - against: the kept raw copies
   how: replaying every kept copy in fetch order reproduces the table
 published:

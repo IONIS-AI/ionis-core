@@ -23,9 +23,10 @@
 -- WITHDRAWALS. A key that a complete copy no longer holds (Penticton re-times a reading, a
 -- line is dropped) gets a row with withdrawn = 1 and NULL values. Only a copy in which every
 -- line parsed can withdraw: a reading that turned unreadable is not a reading withdrawn. NOAA
--- publishes a window that expires whole UTC days, so its coverage runs from 00:00 UTC of the
--- copy's oldest day to the copy's fetch time, not to its newest surviving row: a key inside
--- it that the copy lacks is withdrawn (the newest interval included); an older one expired.
+-- publishes a window that starts at 00:00 UTC seven days before the fetch's UTC date (checked
+-- on five copies, 2026-12-11 to 12-15). Coverage is that start to the fetch time, by policy,
+-- not from the rows that survived: a key inside it that the copy lacks is withdrawn (the
+-- newest interval or a whole oldest day included); an older one has expired.
 --
 -- first_seen is when the response that held the version was RECEIVED: the fetched_at in the
 -- kept copy's .meta.json. Copies kept before the downloaders were fixed (ionis-apps, B6)
@@ -85,7 +86,7 @@ CREATE TABLE IF NOT EXISTS solar.sfi_versions
 (
     observed_at    DateTime                  COMMENT 'fluxdate + fluxtime, UTC (sfi_bronze.observed_at)',
     julian         Float64                   COMMENT 'fluxjulian: the exact time. Penticton has published two readings in the same rounded hour (49 such hours)',
-    reading_seq    UInt8                     COMMENT 'Occurrence in file order among lines with the same observed_at and julian, from 1. 13 pairs share both (2021-2024), differing only in carrington digits. Key: (observed_at, julian, reading_seq)',
+    carrington     Float64                   COMMENT 'fluxcarrington, as sent. 13 pairs share observed_at and julian (2021-2024) and differ only here (e.g. 2241.454 and 2241.45). Key: (observed_at, julian, carrington), unique on the file: 24,213 rows, 24,213 keys',
     observed_flux  Nullable(Float32)         COMMENT 'fluxobsflux, sfu',
     adjusted_flux  Nullable(Float32)         COMMENT 'fluxadjflux (to 1 AU), sfu',
     ursi_flux      Nullable(Float32)         COMMENT 'fluxursi, sfu',
@@ -98,7 +99,7 @@ CREATE TABLE IF NOT EXISTS solar.sfi_versions
     ingested_at    DateTime DEFAULT now()
 )
 ENGINE = MergeTree
-ORDER BY (observed_at, julian, reading_seq, ingested_at)
+ORDER BY (observed_at, julian, carrington, ingested_at)
 SETTINGS index_granularity = 8192;
 
 -- SIDC daily sunspot number (solar.ssn_bronze), every day since 1818.

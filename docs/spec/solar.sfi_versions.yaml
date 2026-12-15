@@ -5,7 +5,7 @@ layer: bronze
 status: active
 changed_in: 5.1.0
 summary: 'Every version of each Penticton 10.7 cm flux measurement, with when we first saw it. Penticton has
-  no definitive flag; a correction is a new version. A measurement is (observed_at, julian, reading_seq): Penticton
+  no definitive flag; a correction is a new version. A measurement is (observed_at, julian, carrington): Penticton
   has published two readings in one rounded hour 49 times, and 13 with the same julian too. The value as of
   time t is the latest version first seen at or before t (#78, B6).'
 derived_from:
@@ -30,7 +30,7 @@ storage:
   order_by:
   - observed_at
   - julian
-  - reading_seq
+  - carrington
   - ingested_at
 columns:
   observed_at:
@@ -42,11 +42,11 @@ columns:
     type: Float64
     meaning: fluxjulian, the exact time
     values: as sent
-  reading_seq:
-    type: UInt8
-    meaning: 'occurrence in file order among lines with the same observed_at and julian, from 1; 13 pairs share
-      both (2021-2024), differing only in carrington digits. Key: (observed_at, julian, reading_seq)'
-    values: 1, 2
+  carrington:
+    type: Float64
+    meaning: 'fluxcarrington, as sent; 13 pairs share observed_at and julian (2021-2024) and differ only here.
+      Key: (observed_at, julian, carrington), unique on the file (24,213 rows and keys)'
+    values: as sent
   observed_flux:
     type: Nullable(Float32)
     meaning: fluxobsflux
@@ -65,8 +65,8 @@ columns:
   withdrawn:
     type: UInt8
     meaning: '1: the key is gone from this copy (values NULL); it has no as-of value from first_seen on. Only
-      a copy in which every line parsed can withdraw; for NOAA, coverage runs from 00:00 UTC of the copy''s
-      oldest day to its fetch time'
+      a copy in which every line parsed can withdraw; for NOAA, coverage runs from 00:00 UTC seven days before
+      the fetch''s UTC date to the fetch time, by NOAA''s window policy'
     values: 0, 1
   copy_order:
     type: DateTime64(3, 'UTC')
@@ -118,9 +118,10 @@ freshness:
     an unchanged copy adds no version)'
 reconciliation:
 - against: the kept raw copies
-  how: replaying every kept copy in fetch order reproduces the table; each copy's latest versions equal that
-    copy's lines
+  how: replaying every kept copy in fetch order reproduces the table
 - against: the bronze snapshot
-  how: the latest version of every key equals the bronze row for that key
+  how: for every key bronze holds with no parse error, the latest version is not withdrawn and equals that
+    row; every key whose latest version is withdrawn is absent from bronze. A key on a line that failed to
+    parse keeps its last version and is not compared
 published:
   none_directly: Not published itself.
