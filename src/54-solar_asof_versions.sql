@@ -19,21 +19,26 @@
 -- one row, and a value that goes A -> B -> A adds three. Nothing is ever updated or deleted.
 --
 -- WITHDRAWALS. A key that a complete copy no longer holds (Penticton re-times a reading, a
--- line is dropped) gets a row with withdrawn = 1 and NULL values. For NOAA's 7-day window,
--- only keys inside the copy's own time span count: a key older than the window has expired,
--- not been withdrawn.
+-- line is dropped) gets a row with withdrawn = 1 and NULL values. Only a copy in which every
+-- line parsed can withdraw: a reading that turned unreadable is not a reading withdrawn. For
+-- NOAA's 7-day window, only keys inside the copy's own time span count: a key older than the
+-- window has expired, not been withdrawn.
 --
 -- first_seen is when the response that held the version was RECEIVED: the fetched_at in the
 -- kept copy's .meta.json. Copies kept before the downloaders were fixed (ionis-apps, B6)
 -- stamped fetched_at at the request's start, so for them first_seen = fetched_at + 5 minutes,
 -- the longest downloader timeout: no response can have arrived later. Not the load time: a
--- backfill loads late but dates correctly. The value as of time t is the latest version
--- with first_seen <= t, and none if that version is withdrawn.
+-- backfill loads late but dates correctly.
 --
--- NOAA KP SOURCES. history/ holds NOAA fetches; live-history/ holds solar-live-update's
--- snapshots of the current file, which can lag a fetch. history/ is authoritative; a
--- live-history copy is used only before the feed's first history/ copy (2026-12-11 06:45:07Z),
--- and first_seen for it is the snapshot time in its name, an upper bound on receipt.
+-- THE VALUE AS OF t: among a key's versions with first_seen <= t, the one with the greatest
+-- copy_order, and none if it is withdrawn. first_seen decides availability, copy_order decides
+-- which is newer: the 5-minute offset on old copies could otherwise put an older version after
+-- its replacement across the downloader fix.
+--
+-- NOAA KP SOURCE. history/ only: those are NOAA fetches. live-history/ holds solar-live-update's
+-- snapshots of the current file, whose names are stamped before the copy and can be later or
+-- earlier than the fetch they hold, so they are not used; the first history/ copy
+-- (2026-12-11 06:45:07Z) is NOAA's baseline.
 --
 -- BEFORE THE RAW LAYER. Dated raw copies exist from 2026-12-11/12. A version present in the
 -- first kept copy of a file was published at some unknown time before that fetch, so it is
@@ -58,6 +63,7 @@ CREATE TABLE IF NOT EXISTS solar.kp_versions
     ap             Nullable(UInt16)          COMMENT 'ap; NULL where GFZ publishes -1',
     definitive     Nullable(UInt8)           COMMENT 'D: 1 definitive, 0 provisional',
     withdrawn      UInt8 DEFAULT 0           COMMENT '1: the key is gone from this copy; values are NULL and the key has no as-of value from first_seen on',
+    copy_order     DateTime64(3, 'UTC')      COMMENT 'The kept copy fetched_at as recorded, unadjusted: orders versions of one key (newest wins)',
     first_seen     DateTime('UTC')           COMMENT 'Receipt time of the kept copy this version first appeared in (see header; for asof_known = 0, the first kept copy: an upper bound)',
     asof_known     UInt8                     COMMENT '1: first appeared between the previous kept copy and first_seen; 0: already in the first kept copy, published at an unknown earlier time (SOURCE-1)',
     source_file    String                    COMMENT 'The kept raw copy, relative to the raw directory (history/YYYY/MM/DD/HHMMSS-<file>.gz)',
@@ -77,6 +83,7 @@ CREATE TABLE IF NOT EXISTS solar.sfi_versions
     adjusted_flux  Nullable(Float32)         COMMENT 'fluxadjflux (to 1 AU), sfu',
     ursi_flux      Nullable(Float32)         COMMENT 'fluxursi, sfu',
     withdrawn      UInt8 DEFAULT 0           COMMENT '1: the key is gone from this copy; values are NULL and the key has no as-of value from first_seen on',
+    copy_order     DateTime64(3, 'UTC')      COMMENT 'The kept copy fetched_at as recorded, unadjusted: orders versions of one key (newest wins)',
     first_seen     DateTime('UTC')           COMMENT 'Receipt time of the kept copy this version first appeared in (see header; for asof_known = 0, the first kept copy: an upper bound)',
     asof_known     UInt8                     COMMENT '1: first appeared between the previous kept copy and first_seen; 0: already in the first kept copy, published at an unknown earlier time (SOURCE-1)',
     source_file    String                    COMMENT 'The kept raw copy, relative to the raw directory',
@@ -96,6 +103,7 @@ CREATE TABLE IF NOT EXISTS solar.ssn_versions
     observations   Nullable(UInt16)          COMMENT 'Number of observations',
     definitive     Nullable(UInt8)           COMMENT '1 definitive, 0 provisional',
     withdrawn      UInt8 DEFAULT 0           COMMENT '1: the key is gone from this copy; values are NULL and the key has no as-of value from first_seen on',
+    copy_order     DateTime64(3, 'UTC')      COMMENT 'The kept copy fetched_at as recorded, unadjusted: orders versions of one key (newest wins)',
     first_seen     DateTime('UTC')           COMMENT 'Receipt time of the kept copy this version first appeared in (see header; for asof_known = 0, the first kept copy: an upper bound)',
     asof_known     UInt8                     COMMENT '1: first appeared between the previous kept copy and first_seen; 0: already in the first kept copy, published at an unknown earlier time (SOURCE-1)',
     source_file    String                    COMMENT 'The kept raw copy, relative to the raw directory',
@@ -117,6 +125,7 @@ CREATE TABLE IF NOT EXISTS solar.kp_noaa_versions
     a_running      Nullable(UInt16)          COMMENT 'a_running, as sent',
     station_count  Nullable(UInt8)           COMMENT 'station_count: magnetometers in the estimate',
     withdrawn      UInt8 DEFAULT 0           COMMENT '1: the key is gone from this copy; values are NULL and the key has no as-of value from first_seen on',
+    copy_order     DateTime64(3, 'UTC')      COMMENT 'The kept copy fetched_at as recorded, unadjusted: orders versions of one key (newest wins)',
     first_seen     DateTime('UTC')           COMMENT 'Receipt time of the kept copy this version first appeared in (see header; for asof_known = 0, the first kept copy: an upper bound)',
     asof_known     UInt8                     COMMENT '1: first appeared between the previous kept copy and first_seen; 0: already in the first kept copy, published at an unknown earlier time (SOURCE-1)',
     source_file    String                    COMMENT 'The kept raw copy, relative to the raw directory',
@@ -161,6 +170,7 @@ CREATE TABLE IF NOT EXISTS solar.hp30_versions
     ap30           Nullable(UInt16)          COMMENT 'ap30; NULL where GFZ publishes -1',
     definitive     Nullable(UInt8)           COMMENT 'D, as sent (reserved, currently 0)',
     withdrawn      UInt8 DEFAULT 0           COMMENT '1: the key is gone from this copy; values are NULL and the key has no as-of value from first_seen on',
+    copy_order     DateTime64(3, 'UTC')      COMMENT 'The kept copy fetched_at as recorded, unadjusted: orders versions of one key (newest wins)',
     first_seen     DateTime('UTC')           COMMENT 'Receipt time of the kept copy this version first appeared in (see header; for asof_known = 0, the first kept copy: an upper bound)',
     asof_known     UInt8                     COMMENT '1: first appeared between the previous kept copy and first_seen; 0: already in the first kept copy, published at an unknown earlier time (SOURCE-1)',
     source_file    String                    COMMENT 'The kept raw copy, relative to the raw directory',
