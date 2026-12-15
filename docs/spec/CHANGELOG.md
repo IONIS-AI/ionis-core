@@ -20,7 +20,8 @@ every version with its first-seen fetch time. Minor: new tables.
   withdrawn = 1 (NOAA: only inside the copy's own 7-day span). first_seen is the response's
   receipt; copies kept before the downloaders' fix get fetched_at + 5 minutes. copy_order (the
   copy's recorded fetched_at) decides which eligible version is newest. Only a copy in which every
-  line parsed can withdraw. NOAA Kp: history/ only, live-history/ is not used.
+  line parsed can withdraw; NOAA coverage is the 7 days before the copy's fetch. first_seen keeps
+  milliseconds. NOAA Kp: history/ only, live-history/ is not used.
 - solar.ingest_log: also one row per kept copy a versions loader processes, even when it adds
   none; versions freshness is measured on it.
 - New solar.hp30_bronze: GFZ Hp30 and ap30 since 1985, every line a row, rebuilt each run.
