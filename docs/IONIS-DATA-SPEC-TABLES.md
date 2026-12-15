@@ -1,6 +1,6 @@
 # IONIS data spec: tables
 
-**IONIS Data Spec 5.0.0.** Changes are listed in [docs/spec/CHANGELOG.md](spec/CHANGELOG.md).
+**IONIS Data Spec 5.1.0.** Changes are listed in [docs/spec/CHANGELOG.md](spec/CHANGELOG.md).
 
 Generated from `docs/spec/*.yaml` by `docs/spec/specgen.py`. Don't edit this page; edit the YAML.
 The design behind it is in [IONIS-DATA-SPEC.md](IONIS-DATA-SPEC.md).
@@ -37,9 +37,15 @@ they hold no observations.
 | [`solar.dscovr_f1m_bronze`](#solardscovr_f1m_bronze) | bronze | active |
 | [`solar.dscovr_m1m_bronze`](#solardscovr_m1m_bronze) | bronze | active |
 | [`solar.goes_xrs_1m_bronze`](#solargoes_xrs_1m_bronze) | bronze | active |
+| [`solar.hp30_bronze`](#solarhp30_bronze) | bronze | active |
+| [`solar.hp30_versions`](#solarhp30_versions) | bronze | active |
 | [`solar.kp_bronze`](#solarkp_bronze) | bronze | active |
+| [`solar.kp_noaa_versions`](#solarkp_noaa_versions) | bronze | active |
+| [`solar.kp_versions`](#solarkp_versions) | bronze | active |
 | [`solar.sfi_bronze`](#solarsfi_bronze) | bronze | active |
+| [`solar.sfi_versions`](#solarsfi_versions) | bronze | active |
 | [`solar.ssn_bronze`](#solarssn_bronze) | bronze | active |
+| [`solar.ssn_versions`](#solarssn_versions) | bronze | active |
 | [`solar.silver`](#solarsilver) | silver | active |
 | [`solar.iri_lookup`](#solariri_lookup) | gold | active |
 | [`solar.ingest_log`](#solaringest_log) | meta | active |
@@ -1979,6 +1985,132 @@ MergeTree, partitioned by `toYear(observed_at)`, ordered by `(file_path, record_
 
 Not published itself.
 
+## `solar.hp30_bronze`
+
+**Layer:** bronze · **Status:** active · **Changed in:** 5.1.0
+
+Every line of GFZ's Hp30 and ap30 file: the half-hourly, open-ended member of the Hpo geomagnetic index family, since 1985. About 735,000 rows. Rebuilt as an exact copy of the file each run. Gives storm history finer than Kp's 3 hours (HamSCI review, #78 B6). CC BY 4.0: credit Geomagnetic Observatory Niemegk, GFZ; cite Yamazaki et al. (2024), doi:10.22541/essoar.171838396.68563140/v1, and Matzka et al. (2024), Geomagnetic Hpo index V. 3.0, GFZ Data Services, doi:10.5880/Hpo.0003.
+
+### Derived from
+
+- **GFZ Hp30 and ap30 complete series (kp.gfz.de/app/files/Hp30_ap30_complete_series.txt):** the whole file. Kept: the downloaded file, and a dated copy of each changed fetch.
+
+**Reproducible:** yes, from the file; every value equals its raw line
+
+### Writer
+
+ionis-apps solar-hp30-download then solar-hp30-ingest, daily (one fetch a day)
+
+| Today | Repo | Input | Scheduled |
+|---|---|---|---|
+| `solar-hp30-download` | IONIS-AI/ionis-apps | GFZ Hp30 file | yes |
+| `solar-hp30-ingest` | IONIS-AI/ionis-apps | the downloaded file | yes |
+
+### Consumers
+
+| Consumer | Use |
+|---|---|
+| solar.silver build (planned) | half-hourly geomagnetic activity |
+| the daily health check | freshness |
+
+### Storage
+
+MergeTree, partitioned by `none`, ordered by `(source_file, line_no)`. 
+
+### Columns
+
+| Column | Type | Unit | Meaning | Values | Empty / zero means | Checked against source |
+|---|---|---|---|---|---|---|
+| `observed_at` | Nullable(DateTime64(0, 'UTC')) | UTC | start of the 30-minute interval, UTC | on the 30-minute grid, 1985 on |  |  |
+| `hour_mid` | Nullable(Float32) |  | hh._m, interval midpoint hour | as sent |  |  |
+| `days` | Nullable(Float64) |  | days since 1932-01-01, interval start | as sent |  |  |
+| `days_mid` | Nullable(Float64) |  | days_m, interval midpoint | as sent |  |  |
+| `hp30` | Nullable(Float32) |  | Hp30; NULL where GFZ publishes -1.000 | 0 or more | NULL: GFZ publishes -1.000 (missing) |  |
+| `ap30` | Nullable(UInt16) |  | ap30; NULL where GFZ publishes -1 | as sent | NULL: GFZ publishes -1 |  |
+| `definitive` | Nullable(UInt8) |  | D: reserved by GFZ, currently always 0 | 0 |  |  |
+| `line_no` | UInt32 |  | line in the file | after the 30 comment lines |  |  |
+| `raw_line` | String |  | the line as the file holds it | ten fields |  |  |
+| `parse_error` | String |  | why the line could not be read | empty when it was |  |  |
+| `source_file` | LowCardinality(String) |  | source file name | Hp30_ap30_complete_series.txt |  |  |
+| `ingested_at` | DateTime |  | load time | not in the future |  |  |
+
+### Freshness
+
+- **Expected lag:** 1 day
+- **Check:** the newest interval is within a day
+
+### Reconciliation
+
+- Against **the GFZ file:** every data line loaded, and every value equals its raw line
+
+### Published
+
+Not published itself.
+
+## `solar.hp30_versions`
+
+**Layer:** bronze · **Status:** active · **Changed in:** 5.1.0
+
+Every version of GFZ's Hp30 and ap30 for each 30-minute interval, with when we first saw it. GFZ's D flag is reserved, so revisions are visible only here (#78, B6).
+
+### Derived from
+
+- **GFZ Hp30 and ap30 complete series:** every kept copy of the file, in fetch order. Kept: dated raw copies with their .meta.json, never overwritten.
+
+**Reproducible:** yes, from the kept copies (2026-12-11 on); versions before them are only what the first copy held
+
+### Writer
+
+ionis-apps solar-hp30-ingest, after each load of hp30_bronze
+
+| Today | Repo | Input | Scheduled |
+|---|---|---|---|
+| `solar-hp30-ingest` | IONIS-AI/ionis-apps | the downloaded file and its kept copy | yes |
+
+### Consumers
+
+| Consumer | Use |
+|---|---|
+| solar.silver build (planned) | the value as of each observation: the latest version with first_seen <= t |
+
+### Storage
+
+MergeTree, append-only: a load adds a row for a key only when its values differ from that key's latest version; nothing is updated or deleted, partitioned by `none`, ordered by `(observed_at, ingested_at)`. 
+
+### Columns
+
+| Column | Type | Unit | Meaning | Values | Empty / zero means | Checked against source |
+|---|---|---|---|---|---|---|
+| `observed_at` | DateTime64(0, 'UTC') | UTC | start of the 30-minute interval (hp30_bronze.observed_at) | on the 30-minute grid, 1985 on |  |  |
+| `hp30` | Nullable(Float32) |  | Hp30; NULL where GFZ publishes -1.000 | 0 or more (open-ended, unlike Kp) |  |  |
+| `ap30` | Nullable(UInt16) |  | ap30; NULL where GFZ publishes -1 | as sent |  |  |
+| `definitive` | Nullable(UInt8) |  | D, as sent: reserved by GFZ, currently always 0 | 0 |  |  |
+| `first_seen` | Nullable(DateTime('UTC')) | UTC | fetch time of the kept raw copy this version first appeared in: fetched_at from its .meta.json, or the HHMMSS of its name under the dated directory | 2026-12-11 or later; NULL when asof_known = 0 | NULL: the version was already in the first kept copy (SOURCE-1) |  |
+| `asof_known` | UInt8 |  | 1: first_seen is when the value reached us; 0: published at an unknown time before the first kept copy | 0, 1 |  |  |
+| `source_file` | String |  | the kept raw copy, relative to the raw directory | history/YYYY/MM/DD/HHMMSS-<file>.gz or live-history/YYYY/MM/DD/HHMMSS-<file>.gz |  |  |
+| `source_sha256` | String |  | SHA-256 of that copy's content, from its .meta.json or computed | 64 hex characters |  |  |
+| `ingested_at` | DateTime |  | load time | not in the future |  |  |
+
+### Defects: source (garbage in, handled by curation)
+
+| Id | What arrives | Columns | Rows | Curation |
+|---|---|---|--:|---|
+| SOURCE-1 | as-of unknown before the raw layer Dated raw copies of this feed are kept from the first Hp30 download (ionis-apps raw layer). Until then each download overwrote the last and the bronze table was replaced whole, so when a value first appeared, and what it was before a revision, is lost. Every version in the first kept copy is stored with first_seen NULL and asof_known = 0; source_file names that copy, so its fetch time is an upper bound. |  | all with asof_known = 0 versions | hindcast use is unaffected. An as-of (nowcast) join uses only asof_known = 1 versions, so it cannot reach a value whose interval ends before the first kept copy; a training row that needs one takes the latest version and is flagged hindcast. |
+
+### Freshness
+
+- **Expected lag:** as solar.hp30_bronze
+- **Check:** its newest version's first_seen is no older than the newest kept copy of the feed
+
+### Reconciliation
+
+- Against **the kept raw copies:** replaying every kept copy in fetch order reproduces the table; each copy's latest versions equal that copy's lines
+- Against **the bronze snapshot:** the latest version of every key equals the bronze row for that key
+
+### Published
+
+Not published itself.
+
 ## `solar.kp_bronze`
 
 **Layer:** bronze · **Status:** active · **Changed in:** 1.0.0
@@ -2036,6 +2168,134 @@ MergeTree, partitioned by `none`, ordered by `(source_file, line_no)`.
 ### Reconciliation
 
 - Against **the GFZ file:** every data line loaded, and every value equals its raw line
+
+### Published
+
+Not published itself.
+
+## `solar.kp_noaa_versions`
+
+**Layer:** bronze · **Status:** active · **Changed in:** 5.1.0
+
+Every version of NOAA SWPC's estimated planetary Kp, with when we first saw it: the nowcast a forecaster actually had, settling over the following hours. GFZ (kp_versions) is the source of record; this is the as-of view HamSCI's review asked for (#78, B6).
+
+### Derived from
+
+- **NOAA SWPC planetary K-index (7-day JSON):** every kept copy of the file, in fetch order. Kept: dated raw copies with their .meta.json, never overwritten.
+
+**Reproducible:** yes, from the kept copies (2026-12-11 on); versions before them are only what the first copy held
+
+### Writer
+
+ionis-apps solar-kp-noaa-versions, after each live fetch
+
+| Today | Repo | Input | Scheduled |
+|---|---|---|---|
+| `solar-kp-noaa-versions` | IONIS-AI/ionis-apps | the kept copies of noaa_kp_index.json | yes |
+
+### Consumers
+
+| Consumer | Use |
+|---|---|
+| solar.silver build (planned) | the value as of each observation: the latest version with first_seen <= t |
+
+### Storage
+
+MergeTree, append-only: a load adds a row for a key only when its values differ from that key's latest version; nothing is updated or deleted, partitioned by `none`, ordered by `(observed_at, ingested_at)`. 
+
+### Columns
+
+| Column | Type | Unit | Meaning | Values | Empty / zero means | Checked against source |
+|---|---|---|---|---|---|---|
+| `observed_at` | DateTime64(0, 'UTC') | UTC | time_tag: start of the 3-hour interval | on the 3-hour grid, the last 7 days of each copy |  |  |
+| `kp` | Nullable(Float32) |  | Kp, as sent | 0-9 |  |  |
+| `a_running` | Nullable(UInt16) |  | a_running, as sent | as sent |  |  |
+| `station_count` | Nullable(UInt8) |  | magnetometers in the estimate; rises as late data arrive | as sent |  |  |
+| `first_seen` | Nullable(DateTime('UTC')) | UTC | fetch time of the kept raw copy this version first appeared in: fetched_at from its .meta.json, or the HHMMSS of its name under the dated directory | 2026-12-11 or later; NULL when asof_known = 0 | NULL: the version was already in the first kept copy (SOURCE-1) |  |
+| `asof_known` | UInt8 |  | 1: first_seen is when the value reached us; 0: published at an unknown time before the first kept copy | 0, 1 |  |  |
+| `source_file` | String |  | the kept raw copy, relative to the raw directory | history/YYYY/MM/DD/HHMMSS-<file>.gz or live-history/YYYY/MM/DD/HHMMSS-<file>.gz |  |  |
+| `source_sha256` | String |  | SHA-256 of that copy's content, from its .meta.json or computed | 64 hex characters |  |  |
+| `ingested_at` | DateTime |  | load time | not in the future |  |  |
+
+### Defects: source (garbage in, handled by curation)
+
+| Id | What arrives | Columns | Rows | Curation |
+|---|---|---|--:|---|
+| SOURCE-1 | as-of unknown before the raw layer Dated raw copies of this feed are kept from 2026-12-11 (ionis-apps raw layer). Until then each download overwrote the last and the bronze table was replaced whole, so when a value first appeared, and what it was before a revision, is lost. Every version in the first kept copy is stored with first_seen NULL and asof_known = 0; source_file names that copy, so its fetch time is an upper bound. |  | all with asof_known = 0 versions | hindcast use is unaffected. An as-of (nowcast) join uses only asof_known = 1 versions, so it cannot reach a value whose interval ends before the first kept copy; a training row that needs one takes the latest version and is flagged hindcast. |
+
+### Freshness
+
+- **Expected lag:** as the NOAA Kp feed's copies
+- **Check:** its newest version's first_seen is no older than the newest kept copy of the feed
+
+### Reconciliation
+
+- Against **the kept raw copies:** replaying every kept copy in fetch order reproduces the table; each copy's latest versions equal that copy's lines
+- Against **the bronze snapshot:** the latest version of every key equals the bronze row for that key
+
+### Published
+
+Not published itself.
+
+## `solar.kp_versions`
+
+**Layer:** bronze · **Status:** active · **Changed in:** 5.1.0
+
+Every version of GFZ's Kp and ap for each 3-hour interval, with when we first saw it: provisional, then definitive. The value as of time t is the latest version first seen at or before t (KI7MT/ki7mt-ai-lab-devel#78, B6).
+
+### Derived from
+
+- **GFZ Potsdam Kp and ap since 1932:** every kept copy of the file, in fetch order. Kept: dated raw copies with their .meta.json, never overwritten.
+
+**Reproducible:** yes, from the kept copies (2026-12-11 on); versions before them are only what the first copy held
+
+### Writer
+
+ionis-apps solar-kp-ingest, after each load of kp_bronze
+
+| Today | Repo | Input | Scheduled |
+|---|---|---|---|
+| `solar-kp-ingest` | IONIS-AI/ionis-apps | the downloaded file and its kept copy | yes |
+
+### Consumers
+
+| Consumer | Use |
+|---|---|
+| solar.silver build (planned) | the value as of each observation: the latest version with first_seen <= t |
+
+### Storage
+
+MergeTree, append-only: a load adds a row for a key only when its values differ from that key's latest version; nothing is updated or deleted, partitioned by `none`, ordered by `(observed_at, ingested_at)`. 
+
+### Columns
+
+| Column | Type | Unit | Meaning | Values | Empty / zero means | Checked against source |
+|---|---|---|---|---|---|---|
+| `observed_at` | DateTime64(0, 'UTC') | UTC | start of the 3-hour interval (kp_bronze.observed_at) | on the 3-hour grid, 1932 on |  |  |
+| `kp` | Nullable(Float32) |  | Kp, real-valued; NULL where GFZ publishes -1 | 0-9 |  |  |
+| `ap` | Nullable(UInt16) |  | ap; NULL where GFZ publishes -1 | as sent |  |  |
+| `definitive` | Nullable(UInt8) |  | D: 1 definitive, 0 provisional | 0, 1 |  |  |
+| `first_seen` | Nullable(DateTime('UTC')) | UTC | fetch time of the kept raw copy this version first appeared in: fetched_at from its .meta.json, or the HHMMSS of its name under the dated directory | 2026-12-11 or later; NULL when asof_known = 0 | NULL: the version was already in the first kept copy (SOURCE-1) |  |
+| `asof_known` | UInt8 |  | 1: first_seen is when the value reached us; 0: published at an unknown time before the first kept copy | 0, 1 |  |  |
+| `source_file` | String |  | the kept raw copy, relative to the raw directory | history/YYYY/MM/DD/HHMMSS-<file>.gz or live-history/YYYY/MM/DD/HHMMSS-<file>.gz |  |  |
+| `source_sha256` | String |  | SHA-256 of that copy's content, from its .meta.json or computed | 64 hex characters |  |  |
+| `ingested_at` | DateTime |  | load time | not in the future |  |  |
+
+### Defects: source (garbage in, handled by curation)
+
+| Id | What arrives | Columns | Rows | Curation |
+|---|---|---|--:|---|
+| SOURCE-1 | as-of unknown before the raw layer Dated raw copies of this feed are kept from 2026-12-12 (ionis-apps raw layer). Until then each download overwrote the last and the bronze table was replaced whole, so when a value first appeared, and what it was before a revision, is lost. Every version in the first kept copy is stored with first_seen NULL and asof_known = 0; source_file names that copy, so its fetch time is an upper bound. |  | all with asof_known = 0 versions | hindcast use is unaffected. An as-of (nowcast) join uses only asof_known = 1 versions, so it cannot reach a value whose interval ends before the first kept copy; a training row that needs one takes the latest version and is flagged hindcast. |
+
+### Freshness
+
+- **Expected lag:** as solar.kp_bronze
+- **Check:** its newest version's first_seen is no older than the newest kept copy of the feed
+
+### Reconciliation
+
+- Against **the kept raw copies:** replaying every kept copy in fetch order reproduces the table; each copy's latest versions equal that copy's lines
+- Against **the bronze snapshot:** the latest version of every key equals the bronze row for that key
 
 ### Published
 
@@ -2109,6 +2369,70 @@ MergeTree, partitioned by `none`, ordered by `(source_file, line_no)`.
 
 Not published itself; the flux reaches the public through solar.silver and the signatures.
 
+## `solar.sfi_versions`
+
+**Layer:** bronze · **Status:** active · **Changed in:** 5.1.0
+
+Every version of each Penticton 10.7 cm flux measurement, with when we first saw it. Penticton has no definitive flag; a correction is a new version. The value as of time t is the latest version first seen at or before t (#78, B6).
+
+### Derived from
+
+- **Penticton 10.7 cm flux table:** every kept copy of the file, in fetch order. Kept: dated raw copies with their .meta.json, never overwritten.
+
+**Reproducible:** yes, from the kept copies (2026-12-11 on); versions before them are only what the first copy held
+
+### Writer
+
+ionis-apps solar-sfi-ingest, after each load of sfi_bronze
+
+| Today | Repo | Input | Scheduled |
+|---|---|---|---|
+| `solar-sfi-ingest` | IONIS-AI/ionis-apps | the downloaded file and its kept copy | yes |
+
+### Consumers
+
+| Consumer | Use |
+|---|---|
+| solar.silver build (planned) | the value as of each observation: the latest version with first_seen <= t |
+
+### Storage
+
+MergeTree, append-only: a load adds a row for a key only when its values differ from that key's latest version; nothing is updated or deleted, partitioned by `none`, ordered by `(observed_at, ingested_at)`. 
+
+### Columns
+
+| Column | Type | Unit | Meaning | Values | Empty / zero means | Checked against source |
+|---|---|---|---|---|---|---|
+| `observed_at` | DateTime | UTC | fluxdate + fluxtime (sfi_bronze.observed_at) | up to three a day, 2004-10-28 on |  |  |
+| `observed_flux` | Nullable(Float32) | sfu | fluxobsflux | as sent |  |  |
+| `adjusted_flux` | Nullable(Float32) | sfu | fluxadjflux, adjusted to 1 AU | as sent |  |  |
+| `ursi_flux` | Nullable(Float32) | sfu | fluxursi | as sent |  |  |
+| `first_seen` | Nullable(DateTime('UTC')) | UTC | fetch time of the kept raw copy this version first appeared in: fetched_at from its .meta.json, or the HHMMSS of its name under the dated directory | 2026-12-11 or later; NULL when asof_known = 0 | NULL: the version was already in the first kept copy (SOURCE-1) |  |
+| `asof_known` | UInt8 |  | 1: first_seen is when the value reached us; 0: published at an unknown time before the first kept copy | 0, 1 |  |  |
+| `source_file` | String |  | the kept raw copy, relative to the raw directory | history/YYYY/MM/DD/HHMMSS-<file>.gz or live-history/YYYY/MM/DD/HHMMSS-<file>.gz |  |  |
+| `source_sha256` | String |  | SHA-256 of that copy's content, from its .meta.json or computed | 64 hex characters |  |  |
+| `ingested_at` | DateTime |  | load time | not in the future |  |  |
+
+### Defects: source (garbage in, handled by curation)
+
+| Id | What arrives | Columns | Rows | Curation |
+|---|---|---|--:|---|
+| SOURCE-1 | as-of unknown before the raw layer Dated raw copies of this feed are kept from 2026-12-12 (ionis-apps raw layer). Until then each download overwrote the last and the bronze table was replaced whole, so when a value first appeared, and what it was before a revision, is lost. Every version in the first kept copy is stored with first_seen NULL and asof_known = 0; source_file names that copy, so its fetch time is an upper bound. |  | all with asof_known = 0 versions | hindcast use is unaffected. An as-of (nowcast) join uses only asof_known = 1 versions, so it cannot reach a value whose interval ends before the first kept copy; a training row that needs one takes the latest version and is flagged hindcast. |
+
+### Freshness
+
+- **Expected lag:** as solar.sfi_bronze
+- **Check:** its newest version's first_seen is no older than the newest kept copy of the feed
+
+### Reconciliation
+
+- Against **the kept raw copies:** replaying every kept copy in fetch order reproduces the table; each copy's latest versions equal that copy's lines
+- Against **the bronze snapshot:** the latest version of every key equals the bronze row for that key
+
+### Published
+
+Not published itself.
+
 ## `solar.ssn_bronze`
 
 **Layer:** bronze · **Status:** active · **Changed in:** 1.0.0
@@ -2165,6 +2489,71 @@ MergeTree, partitioned by `none`, ordered by `(source_file, line_no)`.
 ### Reconciliation
 
 - Against **the SIDC file:** every line loaded, and every value equals its raw line
+
+### Published
+
+Not published itself.
+
+## `solar.ssn_versions`
+
+**Layer:** bronze · **Status:** active · **Changed in:** 5.1.0
+
+Every version of SIDC's daily sunspot number, with when we first saw it: provisional, then definitive. The value as of time t is the latest version first seen at or before t (#78, B6).
+
+### Derived from
+
+- **SIDC daily total sunspot number:** every kept copy of the file, in fetch order. Kept: dated raw copies with their .meta.json, never overwritten.
+
+**Reproducible:** yes, from the kept copies (2026-12-11 on); versions before them are only what the first copy held
+
+### Writer
+
+ionis-apps solar-ssn-ingest, after each load of ssn_bronze
+
+| Today | Repo | Input | Scheduled |
+|---|---|---|---|
+| `solar-ssn-ingest` | IONIS-AI/ionis-apps | the downloaded file and its kept copy | yes |
+
+### Consumers
+
+| Consumer | Use |
+|---|---|
+| solar.silver build (planned) | the value as of each observation: the latest version with first_seen <= t |
+
+### Storage
+
+MergeTree, append-only: a load adds a row for a key only when its values differ from that key's latest version; nothing is updated or deleted, partitioned by `none`, ordered by `(observed_on, ingested_at)`. 
+
+### Columns
+
+| Column | Type | Unit | Meaning | Values | Empty / zero means | Checked against source |
+|---|---|---|---|---|---|---|
+| `observed_on` | Date32 | UTC | the day (ssn_bronze.observed_on) | 1818 on |  |  |
+| `ssn` | Nullable(Int16) |  | daily total sunspot number; NULL where SIDC publishes -1 | 0 or more |  |  |
+| `ssn_stddev` | Nullable(Float32) |  | its standard deviation | as sent |  |  |
+| `observations` | Nullable(UInt16) |  | number of observations | as sent |  |  |
+| `definitive` | Nullable(UInt8) |  | 1 definitive, 0 provisional | 0, 1 |  |  |
+| `first_seen` | Nullable(DateTime('UTC')) | UTC | fetch time of the kept raw copy this version first appeared in: fetched_at from its .meta.json, or the HHMMSS of its name under the dated directory | 2026-12-11 or later; NULL when asof_known = 0 | NULL: the version was already in the first kept copy (SOURCE-1) |  |
+| `asof_known` | UInt8 |  | 1: first_seen is when the value reached us; 0: published at an unknown time before the first kept copy | 0, 1 |  |  |
+| `source_file` | String |  | the kept raw copy, relative to the raw directory | history/YYYY/MM/DD/HHMMSS-<file>.gz or live-history/YYYY/MM/DD/HHMMSS-<file>.gz |  |  |
+| `source_sha256` | String |  | SHA-256 of that copy's content, from its .meta.json or computed | 64 hex characters |  |  |
+| `ingested_at` | DateTime |  | load time | not in the future |  |  |
+
+### Defects: source (garbage in, handled by curation)
+
+| Id | What arrives | Columns | Rows | Curation |
+|---|---|---|--:|---|
+| SOURCE-1 | as-of unknown before the raw layer Dated raw copies of this feed are kept from 2026-12-11 (ionis-apps raw layer). Until then each download overwrote the last and the bronze table was replaced whole, so when a value first appeared, and what it was before a revision, is lost. Every version in the first kept copy is stored with first_seen NULL and asof_known = 0; source_file names that copy, so its fetch time is an upper bound. |  | all with asof_known = 0 versions | hindcast use is unaffected. An as-of (nowcast) join uses only asof_known = 1 versions, so it cannot reach a value whose interval ends before the first kept copy; a training row that needs one takes the latest version and is flagged hindcast. |
+
+### Freshness
+
+- **Expected lag:** as solar.ssn_bronze
+- **Check:** its newest version's first_seen is no older than the newest kept copy of the feed
+
+### Reconciliation
+
+- Against **the kept raw copies:** replaying every kept copy in fetch order reproduces the table; each copy's latest versions equal that copy's lines
+- Against **the bronze snapshot:** the latest version of every key equals the bronze row for that key
 
 ### Published
 

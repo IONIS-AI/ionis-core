@@ -4,6 +4,20 @@ Versions follow the rule in [README.md](README.md#versions): patch for wording o
 a new table, column, defect or planned target, major when an existing column's meaning or a layer
 rule changes.
 
+## 5.1.0 (2026-12)
+
+Solar values as of when we first saw them (KI7MT/ki7mt-ai-lab-devel#78, B6). A daily index joined
+by date leaks later revisions into training rows (HamSCI's review of the V28 plan); these tables keep
+every version with its first-seen fetch time. Minor: new tables.
+- New solar.kp_versions, solar.sfi_versions, solar.ssn_versions, solar.hp30_versions and
+  solar.kp_noaa_versions: append-only; a load adds a row for a key only when its values differ
+  from that key's latest version. first_seen is the fetch time of the kept raw copy.
+- SOURCE-1 on each: as-of unknown before the raw layer (dated copies from 2026-12-11/12). Versions
+  in the first kept copy have first_seen NULL and asof_known = 0; hindcast only.
+- New solar.hp30_bronze: GFZ Hp30 and ap30 since 1985, every line a row, rebuilt each run.
+  CC BY 4.0; credits and citations in its entry.
+- solar.kp_noaa_versions is NOAA SWPC's estimated Kp, the nowcast; GFZ stays the source of record.
+
 ## 5.0.0 (2026-12)
 
 wspr.bronze is the table wspr-reload builds (KI7MT/ki7mt-ai-lab-devel#78), swapped in for the
