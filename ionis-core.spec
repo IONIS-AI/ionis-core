@@ -13,8 +13,9 @@ BuildArch:      noarch
 Obsoletes:      ki7mt-ai-lab-core < 3.0.0
 Provides:       ki7mt-ai-lab-core = %{version}-%{release}
 
-Requires:       clickhouse-server >= 23.0
-Requires:       clickhouse-client >= 23.0
+# 26: the release src/54-solar_asof_versions.sql (Date32, DateTime64(3) keys) was proven on (#78:B6).
+Requires:       clickhouse-server >= 26.0
+Requires:       clickhouse-client >= 26.0
 
 %description
 Core database schemas and initialization scripts for the IONIS
