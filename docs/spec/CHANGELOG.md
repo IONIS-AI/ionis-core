@@ -9,7 +9,10 @@ rule changes.
 Wording, for the ionis-apps change that writes the versions tables (KI7MT/ki7mt-ai-lab-devel#78, B6).
 - The writer of all five versions tables is ionis-apps `solar-versions`, one program reading the
   kept copies in fetch order (hourly at :50; the backfill is the same program), not the bronze
-  ingesters as 5.1.0 had it.
+  ingesters as 5.1.0 had it; solar.ingest_log and the DDL header say the same. Expected lag
+  includes up to an hour for that run.
+- SOURCE-1 on each: a baseline value is valid from its stored first_seen (for a legacy copy, the
+  recorded fetch time + 5 min 1 s), never from the recorded fetch time.
 - solar.kp_noaa_versions names its hole: 2026-12-11 00:00:52Z to 06:45:07Z, where only the unused
   live-history/ snapshots exist; a revision NOAA made in those hours has no version of its own.
 - The package requires ClickHouse 26 or later, the version the versions DDL was proven on.

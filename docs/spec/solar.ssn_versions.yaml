@@ -99,9 +99,9 @@ defects:
     detail: Dated raw copies of this feed are kept from 2026-12-11 (ionis-apps raw layer). Until then each
       download overwrote the last and the bronze table was replaced whole, so when a value first appeared,
       and what it was before a revision, is lost. Every version in the first kept copy is stored with asof_known
-      = 0 and first_seen = that copy's fetch time, an upper bound on when it was published.
+      = 0 and first_seen = that copy's receipt bound (for a copy kept before the downloaders' fix, its recorded fetch time + 5 min 1 s), an upper bound on when it was published.
     curation: 'hindcast use is unaffected. An as-of join takes the latest version with first_seen <= t, asof_known
-      0 or 1: a baseline value is valid from the first copy''s fetch time on. An observation before the first
+      0 or 1: a baseline value is valid from its stored first_seen on, never from the copy''s recorded fetch time. An observation before the first
       kept copy has no as-of value; silver takes the latest version and flags the row hindcast.'
 freshness:
   expected_lag: 'as solar.ssn_bronze, plus up to an hour: solar-versions runs hourly at :50'
