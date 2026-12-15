@@ -3,7 +3,7 @@
 table: solar.kp_noaa_versions
 layer: bronze
 status: active
-changed_in: 5.1.1
+changed_in: 5.2.0
 summary: 'Every version of NOAA SWPC''s estimated planetary Kp, with when we first saw it: the nowcast a forecaster
   actually had, settling over the following hours. GFZ (kp_versions) is the source of record; this is the as-of
   view HamSCI''s review asked for (#78, B6).'
@@ -102,7 +102,8 @@ defects:
       = 0 and first_seen = that copy's receipt bound (for a copy kept before the downloaders' fix, its recorded fetch time + 5 min 1 s), an upper bound on when it was published.
     curation: 'hindcast use is unaffected. An as-of join takes the latest version with first_seen <= t, asof_known
       0 or 1: a baseline value is valid from its stored first_seen on, never from the copy''s recorded fetch time. An observation with no version first_seen <= its time
-      has no as-of value; silver takes the latest version and flags the row hindcast.'
+      has no as-of value; silver takes the latest version, if one exists, and flags the row hindcast;
+      with none, the value stays NULL.'
 freshness:
   expected_lag: 'as the NOAA Kp feed''s copies, plus up to an hour: solar-versions runs hourly at :50'
   check: 'the newest kept copy of the feed has a row in solar.ingest_log (copies processed, not values changed:

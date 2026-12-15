@@ -1,6 +1,6 @@
 # IONIS data spec: tables
 
-**IONIS Data Spec 5.1.1.** Changes are listed in [docs/spec/CHANGELOG.md](spec/CHANGELOG.md).
+**IONIS Data Spec 5.2.0.** Changes are listed in [docs/spec/CHANGELOG.md](spec/CHANGELOG.md).
 
 Generated from `docs/spec/*.yaml` by `docs/spec/specgen.py`. Don't edit this page; edit the YAML.
 The design behind it is in [IONIS-DATA-SPEC.md](IONIS-DATA-SPEC.md).
@@ -2044,7 +2044,7 @@ Not published itself.
 
 ## `solar.hp30_versions`
 
-**Layer:** bronze · **Status:** active · **Changed in:** 5.1.1
+**Layer:** bronze · **Status:** active · **Changed in:** 5.2.0
 
 Every version of GFZ's Hp30 and ap30 for each 30-minute interval, with when we first saw it. GFZ's D flag is reserved, so revisions are visible only here (#78, B6).
 
@@ -2088,7 +2088,7 @@ MergeTree, append-only: a load adds a row for a key only when its values differ 
 
 | Id | What arrives | Columns | Rows | Curation |
 |---|---|---|--:|---|
-| SOURCE-1 | as-of unknown before the raw layer Dated raw copies of this feed are kept from the first Hp30 download (ionis-apps raw layer). Until then each download overwrote the last and the bronze table was replaced whole, so when a value first appeared, and what it was before a revision, is lost. Every version in the first kept copy is stored with asof_known = 0 and first_seen = that copy's receipt bound (for a copy kept before the downloaders' fix, its recorded fetch time + 5 min 1 s), an upper bound on when it was published. |  | all with asof_known = 0 versions | hindcast use is unaffected. An as-of join takes the latest version with first_seen <= t, asof_known 0 or 1: a baseline value is valid from its stored first_seen on, never from the copy's recorded fetch time. An observation with no version first_seen <= its time has no as-of value; silver takes the latest version and flags the row hindcast. |
+| SOURCE-1 | as-of unknown before the raw layer Dated raw copies of this feed are kept from the first Hp30 download (ionis-apps raw layer). Until then each download overwrote the last and the bronze table was replaced whole, so when a value first appeared, and what it was before a revision, is lost. Every version in the first kept copy is stored with asof_known = 0 and first_seen = that copy's receipt bound (for a copy kept before the downloaders' fix, its recorded fetch time + 5 min 1 s), an upper bound on when it was published. |  | all with asof_known = 0 versions | hindcast use is unaffected. An as-of join takes the latest version with first_seen <= t, asof_known 0 or 1: a baseline value is valid from its stored first_seen on, never from the copy's recorded fetch time. An observation with no version first_seen <= its time has no as-of value; silver takes the latest version, if one exists, and flags the row hindcast; with none, the value stays NULL. |
 
 ### Freshness
 
@@ -2168,7 +2168,7 @@ Not published itself.
 
 ## `solar.kp_noaa_versions`
 
-**Layer:** bronze · **Status:** active · **Changed in:** 5.1.1
+**Layer:** bronze · **Status:** active · **Changed in:** 5.2.0
 
 Every version of NOAA SWPC's estimated planetary Kp, with when we first saw it: the nowcast a forecaster actually had, settling over the following hours. GFZ (kp_versions) is the source of record; this is the as-of view HamSCI's review asked for (#78, B6).
 
@@ -2212,7 +2212,7 @@ MergeTree, append-only: a load adds a row for a key only when its values differ 
 
 | Id | What arrives | Columns | Rows | Curation |
 |---|---|---|--:|---|
-| SOURCE-1 | as-of unknown before the raw layer Dated raw copies of this feed are kept from 2026-12-11 (ionis-apps raw layer). Until then each download overwrote the last and the bronze table was replaced whole, so when a value first appeared, and what it was before a revision, is lost. Every version in the first kept copy is stored with asof_known = 0 and first_seen = that copy's receipt bound (for a copy kept before the downloaders' fix, its recorded fetch time + 5 min 1 s), an upper bound on when it was published. |  | all with asof_known = 0 versions | hindcast use is unaffected. An as-of join takes the latest version with first_seen <= t, asof_known 0 or 1: a baseline value is valid from its stored first_seen on, never from the copy's recorded fetch time. An observation with no version first_seen <= its time has no as-of value; silver takes the latest version and flags the row hindcast. |
+| SOURCE-1 | as-of unknown before the raw layer Dated raw copies of this feed are kept from 2026-12-11 (ionis-apps raw layer). Until then each download overwrote the last and the bronze table was replaced whole, so when a value first appeared, and what it was before a revision, is lost. Every version in the first kept copy is stored with asof_known = 0 and first_seen = that copy's receipt bound (for a copy kept before the downloaders' fix, its recorded fetch time + 5 min 1 s), an upper bound on when it was published. |  | all with asof_known = 0 versions | hindcast use is unaffected. An as-of join takes the latest version with first_seen <= t, asof_known 0 or 1: a baseline value is valid from its stored first_seen on, never from the copy's recorded fetch time. An observation with no version first_seen <= its time has no as-of value; silver takes the latest version, if one exists, and flags the row hindcast; with none, the value stays NULL. |
 
 ### Freshness
 
@@ -2230,7 +2230,7 @@ Not published itself.
 
 ## `solar.kp_versions`
 
-**Layer:** bronze · **Status:** active · **Changed in:** 5.1.1
+**Layer:** bronze · **Status:** active · **Changed in:** 5.2.0
 
 Every version of GFZ's Kp and ap for each 3-hour interval, with when we first saw it: provisional, then definitive. The value as of time t is the latest version first seen at or before t (KI7MT/ki7mt-ai-lab-devel#78, B6).
 
@@ -2274,7 +2274,7 @@ MergeTree, append-only: a load adds a row for a key only when its values differ 
 
 | Id | What arrives | Columns | Rows | Curation |
 |---|---|---|--:|---|
-| SOURCE-1 | as-of unknown before the raw layer Dated raw copies of this feed are kept from 2026-12-12 (ionis-apps raw layer). Until then each download overwrote the last and the bronze table was replaced whole, so when a value first appeared, and what it was before a revision, is lost. Every version in the first kept copy is stored with asof_known = 0 and first_seen = that copy's receipt bound (for a copy kept before the downloaders' fix, its recorded fetch time + 5 min 1 s), an upper bound on when it was published. |  | all with asof_known = 0 versions | hindcast use is unaffected. An as-of join takes the latest version with first_seen <= t, asof_known 0 or 1: a baseline value is valid from its stored first_seen on, never from the copy's recorded fetch time. An observation with no version first_seen <= its time has no as-of value; silver takes the latest version and flags the row hindcast. |
+| SOURCE-1 | as-of unknown before the raw layer Dated raw copies of this feed are kept from 2026-12-12 (ionis-apps raw layer). Until then each download overwrote the last and the bronze table was replaced whole, so when a value first appeared, and what it was before a revision, is lost. Every version in the first kept copy is stored with asof_known = 0 and first_seen = that copy's receipt bound (for a copy kept before the downloaders' fix, its recorded fetch time + 5 min 1 s), an upper bound on when it was published. |  | all with asof_known = 0 versions | hindcast use is unaffected. An as-of join takes the latest version with first_seen <= t, asof_known 0 or 1: a baseline value is valid from its stored first_seen on, never from the copy's recorded fetch time. An observation with no version first_seen <= its time has no as-of value; silver takes the latest version, if one exists, and flags the row hindcast; with none, the value stays NULL. |
 
 ### Freshness
 
@@ -2360,7 +2360,7 @@ Not published itself; the flux reaches the public through solar.silver and the s
 
 ## `solar.sfi_versions`
 
-**Layer:** bronze · **Status:** active · **Changed in:** 5.1.1
+**Layer:** bronze · **Status:** active · **Changed in:** 5.2.0
 
 Every version of each Penticton 10.7 cm flux measurement, with when we first saw it. Penticton has no definitive flag; a correction is a new version. A measurement is (observed_at, julian, carrington): Penticton has published two readings in one rounded hour 49 times, and 13 with the same julian too. The value as of time t is the latest version first seen at or before t (#78, B6).
 
@@ -2406,7 +2406,7 @@ MergeTree, append-only: a load adds a row for a key only when its values differ 
 
 | Id | What arrives | Columns | Rows | Curation |
 |---|---|---|--:|---|
-| SOURCE-1 | as-of unknown before the raw layer Dated raw copies of this feed are kept from 2026-12-12 (ionis-apps raw layer). Until then each download overwrote the last and the bronze table was replaced whole, so when a value first appeared, and what it was before a revision, is lost. Every version in the first kept copy is stored with asof_known = 0 and first_seen = that copy's receipt bound (for a copy kept before the downloaders' fix, its recorded fetch time + 5 min 1 s), an upper bound on when it was published. |  | all with asof_known = 0 versions | hindcast use is unaffected. An as-of join takes the latest version with first_seen <= t, asof_known 0 or 1: a baseline value is valid from its stored first_seen on, never from the copy's recorded fetch time. An observation with no version first_seen <= its time has no as-of value; silver takes the latest version and flags the row hindcast. |
+| SOURCE-1 | as-of unknown before the raw layer Dated raw copies of this feed are kept from 2026-12-12 (ionis-apps raw layer). Until then each download overwrote the last and the bronze table was replaced whole, so when a value first appeared, and what it was before a revision, is lost. Every version in the first kept copy is stored with asof_known = 0 and first_seen = that copy's receipt bound (for a copy kept before the downloaders' fix, its recorded fetch time + 5 min 1 s), an upper bound on when it was published. |  | all with asof_known = 0 versions | hindcast use is unaffected. An as-of join takes the latest version with first_seen <= t, asof_known 0 or 1: a baseline value is valid from its stored first_seen on, never from the copy's recorded fetch time. An observation with no version first_seen <= its time has no as-of value; silver takes the latest version, if one exists, and flags the row hindcast; with none, the value stays NULL. |
 
 ### Freshness
 
@@ -2485,7 +2485,7 @@ Not published itself.
 
 ## `solar.ssn_versions`
 
-**Layer:** bronze · **Status:** active · **Changed in:** 5.1.1
+**Layer:** bronze · **Status:** active · **Changed in:** 5.2.0
 
 Every version of SIDC's daily sunspot number, with when we first saw it: provisional, then definitive. The value as of time t is the latest version first seen at or before t (#78, B6).
 
@@ -2530,7 +2530,7 @@ MergeTree, append-only: a load adds a row for a key only when its values differ 
 
 | Id | What arrives | Columns | Rows | Curation |
 |---|---|---|--:|---|
-| SOURCE-1 | as-of unknown before the raw layer Dated raw copies of this feed are kept from 2026-12-11 (ionis-apps raw layer). Until then each download overwrote the last and the bronze table was replaced whole, so when a value first appeared, and what it was before a revision, is lost. Every version in the first kept copy is stored with asof_known = 0 and first_seen = that copy's receipt bound (for a copy kept before the downloaders' fix, its recorded fetch time + 5 min 1 s), an upper bound on when it was published. |  | all with asof_known = 0 versions | hindcast use is unaffected. An as-of join takes the latest version with first_seen <= t, asof_known 0 or 1: a baseline value is valid from its stored first_seen on, never from the copy's recorded fetch time. An observation with no version first_seen <= its time has no as-of value; silver takes the latest version and flags the row hindcast. |
+| SOURCE-1 | as-of unknown before the raw layer Dated raw copies of this feed are kept from 2026-12-11 (ionis-apps raw layer). Until then each download overwrote the last and the bronze table was replaced whole, so when a value first appeared, and what it was before a revision, is lost. Every version in the first kept copy is stored with asof_known = 0 and first_seen = that copy's receipt bound (for a copy kept before the downloaders' fix, its recorded fetch time + 5 min 1 s), an upper bound on when it was published. |  | all with asof_known = 0 versions | hindcast use is unaffected. An as-of join takes the latest version with first_seen <= t, asof_known 0 or 1: a baseline value is valid from its stored first_seen on, never from the copy's recorded fetch time. An observation with no version first_seen <= its time has no as-of value; silver takes the latest version, if one exists, and flags the row hindcast; with none, the value stays NULL. |
 
 ### Freshness
 
@@ -2697,7 +2697,7 @@ ReplacingMergeTree, partitioned by `none`, ordered by `(grid_4, hour, month, sfi
 
 ## `solar.ingest_log`
 
-**Layer:** meta · **Status:** active · **Changed in:** 5.1.1
+**Layer:** meta · **Status:** active · **Changed in:** 5.2.0
 
 The load log for the DSCOVR archive and GOES X-ray tables, one row per file loaded, and for the solar *_versions loaders, one row per kept raw copy processed (5.1.0,
 

@@ -3,7 +3,7 @@
 table: solar.sfi_versions
 layer: bronze
 status: active
-changed_in: 5.1.1
+changed_in: 5.2.0
 summary: 'Every version of each Penticton 10.7 cm flux measurement, with when we first saw it. Penticton has
   no definitive flag; a correction is a new version. A measurement is (observed_at, julian, carrington): Penticton
   has published two readings in one rounded hour 49 times, and 13 with the same julian too. The value as of
@@ -113,7 +113,8 @@ defects:
       = 0 and first_seen = that copy's receipt bound (for a copy kept before the downloaders' fix, its recorded fetch time + 5 min 1 s), an upper bound on when it was published.
     curation: 'hindcast use is unaffected. An as-of join takes the latest version with first_seen <= t, asof_known
       0 or 1: a baseline value is valid from its stored first_seen on, never from the copy''s recorded fetch time. An observation with no version first_seen <= its time
-      has no as-of value; silver takes the latest version and flags the row hindcast.'
+      has no as-of value; silver takes the latest version, if one exists, and flags the row hindcast;
+      with none, the value stays NULL.'
 freshness:
   expected_lag: 'as solar.sfi_bronze, plus up to an hour: solar-versions runs hourly at :50'
   check: 'the newest kept copy of the feed has a row in solar.ingest_log (copies processed, not values changed:
