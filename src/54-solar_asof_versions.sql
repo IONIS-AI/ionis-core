@@ -2,8 +2,8 @@
 -- File.........: 54-solar_asof_versions.sql
 -- Description..: Solar values as of when we first saw them (row versions), and GFZ Hp30
 -- Engine.......: MergeTree, append-only (versions); MergeTree via staging + EXCHANGE (hp30_bronze)
--- Population...: solar-kp-ingest, solar-sfi-ingest, solar-ssn-ingest, solar-hp30-ingest,
---                solar-kp-noaa-versions (ionis-apps), and their backfill from the kept copies
+-- Population...: the five *_versions tables: solar-versions (ionis-apps), hourly and as the
+--                backfill from the kept copies. solar.hp30_bronze: solar-hp30-ingest, daily
 --
 -- WHY (KI7MT/ki7mt-ai-lab-devel#78:B6). A daily index published for a day is not what a
 -- forecaster had on that day: GFZ's Kp is provisional and later definitive, SIDC revises

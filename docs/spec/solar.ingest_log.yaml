@@ -3,15 +3,15 @@
 table: solar.ingest_log
 layer: meta
 status: active
-changed_in: 5.1.0
+changed_in: 5.2.0
 summary: The load log for the DSCOVR archive and GOES X-ray tables, one row per file loaded, and for the
   solar *_versions loaders, one row per kept raw copy processed (5.1.0, #78 B6), even when it adds no version.
 derived_from:
   tables: []
   reproducible: no; it records loads as they happen
 writer:
-  target: dscovr-archive-ingest, goes-xrs-ingest, and the *_versions loaders (solar-kp-ingest, solar-sfi-ingest,
-    solar-ssn-ingest, solar-hp30-ingest, solar-kp-noaa-versions), which ship with the ionis-apps B6 change
+  target: dscovr-archive-ingest, goes-xrs-ingest, and solar-versions (one row per kept copy it processes, for
+    all five *_versions tables), which ships with the ionis-apps B6 change
   today:
   - program: dscovr-archive-ingest
     repo: IONIS-AI/ionis-apps
