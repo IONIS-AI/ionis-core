@@ -3,7 +3,7 @@
 table: solar.kp_versions
 layer: bronze
 status: active
-changed_in: 5.1.0
+changed_in: 5.1.1
 summary: 'Every version of GFZ''s Kp and ap for each 3-hour interval, with when we first saw it: provisional,
   then definitive. The value as of time t is the latest version first seen at or before t (KI7MT/ki7mt-ai-lab-devel#78,
   B6).'
@@ -100,7 +100,7 @@ defects:
       0 or 1: a baseline value is valid from the first copy''s fetch time on. An observation before the first
       kept copy has no as-of value; silver takes the latest version and flags the row hindcast.'
 freshness:
-  expected_lag: as solar.kp_bronze
+  expected_lag: 'as solar.kp_bronze, plus up to an hour: solar-versions runs hourly at :50'
   check: 'the newest kept copy of the feed has a row in solar.ingest_log (copies processed, not values changed:
     an unchanged copy adds no version)'
 reconciliation:
