@@ -1,5 +1,5 @@
 Name:           ionis-core
-Version:        4.13.0
+Version:        4.14.0
 Release:        1%{?dist}
 Summary:        Core database schemas for the IONIS propagation analysis system
 
@@ -112,6 +112,13 @@ echo "------------------------------------------------------------"
 %{_datadir}/%{name}/pg/*.sql
 
 %changelog
+* Tue Dec 15 2026 KI7MT <ki7mt@yahoo.com> - 4.14.0-1
+- IONIS Data Spec 5.2.0: solar as-of history. src/54 adds solar.kp_versions, sfi_versions,
+  ssn_versions, kp_noaa_versions, hp30_versions (append-only, one row per change, first_seen =
+  receipt) and solar.hp30_bronze. Writers: solar-versions and solar-hp30-ingest (ionis-apps 4.20.0);
+  solar.ingest_log's writer is solar-versions.
+- Requires clickhouse-server and clickhouse-client >= 26.0 (src/54 uses Date32 and DateTime64(3)
+  keys and was proven on 26).
 * Mon Dec 14 2026 KI7MT <ki7mt@yahoo.com> - 4.13.0-1
 - IONIS Data Spec 5.0.0: wspr.bronze is the table wspr-reload builds (19 columns): frequency in
   Hz, frequency_precision, source, version String, code Int8, partitioned by UTC month. Writers:
