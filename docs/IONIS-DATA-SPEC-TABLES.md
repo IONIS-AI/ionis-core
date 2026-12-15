@@ -2044,7 +2044,7 @@ Not published itself.
 
 ## `solar.hp30_versions`
 
-**Layer:** bronze · **Status:** active · **Changed in:** 5.1.0
+**Layer:** bronze · **Status:** active · **Changed in:** 5.1.1
 
 Every version of GFZ's Hp30 and ap30 for each 30-minute interval, with when we first saw it. GFZ's D flag is reserved, so revisions are visible only here (#78, B6).
 
@@ -2092,7 +2092,7 @@ MergeTree, append-only: a load adds a row for a key only when its values differ 
 
 ### Freshness
 
-- **Expected lag:** as solar.hp30_bronze
+- **Expected lag:** as solar.hp30_bronze, plus up to an hour: solar-versions runs hourly at :50
 - **Check:** the newest kept copy of the feed has a row in solar.ingest_log (copies processed, not values changed: an unchanged copy adds no version)
 
 ### Reconciliation
@@ -2168,7 +2168,7 @@ Not published itself.
 
 ## `solar.kp_noaa_versions`
 
-**Layer:** bronze · **Status:** active · **Changed in:** 5.1.0
+**Layer:** bronze · **Status:** active · **Changed in:** 5.1.1
 
 Every version of NOAA SWPC's estimated planetary Kp, with when we first saw it: the nowcast a forecaster actually had, settling over the following hours. GFZ (kp_versions) is the source of record; this is the as-of view HamSCI's review asked for (#78, B6).
 
@@ -2216,7 +2216,7 @@ MergeTree, append-only: a load adds a row for a key only when its values differ 
 
 ### Freshness
 
-- **Expected lag:** as the NOAA Kp feed's copies
+- **Expected lag:** as the NOAA Kp feed's copies, plus up to an hour: solar-versions runs hourly at :50
 - **Check:** the newest kept copy of the feed has a row in solar.ingest_log (copies processed, not values changed: an unchanged copy adds no version)
 
 ### Reconciliation
@@ -2230,7 +2230,7 @@ Not published itself.
 
 ## `solar.kp_versions`
 
-**Layer:** bronze · **Status:** active · **Changed in:** 5.1.0
+**Layer:** bronze · **Status:** active · **Changed in:** 5.1.1
 
 Every version of GFZ's Kp and ap for each 3-hour interval, with when we first saw it: provisional, then definitive. The value as of time t is the latest version first seen at or before t (KI7MT/ki7mt-ai-lab-devel#78, B6).
 
@@ -2278,7 +2278,7 @@ MergeTree, append-only: a load adds a row for a key only when its values differ 
 
 ### Freshness
 
-- **Expected lag:** as solar.kp_bronze
+- **Expected lag:** as solar.kp_bronze, plus up to an hour: solar-versions runs hourly at :50
 - **Check:** the newest kept copy of the feed has a row in solar.ingest_log (copies processed, not values changed: an unchanged copy adds no version)
 
 ### Reconciliation
@@ -2360,7 +2360,7 @@ Not published itself; the flux reaches the public through solar.silver and the s
 
 ## `solar.sfi_versions`
 
-**Layer:** bronze · **Status:** active · **Changed in:** 5.1.0
+**Layer:** bronze · **Status:** active · **Changed in:** 5.1.1
 
 Every version of each Penticton 10.7 cm flux measurement, with when we first saw it. Penticton has no definitive flag; a correction is a new version. A measurement is (observed_at, julian, carrington): Penticton has published two readings in one rounded hour 49 times, and 13 with the same julian too. The value as of time t is the latest version first seen at or before t (#78, B6).
 
@@ -2410,7 +2410,7 @@ MergeTree, append-only: a load adds a row for a key only when its values differ 
 
 ### Freshness
 
-- **Expected lag:** as solar.sfi_bronze
+- **Expected lag:** as solar.sfi_bronze, plus up to an hour: solar-versions runs hourly at :50
 - **Check:** the newest kept copy of the feed has a row in solar.ingest_log (copies processed, not values changed: an unchanged copy adds no version)
 
 ### Reconciliation
@@ -2485,7 +2485,7 @@ Not published itself.
 
 ## `solar.ssn_versions`
 
-**Layer:** bronze · **Status:** active · **Changed in:** 5.1.0
+**Layer:** bronze · **Status:** active · **Changed in:** 5.1.1
 
 Every version of SIDC's daily sunspot number, with when we first saw it: provisional, then definitive. The value as of time t is the latest version first seen at or before t (#78, B6).
 
@@ -2534,7 +2534,7 @@ MergeTree, append-only: a load adds a row for a key only when its values differ 
 
 ### Freshness
 
-- **Expected lag:** as solar.ssn_bronze
+- **Expected lag:** as solar.ssn_bronze, plus up to an hour: solar-versions runs hourly at :50
 - **Check:** the newest kept copy of the feed has a row in solar.ingest_log (copies processed, not values changed: an unchanged copy adds no version)
 
 ### Reconciliation
