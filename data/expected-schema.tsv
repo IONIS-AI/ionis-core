@@ -332,7 +332,7 @@ solar.hp30_versions	ap30	Nullable(UInt16)
 solar.hp30_versions	definitive	Nullable(UInt8)	
 solar.hp30_versions	withdrawn	UInt8	
 solar.hp30_versions	copy_order	DateTime64(3, 'UTC')	
-solar.hp30_versions	first_seen	DateTime('UTC')	
+solar.hp30_versions	first_seen	DateTime64(3, 'UTC')	
 solar.hp30_versions	asof_known	UInt8	
 solar.hp30_versions	source_file	String	
 solar.hp30_versions	source_sha256	String	
@@ -370,7 +370,7 @@ solar.kp_noaa_versions	a_running	Nullable(UInt16)
 solar.kp_noaa_versions	station_count	Nullable(UInt8)	
 solar.kp_noaa_versions	withdrawn	UInt8	
 solar.kp_noaa_versions	copy_order	DateTime64(3, 'UTC')	
-solar.kp_noaa_versions	first_seen	DateTime('UTC')	
+solar.kp_noaa_versions	first_seen	DateTime64(3, 'UTC')	
 solar.kp_noaa_versions	asof_known	UInt8	
 solar.kp_noaa_versions	source_file	String	
 solar.kp_noaa_versions	source_sha256	String	
@@ -381,7 +381,7 @@ solar.kp_versions	ap	Nullable(UInt16)
 solar.kp_versions	definitive	Nullable(UInt8)	
 solar.kp_versions	withdrawn	UInt8	
 solar.kp_versions	copy_order	DateTime64(3, 'UTC')	
-solar.kp_versions	first_seen	DateTime('UTC')	
+solar.kp_versions	first_seen	DateTime64(3, 'UTC')	
 solar.kp_versions	asof_known	UInt8	
 solar.kp_versions	source_file	String	
 solar.kp_versions	source_sha256	String	
@@ -404,7 +404,7 @@ solar.sfi_versions	adjusted_flux	Nullable(Float32)
 solar.sfi_versions	ursi_flux	Nullable(Float32)	
 solar.sfi_versions	withdrawn	UInt8	
 solar.sfi_versions	copy_order	DateTime64(3, 'UTC')	
-solar.sfi_versions	first_seen	DateTime('UTC')	
+solar.sfi_versions	first_seen	DateTime64(3, 'UTC')	
 solar.sfi_versions	asof_known	UInt8	
 solar.sfi_versions	source_file	String	
 solar.sfi_versions	source_sha256	String	
@@ -436,7 +436,7 @@ solar.ssn_versions	observations	Nullable(UInt16)
 solar.ssn_versions	definitive	Nullable(UInt8)	
 solar.ssn_versions	withdrawn	UInt8	
 solar.ssn_versions	copy_order	DateTime64(3, 'UTC')	
-solar.ssn_versions	first_seen	DateTime('UTC')	
+solar.ssn_versions	first_seen	DateTime64(3, 'UTC')	
 solar.ssn_versions	asof_known	UInt8	
 solar.ssn_versions	source_file	String	
 solar.ssn_versions	source_sha256	String	

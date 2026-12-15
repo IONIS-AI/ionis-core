@@ -2066,7 +2066,7 @@ ionis-apps solar-hp30-ingest, after each load of hp30_bronze; ships with the ion
 
 ### Storage
 
-MergeTree, append-only: a load adds a row for a key only when its values differ from that key's latest version, and a withdrawn row when a complete copy no longer holds the key; nothing is updated or deleted, partitioned by `none`, ordered by `(observed_at, ingested_at)`. 
+MergeTree, append-only: a load adds a row for a key only when its values differ from that key's latest version (or, across the downloader fix, the same values with an earlier first_seen), and a withdrawn row when a complete copy no longer holds the key; nothing is updated or deleted, partitioned by `none`, ordered by `(observed_at, ingested_at)`. 
 
 ### Columns
 
@@ -2076,9 +2076,9 @@ MergeTree, append-only: a load adds a row for a key only when its values differ 
 | `hp30` | Nullable(Float32) |  | Hp30; NULL where GFZ publishes -1.000 | 0 or more (open-ended, unlike Kp) |  |  |
 | `ap30` | Nullable(UInt16) |  | ap30; NULL where GFZ publishes -1 | as sent |  |  |
 | `definitive` | Nullable(UInt8) |  | D, as sent: reserved by GFZ, currently always 0 | 0 |  |  |
-| `withdrawn` | UInt8 |  | 1: the key is gone from this copy (values NULL); it has no as-of value from first_seen on. Only a copy in which every line parsed can withdraw | 0, 1 |  |  |
+| `withdrawn` | UInt8 |  | 1: the key is gone from this copy (values NULL); it has no as-of value from first_seen on. Only a copy in which every line parsed can withdraw; for NOAA, coverage is the 7 days before the copy's fetch | 0, 1 |  |  |
 | `copy_order` | DateTime64(3, 'UTC') | UTC | the kept copy's fetched_at as recorded, unadjusted; orders the versions of one key, newest wins | 2026-12-11 or later |  |  |
-| `first_seen` | DateTime('UTC') | UTC | when the response holding this version was received: the kept copy's fetched_at. Copies kept before the downloaders' B6 fix stamped the request start, so for them fetched_at + 5 minutes (the longest downloader timeout). For asof_known = 0, the first kept copy's time, an upper bound | 2026-12-11 or later |  |  |
+| `first_seen` | DateTime64(3, 'UTC') | UTC | when the response holding this version was received: the kept copy's fetched_at. Copies kept before the downloaders' B6 fix stamped the request start, so for them fetched_at + 5 minutes (the downloaders' timeout; no unit passes another). Milliseconds kept, never rounded down. For asof_known = 0, the first kept copy's time, an upper bound | 2026-12-11 or later |  |  |
 | `asof_known` | UInt8 |  | 1: first appeared between the previous kept copy and first_seen; 0: already in the first kept copy, published at an unknown earlier time (SOURCE-1) | 0, 1 |  |  |
 | `source_file` | String |  | the kept raw copy, relative to the raw directory | history/YYYY/MM/DD/HHMMSS-<file>.gz |  |  |
 | `source_sha256` | String |  | SHA-256 of that copy's content, from its .meta.json or computed | 64 hex characters |  |  |
@@ -2190,7 +2190,7 @@ ionis-apps solar-kp-noaa-versions, after each live fetch; ships with the ionis-a
 
 ### Storage
 
-MergeTree, append-only: a load adds a row for a key only when its values differ from that key's latest version, and a withdrawn row when a complete copy no longer holds the key; nothing is updated or deleted, partitioned by `none`, ordered by `(observed_at, ingested_at)`. 
+MergeTree, append-only: a load adds a row for a key only when its values differ from that key's latest version (or, across the downloader fix, the same values with an earlier first_seen), and a withdrawn row when a complete copy no longer holds the key; nothing is updated or deleted, partitioned by `none`, ordered by `(observed_at, ingested_at)`. 
 
 ### Columns
 
@@ -2200,9 +2200,9 @@ MergeTree, append-only: a load adds a row for a key only when its values differ 
 | `kp` | Nullable(Float32) |  | Kp, as sent | 0-9 |  |  |
 | `a_running` | Nullable(UInt16) |  | a_running, as sent | as sent |  |  |
 | `station_count` | Nullable(UInt8) |  | magnetometers in the estimate; rises as late data arrive | as sent |  |  |
-| `withdrawn` | UInt8 |  | 1: the key is gone from this copy (values NULL); it has no as-of value from first_seen on. Only a copy in which every line parsed can withdraw | 0, 1 |  |  |
+| `withdrawn` | UInt8 |  | 1: the key is gone from this copy (values NULL); it has no as-of value from first_seen on. Only a copy in which every line parsed can withdraw; for NOAA, coverage is the 7 days before the copy's fetch | 0, 1 |  |  |
 | `copy_order` | DateTime64(3, 'UTC') | UTC | the kept copy's fetched_at as recorded, unadjusted; orders the versions of one key, newest wins | 2026-12-11 or later |  |  |
-| `first_seen` | DateTime('UTC') | UTC | when the response holding this version was received: the kept copy's fetched_at. Copies kept before the downloaders' B6 fix stamped the request start, so for them fetched_at + 5 minutes (the longest downloader timeout). For asof_known = 0, the first kept copy's time, an upper bound | 2026-12-11 or later |  |  |
+| `first_seen` | DateTime64(3, 'UTC') | UTC | when the response holding this version was received: the kept copy's fetched_at. Copies kept before the downloaders' B6 fix stamped the request start, so for them fetched_at + 5 minutes (the downloaders' timeout; no unit passes another). Milliseconds kept, never rounded down. For asof_known = 0, the first kept copy's time, an upper bound | 2026-12-11 or later |  |  |
 | `asof_known` | UInt8 |  | 1: first appeared between the previous kept copy and first_seen; 0: already in the first kept copy, published at an unknown earlier time (SOURCE-1) | 0, 1 |  |  |
 | `source_file` | String |  | the kept raw copy, relative to the raw directory | history/YYYY/MM/DD/HHMMSS-<file>.gz |  |  |
 | `source_sha256` | String |  | SHA-256 of that copy's content, from its .meta.json or computed | 64 hex characters |  |  |
@@ -2252,7 +2252,7 @@ ionis-apps solar-kp-ingest, after each load of kp_bronze; ships with the ionis-a
 
 ### Storage
 
-MergeTree, append-only: a load adds a row for a key only when its values differ from that key's latest version, and a withdrawn row when a complete copy no longer holds the key; nothing is updated or deleted, partitioned by `none`, ordered by `(observed_at, ingested_at)`. 
+MergeTree, append-only: a load adds a row for a key only when its values differ from that key's latest version (or, across the downloader fix, the same values with an earlier first_seen), and a withdrawn row when a complete copy no longer holds the key; nothing is updated or deleted, partitioned by `none`, ordered by `(observed_at, ingested_at)`. 
 
 ### Columns
 
@@ -2262,9 +2262,9 @@ MergeTree, append-only: a load adds a row for a key only when its values differ 
 | `kp` | Nullable(Float32) |  | Kp, real-valued; NULL where GFZ publishes -1 | 0-9 |  |  |
 | `ap` | Nullable(UInt16) |  | ap; NULL where GFZ publishes -1 | as sent |  |  |
 | `definitive` | Nullable(UInt8) |  | D: 1 definitive, 0 provisional | 0, 1 |  |  |
-| `withdrawn` | UInt8 |  | 1: the key is gone from this copy (values NULL); it has no as-of value from first_seen on. Only a copy in which every line parsed can withdraw | 0, 1 |  |  |
+| `withdrawn` | UInt8 |  | 1: the key is gone from this copy (values NULL); it has no as-of value from first_seen on. Only a copy in which every line parsed can withdraw; for NOAA, coverage is the 7 days before the copy's fetch | 0, 1 |  |  |
 | `copy_order` | DateTime64(3, 'UTC') | UTC | the kept copy's fetched_at as recorded, unadjusted; orders the versions of one key, newest wins | 2026-12-11 or later |  |  |
-| `first_seen` | DateTime('UTC') | UTC | when the response holding this version was received: the kept copy's fetched_at. Copies kept before the downloaders' B6 fix stamped the request start, so for them fetched_at + 5 minutes (the longest downloader timeout). For asof_known = 0, the first kept copy's time, an upper bound | 2026-12-11 or later |  |  |
+| `first_seen` | DateTime64(3, 'UTC') | UTC | when the response holding this version was received: the kept copy's fetched_at. Copies kept before the downloaders' B6 fix stamped the request start, so for them fetched_at + 5 minutes (the downloaders' timeout; no unit passes another). Milliseconds kept, never rounded down. For asof_known = 0, the first kept copy's time, an upper bound | 2026-12-11 or later |  |  |
 | `asof_known` | UInt8 |  | 1: first appeared between the previous kept copy and first_seen; 0: already in the first kept copy, published at an unknown earlier time (SOURCE-1) | 0, 1 |  |  |
 | `source_file` | String |  | the kept raw copy, relative to the raw directory | history/YYYY/MM/DD/HHMMSS-<file>.gz |  |  |
 | `source_sha256` | String |  | SHA-256 of that copy's content, from its .meta.json or computed | 64 hex characters |  |  |
@@ -2382,7 +2382,7 @@ ionis-apps solar-sfi-ingest, after each load of sfi_bronze; ships with the ionis
 
 ### Storage
 
-MergeTree, append-only: a load adds a row for a key only when its values differ from that key's latest version, and a withdrawn row when a complete copy no longer holds the key; nothing is updated or deleted, partitioned by `none`, ordered by `(observed_at, julian, ingested_at)`. 
+MergeTree, append-only: a load adds a row for a key only when its values differ from that key's latest version (or, across the downloader fix, the same values with an earlier first_seen), and a withdrawn row when a complete copy no longer holds the key; nothing is updated or deleted, partitioned by `none`, ordered by `(observed_at, julian, ingested_at)`. 
 
 ### Columns
 
@@ -2393,9 +2393,9 @@ MergeTree, append-only: a load adds a row for a key only when its values differ 
 | `observed_flux` | Nullable(Float32) | sfu | fluxobsflux | as sent |  |  |
 | `adjusted_flux` | Nullable(Float32) | sfu | fluxadjflux, adjusted to 1 AU | as sent |  |  |
 | `ursi_flux` | Nullable(Float32) | sfu | fluxursi | as sent |  |  |
-| `withdrawn` | UInt8 |  | 1: the key is gone from this copy (values NULL); it has no as-of value from first_seen on. Only a copy in which every line parsed can withdraw | 0, 1 |  |  |
+| `withdrawn` | UInt8 |  | 1: the key is gone from this copy (values NULL); it has no as-of value from first_seen on. Only a copy in which every line parsed can withdraw; for NOAA, coverage is the 7 days before the copy's fetch | 0, 1 |  |  |
 | `copy_order` | DateTime64(3, 'UTC') | UTC | the kept copy's fetched_at as recorded, unadjusted; orders the versions of one key, newest wins | 2026-12-11 or later |  |  |
-| `first_seen` | DateTime('UTC') | UTC | when the response holding this version was received: the kept copy's fetched_at. Copies kept before the downloaders' B6 fix stamped the request start, so for them fetched_at + 5 minutes (the longest downloader timeout). For asof_known = 0, the first kept copy's time, an upper bound | 2026-12-11 or later |  |  |
+| `first_seen` | DateTime64(3, 'UTC') | UTC | when the response holding this version was received: the kept copy's fetched_at. Copies kept before the downloaders' B6 fix stamped the request start, so for them fetched_at + 5 minutes (the downloaders' timeout; no unit passes another). Milliseconds kept, never rounded down. For asof_known = 0, the first kept copy's time, an upper bound | 2026-12-11 or later |  |  |
 | `asof_known` | UInt8 |  | 1: first appeared between the previous kept copy and first_seen; 0: already in the first kept copy, published at an unknown earlier time (SOURCE-1) | 0, 1 |  |  |
 | `source_file` | String |  | the kept raw copy, relative to the raw directory | history/YYYY/MM/DD/HHMMSS-<file>.gz |  |  |
 | `source_sha256` | String |  | SHA-256 of that copy's content, from its .meta.json or computed | 64 hex characters |  |  |
@@ -2506,7 +2506,7 @@ ionis-apps solar-ssn-ingest, after each load of ssn_bronze; ships with the ionis
 
 ### Storage
 
-MergeTree, append-only: a load adds a row for a key only when its values differ from that key's latest version, and a withdrawn row when a complete copy no longer holds the key; nothing is updated or deleted, partitioned by `none`, ordered by `(observed_on, ingested_at)`. 
+MergeTree, append-only: a load adds a row for a key only when its values differ from that key's latest version (or, across the downloader fix, the same values with an earlier first_seen), and a withdrawn row when a complete copy no longer holds the key; nothing is updated or deleted, partitioned by `none`, ordered by `(observed_on, ingested_at)`. 
 
 ### Columns
 
@@ -2517,9 +2517,9 @@ MergeTree, append-only: a load adds a row for a key only when its values differ 
 | `ssn_stddev` | Nullable(Float32) |  | its standard deviation | as sent |  |  |
 | `observations` | Nullable(UInt16) |  | number of observations | as sent |  |  |
 | `definitive` | Nullable(UInt8) |  | 1 definitive, 0 provisional | 0, 1 |  |  |
-| `withdrawn` | UInt8 |  | 1: the key is gone from this copy (values NULL); it has no as-of value from first_seen on. Only a copy in which every line parsed can withdraw | 0, 1 |  |  |
+| `withdrawn` | UInt8 |  | 1: the key is gone from this copy (values NULL); it has no as-of value from first_seen on. Only a copy in which every line parsed can withdraw; for NOAA, coverage is the 7 days before the copy's fetch | 0, 1 |  |  |
 | `copy_order` | DateTime64(3, 'UTC') | UTC | the kept copy's fetched_at as recorded, unadjusted; orders the versions of one key, newest wins | 2026-12-11 or later |  |  |
-| `first_seen` | DateTime('UTC') | UTC | when the response holding this version was received: the kept copy's fetched_at. Copies kept before the downloaders' B6 fix stamped the request start, so for them fetched_at + 5 minutes (the longest downloader timeout). For asof_known = 0, the first kept copy's time, an upper bound | 2026-12-11 or later |  |  |
+| `first_seen` | DateTime64(3, 'UTC') | UTC | when the response holding this version was received: the kept copy's fetched_at. Copies kept before the downloaders' B6 fix stamped the request start, so for them fetched_at + 5 minutes (the downloaders' timeout; no unit passes another). Milliseconds kept, never rounded down. For asof_known = 0, the first kept copy's time, an upper bound | 2026-12-11 or later |  |  |
 | `asof_known` | UInt8 |  | 1: first appeared between the previous kept copy and first_seen; 0: already in the first kept copy, published at an unknown earlier time (SOURCE-1) | 0, 1 |  |  |
 | `source_file` | String |  | the kept raw copy, relative to the raw directory | history/YYYY/MM/DD/HHMMSS-<file>.gz |  |  |
 | `source_sha256` | String |  | SHA-256 of that copy's content, from its .meta.json or computed | 64 hex characters |  |  |

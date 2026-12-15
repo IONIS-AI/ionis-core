@@ -23,8 +23,8 @@ consumers:
     if it is withdrawn'
 storage:
   engine: 'MergeTree, append-only: a load adds a row for a key only when its values differ from that key''s
-    latest version, and a withdrawn row when a complete copy no longer holds the key; nothing is updated or
-    deleted'
+    latest version (or, across the downloader fix, the same values with an earlier first_seen), and a withdrawn
+    row when a complete copy no longer holds the key; nothing is updated or deleted'
   partition_by: none
   order_by:
   - observed_at
@@ -50,7 +50,7 @@ columns:
   withdrawn:
     type: UInt8
     meaning: '1: the key is gone from this copy (values NULL); it has no as-of value from first_seen on. Only
-      a copy in which every line parsed can withdraw'
+      a copy in which every line parsed can withdraw; for NOAA, coverage is the 7 days before the copy''s fetch'
     values: 0, 1
   copy_order:
     type: DateTime64(3, 'UTC')
@@ -58,10 +58,11 @@ columns:
     values: 2026-12-11 or later
     unit: UTC
   first_seen:
-    type: DateTime('UTC')
+    type: DateTime64(3, 'UTC')
     meaning: 'when the response holding this version was received: the kept copy''s fetched_at. Copies kept
-      before the downloaders'' B6 fix stamped the request start, so for them fetched_at + 5 minutes (the longest
-      downloader timeout). For asof_known = 0, the first kept copy''s time, an upper bound'
+      before the downloaders'' B6 fix stamped the request start, so for them fetched_at + 5 minutes (the downloaders''
+      timeout; no unit passes another). Milliseconds kept, never rounded down. For asof_known = 0, the first
+      kept copy''s time, an upper bound'
     values: 2026-12-11 or later
     unit: UTC
   asof_known:
