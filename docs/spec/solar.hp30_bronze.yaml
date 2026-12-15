@@ -16,16 +16,8 @@ derived_from:
     kept: the downloaded file, and a dated copy of each changed fetch
   reproducible: yes, from the file; every value equals its raw line
 writer:
-  target: ionis-apps solar-hp30-download then solar-hp30-ingest, daily (one fetch a day)
-  today:
-  - program: solar-hp30-download
-    repo: IONIS-AI/ionis-apps
-    input: GFZ Hp30 file
-    scheduled: true
-  - program: solar-hp30-ingest
-    repo: IONIS-AI/ionis-apps
-    input: the downloaded file
-    scheduled: true
+  target: ionis-apps solar-hp30-download then solar-hp30-ingest, daily (one fetch a day); ships with the ionis-apps
+    B6 change (nothing writes it before then)
 consumers:
 - name: solar.silver build (planned)
   use: half-hourly geomagnetic activity
