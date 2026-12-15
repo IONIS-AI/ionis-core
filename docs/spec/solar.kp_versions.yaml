@@ -1,0 +1,100 @@
+# Table spec: solar.kp_versions. Format: docs/spec/README.md.
+
+table: solar.kp_versions
+layer: bronze
+status: active
+changed_in: 5.1.0
+summary: 'Every version of GFZ''s Kp and ap for each 3-hour interval, with when we first saw it: provisional,
+  then definitive. The value as of time t is the latest version first seen at or before t (KI7MT/ki7mt-ai-lab-devel#78,
+  B6).'
+derived_from:
+  sources:
+  - name: GFZ Potsdam Kp and ap since 1932
+    what: every kept copy of the file, in fetch order
+    kept: dated raw copies with their .meta.json, never overwritten
+  reproducible: yes, from the kept copies (2026-12-11 on); versions before them are only what the first copy
+    held
+writer:
+  target: ionis-apps solar-kp-ingest, after each load of kp_bronze
+  today:
+  - program: solar-kp-ingest
+    repo: IONIS-AI/ionis-apps
+    input: the downloaded file and its kept copy
+    scheduled: true
+consumers:
+- name: solar.silver build (planned)
+  use: 'the value as of each observation: the latest version with first_seen <= t'
+storage:
+  engine: 'MergeTree, append-only: a load adds a row for a key only when its values differ from that key''s
+    latest version; nothing is updated or deleted'
+  partition_by: none
+  order_by:
+  - observed_at
+  - ingested_at
+columns:
+  observed_at:
+    type: DateTime64(0, 'UTC')
+    meaning: start of the 3-hour interval (kp_bronze.observed_at)
+    values: on the 3-hour grid, 1932 on
+    unit: UTC
+  kp:
+    type: Nullable(Float32)
+    meaning: Kp, real-valued; NULL where GFZ publishes -1
+    values: 0-9
+  ap:
+    type: Nullable(UInt16)
+    meaning: ap; NULL where GFZ publishes -1
+    values: as sent
+  definitive:
+    type: Nullable(UInt8)
+    meaning: 'D: 1 definitive, 0 provisional'
+    values: 0, 1
+  first_seen:
+    type: Nullable(DateTime('UTC'))
+    meaning: 'fetch time of the kept raw copy this version first appeared in: fetched_at from its .meta.json,
+      or the HHMMSS of its name under the dated directory'
+    values: 2026-12-11 or later; NULL when asof_known = 0
+    unit: UTC
+    empty_means: 'NULL: the version was already in the first kept copy (SOURCE-1)'
+  asof_known:
+    type: UInt8
+    meaning: '1: first_seen is when the value reached us; 0: published at an unknown time before the first
+      kept copy'
+    values: 0, 1
+  source_file:
+    type: String
+    meaning: the kept raw copy, relative to the raw directory
+    values: history/YYYY/MM/DD/HHMMSS-<file>.gz or live-history/YYYY/MM/DD/HHMMSS-<file>.gz
+  source_sha256:
+    type: String
+    meaning: SHA-256 of that copy's content, from its .meta.json or computed
+    values: 64 hex characters
+  ingested_at:
+    type: DateTime
+    meaning: load time
+    values: not in the future
+defects:
+  ours: []
+  source:
+  - id: SOURCE-1
+    title: as-of unknown before the raw layer
+    rows_unit: versions
+    rows: all with asof_known = 0
+    detail: Dated raw copies of this feed are kept from 2026-12-12 (ionis-apps raw layer). Until then each
+      download overwrote the last and the bronze table was replaced whole, so when a value first appeared,
+      and what it was before a revision, is lost. Every version in the first kept copy is stored with first_seen
+      NULL and asof_known = 0; source_file names that copy, so its fetch time is an upper bound.
+    curation: hindcast use is unaffected. An as-of (nowcast) join uses only asof_known = 1 versions, so it
+      cannot reach a value whose interval ends before the first kept copy; a training row that needs one takes
+      the latest version and is flagged hindcast.
+freshness:
+  expected_lag: as solar.kp_bronze
+  check: its newest version's first_seen is no older than the newest kept copy of the feed
+reconciliation:
+- against: the kept raw copies
+  how: replaying every kept copy in fetch order reproduces the table; each copy's latest versions equal that
+    copy's lines
+- against: the bronze snapshot
+  how: the latest version of every key equals the bronze row for that key
+published:
+  none_directly: Not published itself.
