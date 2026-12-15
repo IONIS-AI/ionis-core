@@ -23,11 +23,15 @@
 -- under the dated directory. Not the load time: a backfill loads late but dates correctly.
 -- The value as of time t is the latest version with first_seen <= t.
 --
--- BEFORE THE RAW LAYER. Dated raw copies exist from 2026-12-11. Every version present in
--- the first kept copy of a file may have been published at any time before it, so it is
--- stored with first_seen NULL and asof_known = 0 (SOURCE-1 in each table's spec): usable
--- for hindcast, never as an as-of value. source_file still names the copy, so the fetch
--- time of that copy is an upper bound.
+-- BEFORE THE RAW LAYER. Dated raw copies exist from 2026-12-11/12. A version present in the
+-- first kept copy of a file was published at some unknown time before that fetch, so it is
+-- stored with asof_known = 0 and first_seen = that first fetch time, an upper bound
+-- (SOURCE-1 in each table's spec). It is a valid as-of value from first_seen on; for an
+-- observation before first_seen there is no as-of value and silver flags the row hindcast.
+--
+-- PROGRESS. Every kept copy a loader processes gets a row in solar.ingest_log (file_path =
+-- the kept copy), even when it adds no version, so freshness is measured on copies
+-- processed, not on values changed, and a replay skips copies already done.
 --
 -- *_bronze stays the current snapshot; nothing that reads it changes.
 -- =============================================================================
@@ -41,8 +45,8 @@ CREATE TABLE IF NOT EXISTS solar.kp_versions
     kp             Nullable(Float32)         COMMENT 'Kp, real-valued; NULL where GFZ publishes -1',
     ap             Nullable(UInt16)          COMMENT 'ap; NULL where GFZ publishes -1',
     definitive     Nullable(UInt8)           COMMENT 'D: 1 definitive, 0 provisional',
-    first_seen     Nullable(DateTime('UTC')) COMMENT 'Fetch time of the kept copy this version first appeared in; NULL when asof_known = 0',
-    asof_known     UInt8                     COMMENT '1: first_seen is when it was published to us; 0: it was already in the first kept copy (SOURCE-1)',
+    first_seen     DateTime('UTC')           COMMENT 'Fetch time of the kept copy this version first appeared in (for asof_known = 0, the first kept copy: an upper bound)',
+    asof_known     UInt8                     COMMENT '1: first appeared between the previous kept copy and first_seen; 0: already in the first kept copy, published at an unknown earlier time (SOURCE-1)',
     source_file    String                    COMMENT 'The kept raw copy, relative to the raw directory (history/YYYY/MM/DD/HHMMSS-<file>.gz)',
     source_sha256  String                    COMMENT 'SHA-256 of that copy, as its .meta.json holds it, or computed when it has none',
     ingested_at    DateTime DEFAULT now()
@@ -55,29 +59,30 @@ SETTINGS index_granularity = 8192;
 CREATE TABLE IF NOT EXISTS solar.sfi_versions
 (
     observed_at    DateTime                  COMMENT 'fluxdate + fluxtime, UTC (sfi_bronze.observed_at)',
+    julian         Float64                   COMMENT 'fluxjulian: the exact time. With observed_at, the key: Penticton has published two readings in the same rounded hour (49 such hours)',
     observed_flux  Nullable(Float32)         COMMENT 'fluxobsflux, sfu',
     adjusted_flux  Nullable(Float32)         COMMENT 'fluxadjflux (to 1 AU), sfu',
     ursi_flux      Nullable(Float32)         COMMENT 'fluxursi, sfu',
-    first_seen     Nullable(DateTime('UTC')) COMMENT 'Fetch time of the kept copy this version first appeared in; NULL when asof_known = 0',
-    asof_known     UInt8                     COMMENT '1: first_seen is when it was published to us; 0: it was already in the first kept copy (SOURCE-1)',
+    first_seen     DateTime('UTC')           COMMENT 'Fetch time of the kept copy this version first appeared in (for asof_known = 0, the first kept copy: an upper bound)',
+    asof_known     UInt8                     COMMENT '1: first appeared between the previous kept copy and first_seen; 0: already in the first kept copy, published at an unknown earlier time (SOURCE-1)',
     source_file    String                    COMMENT 'The kept raw copy, relative to the raw directory',
     source_sha256  String                    COMMENT 'SHA-256 of that copy',
     ingested_at    DateTime DEFAULT now()
 )
 ENGINE = MergeTree
-ORDER BY (observed_at, ingested_at)
+ORDER BY (observed_at, julian, ingested_at)
 SETTINGS index_granularity = 8192;
 
 -- SIDC daily sunspot number (solar.ssn_bronze), every day since 1818.
 CREATE TABLE IF NOT EXISTS solar.ssn_versions
 (
-    observed_on    Date32                    COMMENT 'The day (ssn_bronze.observed_on)',
+    observed_on    Date32                    COMMENT 'The day (ssn_bronze.observed_on); Date32 holds 1818 on, as ssn_bronze does (76,305 distinct days)',
     ssn            Nullable(Int16)           COMMENT 'Daily total sunspot number; NULL where SIDC publishes -1',
     ssn_stddev     Nullable(Float32)         COMMENT 'Its standard deviation',
     observations   Nullable(UInt16)          COMMENT 'Number of observations',
     definitive     Nullable(UInt8)           COMMENT '1 definitive, 0 provisional',
-    first_seen     Nullable(DateTime('UTC')) COMMENT 'Fetch time of the kept copy this version first appeared in; NULL when asof_known = 0',
-    asof_known     UInt8                     COMMENT '1: first_seen is when it was published to us; 0: it was already in the first kept copy (SOURCE-1)',
+    first_seen     DateTime('UTC')           COMMENT 'Fetch time of the kept copy this version first appeared in (for asof_known = 0, the first kept copy: an upper bound)',
+    asof_known     UInt8                     COMMENT '1: first appeared between the previous kept copy and first_seen; 0: already in the first kept copy, published at an unknown earlier time (SOURCE-1)',
     source_file    String                    COMMENT 'The kept raw copy, relative to the raw directory',
     source_sha256  String                    COMMENT 'SHA-256 of that copy',
     ingested_at    DateTime DEFAULT now()
@@ -96,8 +101,8 @@ CREATE TABLE IF NOT EXISTS solar.kp_noaa_versions
     kp             Nullable(Float32)         COMMENT 'Kp, as sent',
     a_running      Nullable(UInt16)          COMMENT 'a_running, as sent',
     station_count  Nullable(UInt8)           COMMENT 'station_count: magnetometers in the estimate',
-    first_seen     Nullable(DateTime('UTC')) COMMENT 'Fetch time of the kept copy this version first appeared in; NULL when asof_known = 0',
-    asof_known     UInt8                     COMMENT '1: first_seen is when it was published to us; 0: it was already in the first kept copy (SOURCE-1)',
+    first_seen     DateTime('UTC')           COMMENT 'Fetch time of the kept copy this version first appeared in (for asof_known = 0, the first kept copy: an upper bound)',
+    asof_known     UInt8                     COMMENT '1: first appeared between the previous kept copy and first_seen; 0: already in the first kept copy, published at an unknown earlier time (SOURCE-1)',
     source_file    String                    COMMENT 'The kept raw copy, relative to the raw directory',
     source_sha256  String                    COMMENT 'SHA-256 of that copy',
     ingested_at    DateTime DEFAULT now()
@@ -139,8 +144,8 @@ CREATE TABLE IF NOT EXISTS solar.hp30_versions
     hp30           Nullable(Float32)         COMMENT 'Hp30; NULL where GFZ publishes -1.000',
     ap30           Nullable(UInt16)          COMMENT 'ap30; NULL where GFZ publishes -1',
     definitive     Nullable(UInt8)           COMMENT 'D, as sent (reserved, currently 0)',
-    first_seen     Nullable(DateTime('UTC')) COMMENT 'Fetch time of the kept copy this version first appeared in; NULL when asof_known = 0',
-    asof_known     UInt8                     COMMENT '1: first_seen is when it was published to us; 0: it was already in the first kept copy (SOURCE-1)',
+    first_seen     DateTime('UTC')           COMMENT 'Fetch time of the kept copy this version first appeared in (for asof_known = 0, the first kept copy: an upper bound)',
+    asof_known     UInt8                     COMMENT '1: first appeared between the previous kept copy and first_seen; 0: already in the first kept copy, published at an unknown earlier time (SOURCE-1)',
     source_file    String                    COMMENT 'The kept raw copy, relative to the raw directory',
     source_sha256  String                    COMMENT 'SHA-256 of that copy',
     ingested_at    DateTime DEFAULT now()

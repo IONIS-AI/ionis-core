@@ -11,9 +11,13 @@ by date leaks later revisions into training rows (HamSCI's review of the V28 pla
 every version with its first-seen fetch time. Minor: new tables.
 - New solar.kp_versions, solar.sfi_versions, solar.ssn_versions, solar.hp30_versions and
   solar.kp_noaa_versions: append-only; a load adds a row for a key only when its values differ
-  from that key's latest version. first_seen is the fetch time of the kept raw copy.
+  from that key's latest version. first_seen is the fetch time of the kept raw copy. An SFI
+  measurement is (observed_at, julian): 49 hours hold two readings.
 - SOURCE-1 on each: as-of unknown before the raw layer (dated copies from 2026-12-11/12). Versions
-  in the first kept copy have first_seen NULL and asof_known = 0; hindcast only.
+  in the first kept copy have asof_known = 0 and first_seen = that copy's fetch time (an upper
+  bound); valid as-of values from then on.
+- solar.ingest_log: also one row per kept copy a versions loader processes, even when it adds
+  none; versions freshness is measured on it.
 - New solar.hp30_bronze: GFZ Hp30 and ap30 since 1985, every line a row, rebuilt each run.
   CC BY 4.0; credits and citations in its entry.
 - solar.kp_noaa_versions is NOAA SWPC's estimated Kp, the nowcast; GFZ stays the source of record.

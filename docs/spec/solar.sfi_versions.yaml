@@ -4,9 +4,10 @@ table: solar.sfi_versions
 layer: bronze
 status: active
 changed_in: 5.1.0
-summary: Every version of each Penticton 10.7 cm flux measurement, with when we first saw it. Penticton has
-  no definitive flag; a correction is a new version. The value as of time t is the latest version first seen
-  at or before t (#78, B6).
+summary: 'Every version of each Penticton 10.7 cm flux measurement, with when we first saw it. Penticton has
+  no definitive flag; a correction is a new version. A measurement is (observed_at, julian): Penticton has
+  published two readings in one rounded hour 49 times. The value as of time t is the latest version first seen
+  at or before t (#78, B6).'
 derived_from:
   sources:
   - name: Penticton 10.7 cm flux table
@@ -30,6 +31,7 @@ storage:
   partition_by: none
   order_by:
   - observed_at
+  - julian
   - ingested_at
 columns:
   observed_at:
@@ -37,6 +39,10 @@ columns:
     meaning: fluxdate + fluxtime (sfi_bronze.observed_at)
     values: up to three a day, 2004-10-28 on
     unit: UTC
+  julian:
+    type: Float64
+    meaning: fluxjulian, the exact time; with observed_at, the measurement's key
+    values: as sent
   observed_flux:
     type: Nullable(Float32)
     meaning: fluxobsflux
@@ -53,16 +59,16 @@ columns:
     values: as sent
     unit: sfu
   first_seen:
-    type: Nullable(DateTime('UTC'))
+    type: DateTime('UTC')
     meaning: 'fetch time of the kept raw copy this version first appeared in: fetched_at from its .meta.json,
-      or the HHMMSS of its name under the dated directory'
-    values: 2026-12-11 or later; NULL when asof_known = 0
+      or the HHMMSS of its name under the dated directory. For asof_known = 0, the first kept copy''s fetch
+      time, an upper bound'
+    values: 2026-12-11 or later
     unit: UTC
-    empty_means: 'NULL: the version was already in the first kept copy (SOURCE-1)'
   asof_known:
     type: UInt8
-    meaning: '1: first_seen is when the value reached us; 0: published at an unknown time before the first
-      kept copy'
+    meaning: '1: first appeared between the previous kept copy and first_seen; 0: already in the first kept
+      copy, published at an unknown earlier time (SOURCE-1)'
     values: 0, 1
   source_file:
     type: String
@@ -85,14 +91,15 @@ defects:
     rows: all with asof_known = 0
     detail: Dated raw copies of this feed are kept from 2026-12-12 (ionis-apps raw layer). Until then each
       download overwrote the last and the bronze table was replaced whole, so when a value first appeared,
-      and what it was before a revision, is lost. Every version in the first kept copy is stored with first_seen
-      NULL and asof_known = 0; source_file names that copy, so its fetch time is an upper bound.
-    curation: hindcast use is unaffected. An as-of (nowcast) join uses only asof_known = 1 versions, so it
-      cannot reach a value whose interval ends before the first kept copy; a training row that needs one takes
-      the latest version and is flagged hindcast.
+      and what it was before a revision, is lost. Every version in the first kept copy is stored with asof_known
+      = 0 and first_seen = that copy's fetch time, an upper bound on when it was published.
+    curation: 'hindcast use is unaffected. An as-of join takes the latest version with first_seen <= t, asof_known
+      0 or 1: a baseline value is valid from the first copy''s fetch time on. An observation before the first
+      kept copy has no as-of value; silver takes the latest version and flags the row hindcast.'
 freshness:
   expected_lag: as solar.sfi_bronze
-  check: its newest version's first_seen is no older than the newest kept copy of the feed
+  check: 'the newest kept copy of the feed has a row in solar.ingest_log (copies processed, not values changed:
+    an unchanged copy adds no version)'
 reconciliation:
 - against: the kept raw copies
   how: replaying every kept copy in fetch order reproduces the table; each copy's latest versions equal that

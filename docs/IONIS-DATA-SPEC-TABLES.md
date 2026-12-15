@@ -2085,8 +2085,8 @@ MergeTree, append-only: a load adds a row for a key only when its values differ 
 | `hp30` | Nullable(Float32) |  | Hp30; NULL where GFZ publishes -1.000 | 0 or more (open-ended, unlike Kp) |  |  |
 | `ap30` | Nullable(UInt16) |  | ap30; NULL where GFZ publishes -1 | as sent |  |  |
 | `definitive` | Nullable(UInt8) |  | D, as sent: reserved by GFZ, currently always 0 | 0 |  |  |
-| `first_seen` | Nullable(DateTime('UTC')) | UTC | fetch time of the kept raw copy this version first appeared in: fetched_at from its .meta.json, or the HHMMSS of its name under the dated directory | 2026-12-11 or later; NULL when asof_known = 0 | NULL: the version was already in the first kept copy (SOURCE-1) |  |
-| `asof_known` | UInt8 |  | 1: first_seen is when the value reached us; 0: published at an unknown time before the first kept copy | 0, 1 |  |  |
+| `first_seen` | DateTime('UTC') | UTC | fetch time of the kept raw copy this version first appeared in: fetched_at from its .meta.json, or the HHMMSS of its name under the dated directory. For asof_known = 0, the first kept copy's fetch time, an upper bound | 2026-12-11 or later |  |  |
+| `asof_known` | UInt8 |  | 1: first appeared between the previous kept copy and first_seen; 0: already in the first kept copy, published at an unknown earlier time (SOURCE-1) | 0, 1 |  |  |
 | `source_file` | String |  | the kept raw copy, relative to the raw directory | history/YYYY/MM/DD/HHMMSS-<file>.gz or live-history/YYYY/MM/DD/HHMMSS-<file>.gz |  |  |
 | `source_sha256` | String |  | SHA-256 of that copy's content, from its .meta.json or computed | 64 hex characters |  |  |
 | `ingested_at` | DateTime |  | load time | not in the future |  |  |
@@ -2095,12 +2095,12 @@ MergeTree, append-only: a load adds a row for a key only when its values differ 
 
 | Id | What arrives | Columns | Rows | Curation |
 |---|---|---|--:|---|
-| SOURCE-1 | as-of unknown before the raw layer Dated raw copies of this feed are kept from the first Hp30 download (ionis-apps raw layer). Until then each download overwrote the last and the bronze table was replaced whole, so when a value first appeared, and what it was before a revision, is lost. Every version in the first kept copy is stored with first_seen NULL and asof_known = 0; source_file names that copy, so its fetch time is an upper bound. |  | all with asof_known = 0 versions | hindcast use is unaffected. An as-of (nowcast) join uses only asof_known = 1 versions, so it cannot reach a value whose interval ends before the first kept copy; a training row that needs one takes the latest version and is flagged hindcast. |
+| SOURCE-1 | as-of unknown before the raw layer Dated raw copies of this feed are kept from the first Hp30 download (ionis-apps raw layer). Until then each download overwrote the last and the bronze table was replaced whole, so when a value first appeared, and what it was before a revision, is lost. Every version in the first kept copy is stored with asof_known = 0 and first_seen = that copy's fetch time, an upper bound on when it was published. |  | all with asof_known = 0 versions | hindcast use is unaffected. An as-of join takes the latest version with first_seen <= t, asof_known 0 or 1: a baseline value is valid from the first copy's fetch time on. An observation before the first kept copy has no as-of value; silver takes the latest version and flags the row hindcast. |
 
 ### Freshness
 
 - **Expected lag:** as solar.hp30_bronze
-- **Check:** its newest version's first_seen is no older than the newest kept copy of the feed
+- **Check:** the newest kept copy of the feed has a row in solar.ingest_log (copies processed, not values changed: an unchanged copy adds no version)
 
 ### Reconciliation
 
@@ -2211,8 +2211,8 @@ MergeTree, append-only: a load adds a row for a key only when its values differ 
 | `kp` | Nullable(Float32) |  | Kp, as sent | 0-9 |  |  |
 | `a_running` | Nullable(UInt16) |  | a_running, as sent | as sent |  |  |
 | `station_count` | Nullable(UInt8) |  | magnetometers in the estimate; rises as late data arrive | as sent |  |  |
-| `first_seen` | Nullable(DateTime('UTC')) | UTC | fetch time of the kept raw copy this version first appeared in: fetched_at from its .meta.json, or the HHMMSS of its name under the dated directory | 2026-12-11 or later; NULL when asof_known = 0 | NULL: the version was already in the first kept copy (SOURCE-1) |  |
-| `asof_known` | UInt8 |  | 1: first_seen is when the value reached us; 0: published at an unknown time before the first kept copy | 0, 1 |  |  |
+| `first_seen` | DateTime('UTC') | UTC | fetch time of the kept raw copy this version first appeared in: fetched_at from its .meta.json, or the HHMMSS of its name under the dated directory. For asof_known = 0, the first kept copy's fetch time, an upper bound | 2026-12-11 or later |  |  |
+| `asof_known` | UInt8 |  | 1: first appeared between the previous kept copy and first_seen; 0: already in the first kept copy, published at an unknown earlier time (SOURCE-1) | 0, 1 |  |  |
 | `source_file` | String |  | the kept raw copy, relative to the raw directory | history/YYYY/MM/DD/HHMMSS-<file>.gz or live-history/YYYY/MM/DD/HHMMSS-<file>.gz |  |  |
 | `source_sha256` | String |  | SHA-256 of that copy's content, from its .meta.json or computed | 64 hex characters |  |  |
 | `ingested_at` | DateTime |  | load time | not in the future |  |  |
@@ -2221,17 +2221,17 @@ MergeTree, append-only: a load adds a row for a key only when its values differ 
 
 | Id | What arrives | Columns | Rows | Curation |
 |---|---|---|--:|---|
-| SOURCE-1 | as-of unknown before the raw layer Dated raw copies of this feed are kept from 2026-12-11 (ionis-apps raw layer). Until then each download overwrote the last and the bronze table was replaced whole, so when a value first appeared, and what it was before a revision, is lost. Every version in the first kept copy is stored with first_seen NULL and asof_known = 0; source_file names that copy, so its fetch time is an upper bound. |  | all with asof_known = 0 versions | hindcast use is unaffected. An as-of (nowcast) join uses only asof_known = 1 versions, so it cannot reach a value whose interval ends before the first kept copy; a training row that needs one takes the latest version and is flagged hindcast. |
+| SOURCE-1 | as-of unknown before the raw layer Dated raw copies of this feed are kept from 2026-12-11 (ionis-apps raw layer). Until then each download overwrote the last and the bronze table was replaced whole, so when a value first appeared, and what it was before a revision, is lost. Every version in the first kept copy is stored with asof_known = 0 and first_seen = that copy's fetch time, an upper bound on when it was published. |  | all with asof_known = 0 versions | hindcast use is unaffected. An as-of join takes the latest version with first_seen <= t, asof_known 0 or 1: a baseline value is valid from the first copy's fetch time on. An observation before the first kept copy has no as-of value; silver takes the latest version and flags the row hindcast. |
 
 ### Freshness
 
 - **Expected lag:** as the NOAA Kp feed's copies
-- **Check:** its newest version's first_seen is no older than the newest kept copy of the feed
+- **Check:** the newest kept copy of the feed has a row in solar.ingest_log (copies processed, not values changed: an unchanged copy adds no version)
 
 ### Reconciliation
 
-- Against **the kept raw copies:** replaying every kept copy in fetch order reproduces the table; each copy's latest versions equal that copy's lines
-- Against **the bronze snapshot:** the latest version of every key equals the bronze row for that key
+- Against **the latest kept copy of noaa_kp_index.json:** for every interval in that 7-day copy, the latest version equals the copy's values
+- Against **the kept raw copies:** replaying every kept copy in fetch order reproduces the table
 
 ### Published
 
@@ -2275,8 +2275,8 @@ MergeTree, append-only: a load adds a row for a key only when its values differ 
 | `kp` | Nullable(Float32) |  | Kp, real-valued; NULL where GFZ publishes -1 | 0-9 |  |  |
 | `ap` | Nullable(UInt16) |  | ap; NULL where GFZ publishes -1 | as sent |  |  |
 | `definitive` | Nullable(UInt8) |  | D: 1 definitive, 0 provisional | 0, 1 |  |  |
-| `first_seen` | Nullable(DateTime('UTC')) | UTC | fetch time of the kept raw copy this version first appeared in: fetched_at from its .meta.json, or the HHMMSS of its name under the dated directory | 2026-12-11 or later; NULL when asof_known = 0 | NULL: the version was already in the first kept copy (SOURCE-1) |  |
-| `asof_known` | UInt8 |  | 1: first_seen is when the value reached us; 0: published at an unknown time before the first kept copy | 0, 1 |  |  |
+| `first_seen` | DateTime('UTC') | UTC | fetch time of the kept raw copy this version first appeared in: fetched_at from its .meta.json, or the HHMMSS of its name under the dated directory. For asof_known = 0, the first kept copy's fetch time, an upper bound | 2026-12-11 or later |  |  |
+| `asof_known` | UInt8 |  | 1: first appeared between the previous kept copy and first_seen; 0: already in the first kept copy, published at an unknown earlier time (SOURCE-1) | 0, 1 |  |  |
 | `source_file` | String |  | the kept raw copy, relative to the raw directory | history/YYYY/MM/DD/HHMMSS-<file>.gz or live-history/YYYY/MM/DD/HHMMSS-<file>.gz |  |  |
 | `source_sha256` | String |  | SHA-256 of that copy's content, from its .meta.json or computed | 64 hex characters |  |  |
 | `ingested_at` | DateTime |  | load time | not in the future |  |  |
@@ -2285,12 +2285,12 @@ MergeTree, append-only: a load adds a row for a key only when its values differ 
 
 | Id | What arrives | Columns | Rows | Curation |
 |---|---|---|--:|---|
-| SOURCE-1 | as-of unknown before the raw layer Dated raw copies of this feed are kept from 2026-12-12 (ionis-apps raw layer). Until then each download overwrote the last and the bronze table was replaced whole, so when a value first appeared, and what it was before a revision, is lost. Every version in the first kept copy is stored with first_seen NULL and asof_known = 0; source_file names that copy, so its fetch time is an upper bound. |  | all with asof_known = 0 versions | hindcast use is unaffected. An as-of (nowcast) join uses only asof_known = 1 versions, so it cannot reach a value whose interval ends before the first kept copy; a training row that needs one takes the latest version and is flagged hindcast. |
+| SOURCE-1 | as-of unknown before the raw layer Dated raw copies of this feed are kept from 2026-12-12 (ionis-apps raw layer). Until then each download overwrote the last and the bronze table was replaced whole, so when a value first appeared, and what it was before a revision, is lost. Every version in the first kept copy is stored with asof_known = 0 and first_seen = that copy's fetch time, an upper bound on when it was published. |  | all with asof_known = 0 versions | hindcast use is unaffected. An as-of join takes the latest version with first_seen <= t, asof_known 0 or 1: a baseline value is valid from the first copy's fetch time on. An observation before the first kept copy has no as-of value; silver takes the latest version and flags the row hindcast. |
 
 ### Freshness
 
 - **Expected lag:** as solar.kp_bronze
-- **Check:** its newest version's first_seen is no older than the newest kept copy of the feed
+- **Check:** the newest kept copy of the feed has a row in solar.ingest_log (copies processed, not values changed: an unchanged copy adds no version)
 
 ### Reconciliation
 
@@ -2373,7 +2373,7 @@ Not published itself; the flux reaches the public through solar.silver and the s
 
 **Layer:** bronze · **Status:** active · **Changed in:** 5.1.0
 
-Every version of each Penticton 10.7 cm flux measurement, with when we first saw it. Penticton has no definitive flag; a correction is a new version. The value as of time t is the latest version first seen at or before t (#78, B6).
+Every version of each Penticton 10.7 cm flux measurement, with when we first saw it. Penticton has no definitive flag; a correction is a new version. A measurement is (observed_at, julian): Penticton has published two readings in one rounded hour 49 times. The value as of time t is the latest version first seen at or before t (#78, B6).
 
 ### Derived from
 
@@ -2397,18 +2397,19 @@ ionis-apps solar-sfi-ingest, after each load of sfi_bronze
 
 ### Storage
 
-MergeTree, append-only: a load adds a row for a key only when its values differ from that key's latest version; nothing is updated or deleted, partitioned by `none`, ordered by `(observed_at, ingested_at)`. 
+MergeTree, append-only: a load adds a row for a key only when its values differ from that key's latest version; nothing is updated or deleted, partitioned by `none`, ordered by `(observed_at, julian, ingested_at)`. 
 
 ### Columns
 
 | Column | Type | Unit | Meaning | Values | Empty / zero means | Checked against source |
 |---|---|---|---|---|---|---|
 | `observed_at` | DateTime | UTC | fluxdate + fluxtime (sfi_bronze.observed_at) | up to three a day, 2004-10-28 on |  |  |
+| `julian` | Float64 |  | fluxjulian, the exact time; with observed_at, the measurement's key | as sent |  |  |
 | `observed_flux` | Nullable(Float32) | sfu | fluxobsflux | as sent |  |  |
 | `adjusted_flux` | Nullable(Float32) | sfu | fluxadjflux, adjusted to 1 AU | as sent |  |  |
 | `ursi_flux` | Nullable(Float32) | sfu | fluxursi | as sent |  |  |
-| `first_seen` | Nullable(DateTime('UTC')) | UTC | fetch time of the kept raw copy this version first appeared in: fetched_at from its .meta.json, or the HHMMSS of its name under the dated directory | 2026-12-11 or later; NULL when asof_known = 0 | NULL: the version was already in the first kept copy (SOURCE-1) |  |
-| `asof_known` | UInt8 |  | 1: first_seen is when the value reached us; 0: published at an unknown time before the first kept copy | 0, 1 |  |  |
+| `first_seen` | DateTime('UTC') | UTC | fetch time of the kept raw copy this version first appeared in: fetched_at from its .meta.json, or the HHMMSS of its name under the dated directory. For asof_known = 0, the first kept copy's fetch time, an upper bound | 2026-12-11 or later |  |  |
+| `asof_known` | UInt8 |  | 1: first appeared between the previous kept copy and first_seen; 0: already in the first kept copy, published at an unknown earlier time (SOURCE-1) | 0, 1 |  |  |
 | `source_file` | String |  | the kept raw copy, relative to the raw directory | history/YYYY/MM/DD/HHMMSS-<file>.gz or live-history/YYYY/MM/DD/HHMMSS-<file>.gz |  |  |
 | `source_sha256` | String |  | SHA-256 of that copy's content, from its .meta.json or computed | 64 hex characters |  |  |
 | `ingested_at` | DateTime |  | load time | not in the future |  |  |
@@ -2417,12 +2418,12 @@ MergeTree, append-only: a load adds a row for a key only when its values differ 
 
 | Id | What arrives | Columns | Rows | Curation |
 |---|---|---|--:|---|
-| SOURCE-1 | as-of unknown before the raw layer Dated raw copies of this feed are kept from 2026-12-12 (ionis-apps raw layer). Until then each download overwrote the last and the bronze table was replaced whole, so when a value first appeared, and what it was before a revision, is lost. Every version in the first kept copy is stored with first_seen NULL and asof_known = 0; source_file names that copy, so its fetch time is an upper bound. |  | all with asof_known = 0 versions | hindcast use is unaffected. An as-of (nowcast) join uses only asof_known = 1 versions, so it cannot reach a value whose interval ends before the first kept copy; a training row that needs one takes the latest version and is flagged hindcast. |
+| SOURCE-1 | as-of unknown before the raw layer Dated raw copies of this feed are kept from 2026-12-12 (ionis-apps raw layer). Until then each download overwrote the last and the bronze table was replaced whole, so when a value first appeared, and what it was before a revision, is lost. Every version in the first kept copy is stored with asof_known = 0 and first_seen = that copy's fetch time, an upper bound on when it was published. |  | all with asof_known = 0 versions | hindcast use is unaffected. An as-of join takes the latest version with first_seen <= t, asof_known 0 or 1: a baseline value is valid from the first copy's fetch time on. An observation before the first kept copy has no as-of value; silver takes the latest version and flags the row hindcast. |
 
 ### Freshness
 
 - **Expected lag:** as solar.sfi_bronze
-- **Check:** its newest version's first_seen is no older than the newest kept copy of the feed
+- **Check:** the newest kept copy of the feed has a row in solar.ingest_log (copies processed, not values changed: an unchanged copy adds no version)
 
 ### Reconciliation
 
@@ -2528,13 +2529,13 @@ MergeTree, append-only: a load adds a row for a key only when its values differ 
 
 | Column | Type | Unit | Meaning | Values | Empty / zero means | Checked against source |
 |---|---|---|---|---|---|---|
-| `observed_on` | Date32 | UTC | the day (ssn_bronze.observed_on) | 1818 on |  |  |
+| `observed_on` | Date32 | UTC | the day (ssn_bronze.observed_on); Date32 holds 1818 on here, as in ssn_bronze (76,305 distinct days) | 1818 on |  |  |
 | `ssn` | Nullable(Int16) |  | daily total sunspot number; NULL where SIDC publishes -1 | 0 or more |  |  |
 | `ssn_stddev` | Nullable(Float32) |  | its standard deviation | as sent |  |  |
 | `observations` | Nullable(UInt16) |  | number of observations | as sent |  |  |
 | `definitive` | Nullable(UInt8) |  | 1 definitive, 0 provisional | 0, 1 |  |  |
-| `first_seen` | Nullable(DateTime('UTC')) | UTC | fetch time of the kept raw copy this version first appeared in: fetched_at from its .meta.json, or the HHMMSS of its name under the dated directory | 2026-12-11 or later; NULL when asof_known = 0 | NULL: the version was already in the first kept copy (SOURCE-1) |  |
-| `asof_known` | UInt8 |  | 1: first_seen is when the value reached us; 0: published at an unknown time before the first kept copy | 0, 1 |  |  |
+| `first_seen` | DateTime('UTC') | UTC | fetch time of the kept raw copy this version first appeared in: fetched_at from its .meta.json, or the HHMMSS of its name under the dated directory. For asof_known = 0, the first kept copy's fetch time, an upper bound | 2026-12-11 or later |  |  |
+| `asof_known` | UInt8 |  | 1: first appeared between the previous kept copy and first_seen; 0: already in the first kept copy, published at an unknown earlier time (SOURCE-1) | 0, 1 |  |  |
 | `source_file` | String |  | the kept raw copy, relative to the raw directory | history/YYYY/MM/DD/HHMMSS-<file>.gz or live-history/YYYY/MM/DD/HHMMSS-<file>.gz |  |  |
 | `source_sha256` | String |  | SHA-256 of that copy's content, from its .meta.json or computed | 64 hex characters |  |  |
 | `ingested_at` | DateTime |  | load time | not in the future |  |  |
@@ -2543,12 +2544,12 @@ MergeTree, append-only: a load adds a row for a key only when its values differ 
 
 | Id | What arrives | Columns | Rows | Curation |
 |---|---|---|--:|---|
-| SOURCE-1 | as-of unknown before the raw layer Dated raw copies of this feed are kept from 2026-12-11 (ionis-apps raw layer). Until then each download overwrote the last and the bronze table was replaced whole, so when a value first appeared, and what it was before a revision, is lost. Every version in the first kept copy is stored with first_seen NULL and asof_known = 0; source_file names that copy, so its fetch time is an upper bound. |  | all with asof_known = 0 versions | hindcast use is unaffected. An as-of (nowcast) join uses only asof_known = 1 versions, so it cannot reach a value whose interval ends before the first kept copy; a training row that needs one takes the latest version and is flagged hindcast. |
+| SOURCE-1 | as-of unknown before the raw layer Dated raw copies of this feed are kept from 2026-12-11 (ionis-apps raw layer). Until then each download overwrote the last and the bronze table was replaced whole, so when a value first appeared, and what it was before a revision, is lost. Every version in the first kept copy is stored with asof_known = 0 and first_seen = that copy's fetch time, an upper bound on when it was published. |  | all with asof_known = 0 versions | hindcast use is unaffected. An as-of join takes the latest version with first_seen <= t, asof_known 0 or 1: a baseline value is valid from the first copy's fetch time on. An observation before the first kept copy has no as-of value; silver takes the latest version and flags the row hindcast. |
 
 ### Freshness
 
 - **Expected lag:** as solar.ssn_bronze
-- **Check:** its newest version's first_seen is no older than the newest kept copy of the feed
+- **Check:** the newest kept copy of the feed has a row in solar.ingest_log (copies processed, not values changed: an unchanged copy adds no version)
 
 ### Reconciliation
 
@@ -2710,9 +2711,9 @@ ReplacingMergeTree, partitioned by `none`, ordered by `(grid_4, hour, month, sfi
 
 ## `solar.ingest_log`
 
-**Layer:** meta · **Status:** active · **Changed in:** 1.0.0
+**Layer:** meta · **Status:** active · **Changed in:** 5.1.0
 
-The load log for the DSCOVR archive and GOES X-ray tables, one row per file loaded.
+The load log for the DSCOVR archive and GOES X-ray tables, one row per file loaded, and for the solar *_versions loaders, one row per kept raw copy processed (5.1.0,
 
 ### Derived from
 
@@ -2721,18 +2722,20 @@ The load log for the DSCOVR archive and GOES X-ray tables, one row per file load
 
 ### Writer
 
-dscovr-archive-ingest and goes-xrs-ingest
+dscovr-archive-ingest, goes-xrs-ingest, and the *_versions loaders
 
 | Today | Repo | Input | Scheduled |
 |---|---|---|---|
 | `dscovr-archive-ingest` | IONIS-AI/ionis-apps | DSCOVR archive files | no |
 | `goes-xrs-ingest` | IONIS-AI/ionis-apps | GOES XRS files | yes |
+| `solar-kp-ingest, solar-sfi-ingest, solar-ssn-ingest, solar-hp30-ingest, solar-kp-noaa-versions` | IONIS-AI/ionis-apps | kept raw copies (history/ and live-history/) | yes |
 
 ### Consumers
 
 | Consumer | Use |
 |---|---|
-| the two ingesters | skip files already loaded |
+| the ingesters and versions loaders | skip files already loaded |
+| the daily health check | versions freshness (newest kept copy processed) |
 
 ### Storage
 
@@ -2742,10 +2745,10 @@ ReplacingMergeTree, partitioned by `none`, ordered by `(file_path)`.
 
 | Column | Type | Unit | Meaning | Values | Empty / zero means | Checked against source |
 |---|---|---|---|---|---|---|
-| `file_path` | String |  | source file, relative to the solar data dir | a DSCOVR or GOES archive file |  |  |
+| `file_path` | String |  | source file, relative to the solar data dir | a DSCOVR or GOES archive file, or a kept raw copy (history/YYYY/MM/DD/HHMMSS-<file>.gz) |  |  |
 | `file_size` | UInt64 |  | bytes at load time | positive |  |  |
-| `row_count` | UInt64 |  | rows loaded from the file | 1440 (one day of minutes) |  |  |
-| `skipped_rows` | UInt64 |  | records not loaded; 0 by design | zero |  |  |
+| `row_count` | UInt64 |  | rows loaded from the file | 1440 for a DSCOVR/GOES day; versions added for a kept copy, often 0 |  |  |
+| `skipped_rows` | UInt64 |  | records not loaded; for a kept copy, keys unchanged from their latest version | zero for DSCOVR/GOES; any for a kept copy |  |  |
 | `loaded_at` | DateTime |  | load time, UTC | not in the future |  |  |
 | `elapsed_ms` | UInt32 |  | processing time | under 10 minutes |  |  |
 | `hostname` | LowCardinality(String) |  | host that loaded the file | present |  |  |
@@ -2758,6 +2761,7 @@ ReplacingMergeTree, partitioned by `none`, ordered by `(file_path)`.
 ### Reconciliation
 
 - Against **solar.dscovr_f1m_bronze, dscovr_m1m_bronze and goes_xrs_1m_bronze:** every logged file's row count equals its rows in the table
+- Against **the solar *_versions tables:** every logged kept copy's row count equals the versions whose source_file is that copy
 
 ### Published
 
