@@ -1,6 +1,6 @@
 # IONIS data spec: tables
 
-**IONIS Data Spec 5.1.0.** Changes are listed in [docs/spec/CHANGELOG.md](spec/CHANGELOG.md).
+**IONIS Data Spec 5.1.1.** Changes are listed in [docs/spec/CHANGELOG.md](spec/CHANGELOG.md).
 
 Generated from `docs/spec/*.yaml` by `docs/spec/specgen.py`. Don't edit this page; edit the YAML.
 The design behind it is in [IONIS-DATA-SPEC.md](IONIS-DATA-SPEC.md).
@@ -2056,7 +2056,7 @@ Every version of GFZ's Hp30 and ap30 for each 30-minute interval, with when we f
 
 ### Writer
 
-ionis-apps solar-hp30-ingest, after each load of hp30_bronze; ships with the ionis-apps B6 change (nothing writes it before then)
+ionis-apps solar-versions, one program for all five versions tables. It reads the kept copies in history/ in fetch order and appends what each changes (solar-versions.timer, hourly at :50; no outbound call). The backfill is the same program over the copies already kept
 
 ### Consumers
 
@@ -2176,11 +2176,11 @@ Every version of NOAA SWPC's estimated planetary Kp, with when we first saw it: 
 
 - **NOAA SWPC planetary K-index (7-day JSON):** every kept copy of the file, in fetch order. Kept: history/ copies with their .meta.json only (from 2026-12-11 06:45:07Z); live-history/ snapshots are not used: their names are stamped before the copy, so they do not bound receipt.
 
-**Reproducible:** yes, from the kept copies (2026-12-11 on); versions before them are only what the first copy held
+**Reproducible:** yes, from the kept copies (2026-12-11 on); versions before them are only what the first copy held. A hole on 2026-12-11 from 00:00:52Z to 06:45:07Z (6.7 h): only live-history/ snapshots exist for it, and they are not used, so a revision NOAA made in those hours has no version of its own; the baseline at 06:45:07Z holds the values as they stood then
 
 ### Writer
 
-ionis-apps solar-kp-noaa-versions, after each live fetch; ships with the ionis-apps B6 change (nothing writes it before then)
+ionis-apps solar-versions, one program for all five versions tables. It reads the kept copies in history/ in fetch order and appends what each changes (solar-versions.timer, hourly at :50; no outbound call). The backfill is the same program over the copies already kept
 
 ### Consumers
 
@@ -2242,7 +2242,7 @@ Every version of GFZ's Kp and ap for each 3-hour interval, with when we first sa
 
 ### Writer
 
-ionis-apps solar-kp-ingest, after each load of kp_bronze; ships with the ionis-apps B6 change (nothing writes it before then)
+ionis-apps solar-versions, one program for all five versions tables. It reads the kept copies in history/ in fetch order and appends what each changes (solar-versions.timer, hourly at :50; no outbound call). The backfill is the same program over the copies already kept
 
 ### Consumers
 
@@ -2372,7 +2372,7 @@ Every version of each Penticton 10.7 cm flux measurement, with when we first saw
 
 ### Writer
 
-ionis-apps solar-sfi-ingest, after each load of sfi_bronze; ships with the ionis-apps B6 change (nothing writes it before then)
+ionis-apps solar-versions, one program for all five versions tables. It reads the kept copies in history/ in fetch order and appends what each changes (solar-versions.timer, hourly at :50; no outbound call). The backfill is the same program over the copies already kept
 
 ### Consumers
 
@@ -2497,7 +2497,7 @@ Every version of SIDC's daily sunspot number, with when we first saw it: provisi
 
 ### Writer
 
-ionis-apps solar-ssn-ingest, after each load of ssn_bronze; ships with the ionis-apps B6 change (nothing writes it before then)
+ionis-apps solar-versions, one program for all five versions tables. It reads the kept copies in history/ in fetch order and appends what each changes (solar-versions.timer, hourly at :50; no outbound call). The backfill is the same program over the copies already kept
 
 ### Consumers
 

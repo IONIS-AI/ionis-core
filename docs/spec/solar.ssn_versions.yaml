@@ -14,8 +14,9 @@ derived_from:
   reproducible: yes, from the kept copies (2026-12-11 on); versions before them are only what the first copy
     held
 writer:
-  target: ionis-apps solar-ssn-ingest, after each load of ssn_bronze; ships with the ionis-apps B6 change (nothing
-    writes it before then)
+  target: 'ionis-apps solar-versions, one program for all five versions tables. It reads the kept copies
+    in history/ in fetch order and appends what each changes (solar-versions.timer, hourly at :50; no outbound
+    call). The backfill is the same program over the copies already kept'
 consumers:
 - name: solar.silver build (planned)
   use: 'the value as of each observation: among versions with first_seen <= t, the greatest copy_order; none
