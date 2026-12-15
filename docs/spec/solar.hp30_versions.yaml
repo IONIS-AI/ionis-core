@@ -96,7 +96,7 @@ defects:
       appeared, and what it was before a revision, is lost. Every version in the first kept copy is stored
       with asof_known = 0 and first_seen = that copy's receipt bound (for a copy kept before the downloaders' fix, its recorded fetch time + 5 min 1 s), an upper bound on when it was published.
     curation: 'hindcast use is unaffected. An as-of join takes the latest version with first_seen <= t, asof_known
-      0 or 1: a baseline value is valid from its stored first_seen on, never from the copy''s recorded fetch time. An observation with no version first_seen <= its time
+      0 or 1: a baseline value is valid from its stored first_seen on, which for a legacy copy is 5 min 1 s after its recorded fetch time. An observation with no version first_seen <= its time
       has no as-of value; silver takes the latest version, if one exists, and flags the row hindcast;
       with none, the value stays NULL.'
 freshness:
