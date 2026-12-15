@@ -1,0 +1,114 @@
+# Table spec: solar.kp_versions. Format: docs/spec/README.md.
+
+table: solar.kp_versions
+layer: bronze
+status: active
+changed_in: 5.1.0
+summary: 'Every version of GFZ''s Kp and ap for each 3-hour interval, with when we first saw it: provisional,
+  then definitive. The value as of time t is the latest version first seen at or before t (KI7MT/ki7mt-ai-lab-devel#78,
+  B6).'
+derived_from:
+  sources:
+  - name: GFZ Potsdam Kp and ap since 1932
+    what: every kept copy of the file, in fetch order
+    kept: dated raw copies with their .meta.json, never overwritten
+  reproducible: yes, from the kept copies (2026-12-11 on); versions before them are only what the first copy
+    held
+writer:
+  target: ionis-apps solar-kp-ingest, after each load of kp_bronze; ships with the ionis-apps B6 change (nothing
+    writes it before then)
+consumers:
+- name: solar.silver build (planned)
+  use: 'the value as of each observation: among versions with first_seen <= t, the greatest copy_order; none
+    if it is withdrawn'
+storage:
+  engine: 'MergeTree, append-only: a load adds a row for a key only when its values differ from that key''s
+    latest version (or, across the downloader fix, the same values with an earlier first_seen), and a withdrawn
+    row when a complete copy no longer holds the key; nothing is updated or deleted'
+  partition_by: none
+  order_by:
+  - observed_at
+  - ingested_at
+columns:
+  observed_at:
+    type: DateTime64(0, 'UTC')
+    meaning: start of the 3-hour interval (kp_bronze.observed_at)
+    values: on the 3-hour grid, 1932 on
+    unit: UTC
+  kp:
+    type: Nullable(Float32)
+    meaning: Kp, real-valued; NULL where GFZ publishes -1
+    values: 0-9
+  ap:
+    type: Nullable(UInt16)
+    meaning: ap; NULL where GFZ publishes -1
+    values: as sent
+  definitive:
+    type: Nullable(UInt8)
+    meaning: 'D: 1 definitive, 0 provisional'
+    values: 0, 1
+  withdrawn:
+    type: UInt8
+    meaning: '1: the key is gone from this copy (values NULL); it has no as-of value from first_seen on. Only
+      a copy in which every line parsed can withdraw; for NOAA, coverage runs from 00:00 UTC seven days before
+      the fetch''s UTC date to the fetch time, by NOAA''s window policy'
+    values: 0, 1
+  copy_order:
+    type: DateTime64(3, 'UTC')
+    meaning: the kept copy's fetched_at as recorded, unadjusted; orders the versions of one key, newest wins
+    values: 2026-12-11 or later
+    unit: UTC
+  first_seen:
+    type: DateTime64(3, 'UTC')
+    meaning: 'when the response holding this version was received: the kept copy''s fetched_at. Copies kept
+      before the downloaders'' B6 fix stamped the request start, so for them fetched_at + 5 minutes + 1 second
+      (the downloaders'' timeout, which no unit overrides, plus the truncated second). A copy whose .meta.json
+      has fetched_at_kind = receipt is new; one without it is old. New receipts are rounded up to the millisecond.
+      For asof_known = 0, the first kept copy''s time, an upper bound'
+    values: 2026-12-11 or later
+    unit: UTC
+  asof_known:
+    type: UInt8
+    meaning: '1: first appeared between the previous kept copy and first_seen; 0: already in the first kept
+      copy, published at an unknown earlier time (SOURCE-1)'
+    values: 0, 1
+  source_file:
+    type: String
+    meaning: the kept raw copy, relative to the raw directory
+    values: history/YYYY/MM/DD/HHMMSS-<file>.gz
+  source_sha256:
+    type: String
+    meaning: SHA-256 of that copy's content, from its .meta.json or computed
+    values: 64 hex characters
+  ingested_at:
+    type: DateTime
+    meaning: load time
+    values: not in the future
+defects:
+  ours: []
+  source:
+  - id: SOURCE-1
+    title: as-of unknown before the raw layer
+    rows_unit: versions
+    rows: all with asof_known = 0
+    detail: Dated raw copies of this feed are kept from 2026-12-12 (ionis-apps raw layer). Until then each
+      download overwrote the last and the bronze table was replaced whole, so when a value first appeared,
+      and what it was before a revision, is lost. Every version in the first kept copy is stored with asof_known
+      = 0 and first_seen = that copy's fetch time, an upper bound on when it was published.
+    curation: 'hindcast use is unaffected. An as-of join takes the latest version with first_seen <= t, asof_known
+      0 or 1: a baseline value is valid from the first copy''s fetch time on. An observation before the first
+      kept copy has no as-of value; silver takes the latest version and flags the row hindcast.'
+freshness:
+  expected_lag: as solar.kp_bronze
+  check: 'the newest kept copy of the feed has a row in solar.ingest_log (copies processed, not values changed:
+    an unchanged copy adds no version)'
+reconciliation:
+- against: the kept raw copies
+  how: replaying every kept copy in fetch order reproduces the table
+- against: the bronze snapshot
+  how: for every key bronze holds with no parse error, the latest version is not withdrawn and equals that
+    row; every key whose latest version is withdrawn is absent from bronze; and every key whose latest version
+    is visible is in bronze, so a missed withdrawal fails. A key on a line that failed to parse keeps its last
+    version and is not compared
+published:
+  none_directly: Not published itself.

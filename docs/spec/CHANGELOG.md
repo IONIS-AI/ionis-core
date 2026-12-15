@@ -4,6 +4,33 @@ Versions follow the rule in [README.md](README.md#versions): patch for wording o
 a new table, column, defect or planned target, major when an existing column's meaning or a layer
 rule changes.
 
+## 5.1.0 (2026-12)
+
+Solar values as of when we first saw them (KI7MT/ki7mt-ai-lab-devel#78, B6). A daily index joined
+by date leaks later revisions into training rows (HamSCI's review of the V28 plan); these tables keep
+every version with its first-seen fetch time. Minor: new tables.
+- New solar.kp_versions, solar.sfi_versions, solar.ssn_versions, solar.hp30_versions and
+  solar.kp_noaa_versions: append-only; a load adds a row for a key only when its values differ
+  from that key's latest version. first_seen is the fetch time of the kept raw copy. An SFI
+  measurement is (observed_at, julian, carrington): 49 hours hold two readings, 13 of them with
+  the same julian, told apart only by carrington.
+- SOURCE-1 on each: as-of unknown before the raw layer (dated copies from 2026-12-11/12). Versions
+  in the first kept copy have asof_known = 0 and first_seen = that copy's fetch time (an upper
+  bound); valid as-of values from then on.
+- Each versions table records withdrawals: a key a complete copy no longer holds gets a row with
+  withdrawn = 1 (NOAA: only inside the copy's own 7-day span). first_seen is the response's
+  receipt, rounded up to the millisecond; copies kept before the downloaders' fix get fetched_at +
+  5 minutes + 1 second. copy_order (the
+  copy's recorded fetched_at) decides which eligible version is newest. Only a copy in which every
+  line parsed can withdraw; NOAA coverage runs from 00:00 UTC seven days before the fetch's date to the fetch, by its
+  window policy. first_seen keeps
+  milliseconds. NOAA Kp: history/ only, live-history/ is not used.
+- solar.ingest_log: also one row per kept copy a versions loader processes, even when it adds
+  none; versions freshness is measured on it.
+- New solar.hp30_bronze: GFZ Hp30 and ap30 since 1985, every line a row, rebuilt each run.
+  CC BY 4.0; credits and citations in its entry.
+- solar.kp_noaa_versions is NOAA SWPC's estimated Kp, the nowcast; GFZ stays the source of record.
+
 ## 5.0.0 (2026-12)
 
 wspr.bronze is the table wspr-reload builds (KI7MT/ki7mt-ai-lab-devel#78), swapped in for the
