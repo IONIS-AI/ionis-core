@@ -1,6 +1,6 @@
 # IONIS data spec: tables
 
-**IONIS Data Spec 5.1.0.** Changes are listed in [docs/spec/CHANGELOG.md](spec/CHANGELOG.md).
+**IONIS Data Spec 5.2.0.** Changes are listed in [docs/spec/CHANGELOG.md](spec/CHANGELOG.md).
 
 Generated from `docs/spec/*.yaml` by `docs/spec/specgen.py`. Don't edit this page; edit the YAML.
 The design behind it is in [IONIS-DATA-SPEC.md](IONIS-DATA-SPEC.md).
@@ -2044,7 +2044,7 @@ Not published itself.
 
 ## `solar.hp30_versions`
 
-**Layer:** bronze · **Status:** active · **Changed in:** 5.1.0
+**Layer:** bronze · **Status:** active · **Changed in:** 5.2.0
 
 Every version of GFZ's Hp30 and ap30 for each 30-minute interval, with when we first saw it. GFZ's D flag is reserved, so revisions are visible only here (#78, B6).
 
@@ -2056,7 +2056,7 @@ Every version of GFZ's Hp30 and ap30 for each 30-minute interval, with when we f
 
 ### Writer
 
-ionis-apps solar-hp30-ingest, after each load of hp30_bronze; ships with the ionis-apps B6 change (nothing writes it before then)
+ionis-apps solar-versions, one program for all five versions tables. It reads the kept copies in history/ in fetch order and appends what each changes (solar-versions.timer, hourly at :50; no outbound call). The backfill is the same program over the copies already kept
 
 ### Consumers
 
@@ -2088,11 +2088,11 @@ MergeTree, append-only: a load adds a row for a key only when its values differ 
 
 | Id | What arrives | Columns | Rows | Curation |
 |---|---|---|--:|---|
-| SOURCE-1 | as-of unknown before the raw layer Dated raw copies of this feed are kept from the first Hp30 download (ionis-apps raw layer). Until then each download overwrote the last and the bronze table was replaced whole, so when a value first appeared, and what it was before a revision, is lost. Every version in the first kept copy is stored with asof_known = 0 and first_seen = that copy's fetch time, an upper bound on when it was published. |  | all with asof_known = 0 versions | hindcast use is unaffected. An as-of join takes the latest version with first_seen <= t, asof_known 0 or 1: a baseline value is valid from the first copy's fetch time on. An observation before the first kept copy has no as-of value; silver takes the latest version and flags the row hindcast. |
+| SOURCE-1 | as-of unknown before the raw layer Dated raw copies of this feed are kept from the first Hp30 download (ionis-apps raw layer). Until then each download overwrote the last and the bronze table was replaced whole, so when a value first appeared, and what it was before a revision, is lost. Every version in the first kept copy is stored with asof_known = 0 and first_seen = that copy's receipt bound (for a copy kept before the downloaders' fix, its recorded fetch time + 5 min 1 s), an upper bound on when it was published. |  | all with asof_known = 0 versions | hindcast use is unaffected. An as-of join takes the latest version with first_seen <= t, asof_known 0 or 1: a baseline value is valid from its stored first_seen on, which for a legacy copy is 5 min 1 s after its recorded fetch time. An observation with no version first_seen <= its time has no as-of value; silver takes the latest version, if one exists, and flags the row hindcast; with none, the value stays NULL. |
 
 ### Freshness
 
-- **Expected lag:** as solar.hp30_bronze
+- **Expected lag:** as solar.hp30_bronze, plus up to an hour: solar-versions runs hourly at :50
 - **Check:** the newest kept copy of the feed has a row in solar.ingest_log (copies processed, not values changed: an unchanged copy adds no version)
 
 ### Reconciliation
@@ -2168,7 +2168,7 @@ Not published itself.
 
 ## `solar.kp_noaa_versions`
 
-**Layer:** bronze · **Status:** active · **Changed in:** 5.1.0
+**Layer:** bronze · **Status:** active · **Changed in:** 5.2.0
 
 Every version of NOAA SWPC's estimated planetary Kp, with when we first saw it: the nowcast a forecaster actually had, settling over the following hours. GFZ (kp_versions) is the source of record; this is the as-of view HamSCI's review asked for (#78, B6).
 
@@ -2176,11 +2176,11 @@ Every version of NOAA SWPC's estimated planetary Kp, with when we first saw it: 
 
 - **NOAA SWPC planetary K-index (7-day JSON):** every kept copy of the file, in fetch order. Kept: history/ copies with their .meta.json only (from 2026-12-11 06:45:07Z); live-history/ snapshots are not used: their names are stamped before the copy, so they do not bound receipt.
 
-**Reproducible:** yes, from the kept copies (2026-12-11 on); versions before them are only what the first copy held
+**Reproducible:** yes, from the kept copies (2026-12-11 on); versions before them are only what the first copy held. A hole on 2026-12-11 from 00:00:52Z to 06:45:07Z (6.7 h): only live-history/ snapshots exist for it, and they are not used, so a revision NOAA made in those hours has no version of its own. The baseline is the copy fetched at 06:45:07Z (its recorded fetched_at, the request's start); by the legacy rule its first_seen is 06:50:08Z, and an as-of join may use it only from then
 
 ### Writer
 
-ionis-apps solar-kp-noaa-versions, after each live fetch; ships with the ionis-apps B6 change (nothing writes it before then)
+ionis-apps solar-versions, one program for all five versions tables. It reads the kept copies in history/ in fetch order and appends what each changes (solar-versions.timer, hourly at :50; no outbound call). The backfill is the same program over the copies already kept
 
 ### Consumers
 
@@ -2212,11 +2212,11 @@ MergeTree, append-only: a load adds a row for a key only when its values differ 
 
 | Id | What arrives | Columns | Rows | Curation |
 |---|---|---|--:|---|
-| SOURCE-1 | as-of unknown before the raw layer Dated raw copies of this feed are kept from 2026-12-11 (ionis-apps raw layer). Until then each download overwrote the last and the bronze table was replaced whole, so when a value first appeared, and what it was before a revision, is lost. Every version in the first kept copy is stored with asof_known = 0 and first_seen = that copy's fetch time, an upper bound on when it was published. |  | all with asof_known = 0 versions | hindcast use is unaffected. An as-of join takes the latest version with first_seen <= t, asof_known 0 or 1: a baseline value is valid from the first copy's fetch time on. An observation before the first kept copy has no as-of value; silver takes the latest version and flags the row hindcast. |
+| SOURCE-1 | as-of unknown before the raw layer Dated raw copies of this feed are kept from 2026-12-11 (ionis-apps raw layer). Until then each download overwrote the last and the bronze table was replaced whole, so when a value first appeared, and what it was before a revision, is lost. Every version in the first kept copy is stored with asof_known = 0 and first_seen = that copy's receipt bound (for a copy kept before the downloaders' fix, its recorded fetch time + 5 min 1 s), an upper bound on when it was published. |  | all with asof_known = 0 versions | hindcast use is unaffected. An as-of join takes the latest version with first_seen <= t, asof_known 0 or 1: a baseline value is valid from its stored first_seen on, which for a legacy copy is 5 min 1 s after its recorded fetch time. An observation with no version first_seen <= its time has no as-of value; silver takes the latest version, if one exists, and flags the row hindcast; with none, the value stays NULL. |
 
 ### Freshness
 
-- **Expected lag:** as the NOAA Kp feed's copies
+- **Expected lag:** as the NOAA Kp feed's copies, plus up to an hour: solar-versions runs hourly at :50
 - **Check:** the newest kept copy of the feed has a row in solar.ingest_log (copies processed, not values changed: an unchanged copy adds no version)
 
 ### Reconciliation
@@ -2230,7 +2230,7 @@ Not published itself.
 
 ## `solar.kp_versions`
 
-**Layer:** bronze · **Status:** active · **Changed in:** 5.1.0
+**Layer:** bronze · **Status:** active · **Changed in:** 5.2.0
 
 Every version of GFZ's Kp and ap for each 3-hour interval, with when we first saw it: provisional, then definitive. The value as of time t is the latest version first seen at or before t (KI7MT/ki7mt-ai-lab-devel#78, B6).
 
@@ -2242,7 +2242,7 @@ Every version of GFZ's Kp and ap for each 3-hour interval, with when we first sa
 
 ### Writer
 
-ionis-apps solar-kp-ingest, after each load of kp_bronze; ships with the ionis-apps B6 change (nothing writes it before then)
+ionis-apps solar-versions, one program for all five versions tables. It reads the kept copies in history/ in fetch order and appends what each changes (solar-versions.timer, hourly at :50; no outbound call). The backfill is the same program over the copies already kept
 
 ### Consumers
 
@@ -2274,11 +2274,11 @@ MergeTree, append-only: a load adds a row for a key only when its values differ 
 
 | Id | What arrives | Columns | Rows | Curation |
 |---|---|---|--:|---|
-| SOURCE-1 | as-of unknown before the raw layer Dated raw copies of this feed are kept from 2026-12-12 (ionis-apps raw layer). Until then each download overwrote the last and the bronze table was replaced whole, so when a value first appeared, and what it was before a revision, is lost. Every version in the first kept copy is stored with asof_known = 0 and first_seen = that copy's fetch time, an upper bound on when it was published. |  | all with asof_known = 0 versions | hindcast use is unaffected. An as-of join takes the latest version with first_seen <= t, asof_known 0 or 1: a baseline value is valid from the first copy's fetch time on. An observation before the first kept copy has no as-of value; silver takes the latest version and flags the row hindcast. |
+| SOURCE-1 | as-of unknown before the raw layer Dated raw copies of this feed are kept from 2026-12-12 (ionis-apps raw layer). Until then each download overwrote the last and the bronze table was replaced whole, so when a value first appeared, and what it was before a revision, is lost. Every version in the first kept copy is stored with asof_known = 0 and first_seen = that copy's receipt bound (for a copy kept before the downloaders' fix, its recorded fetch time + 5 min 1 s), an upper bound on when it was published. |  | all with asof_known = 0 versions | hindcast use is unaffected. An as-of join takes the latest version with first_seen <= t, asof_known 0 or 1: a baseline value is valid from its stored first_seen on, which for a legacy copy is 5 min 1 s after its recorded fetch time. An observation with no version first_seen <= its time has no as-of value; silver takes the latest version, if one exists, and flags the row hindcast; with none, the value stays NULL. |
 
 ### Freshness
 
-- **Expected lag:** as solar.kp_bronze
+- **Expected lag:** as solar.kp_bronze, plus up to an hour: solar-versions runs hourly at :50
 - **Check:** the newest kept copy of the feed has a row in solar.ingest_log (copies processed, not values changed: an unchanged copy adds no version)
 
 ### Reconciliation
@@ -2360,7 +2360,7 @@ Not published itself; the flux reaches the public through solar.silver and the s
 
 ## `solar.sfi_versions`
 
-**Layer:** bronze · **Status:** active · **Changed in:** 5.1.0
+**Layer:** bronze · **Status:** active · **Changed in:** 5.2.0
 
 Every version of each Penticton 10.7 cm flux measurement, with when we first saw it. Penticton has no definitive flag; a correction is a new version. A measurement is (observed_at, julian, carrington): Penticton has published two readings in one rounded hour 49 times, and 13 with the same julian too. The value as of time t is the latest version first seen at or before t (#78, B6).
 
@@ -2372,7 +2372,7 @@ Every version of each Penticton 10.7 cm flux measurement, with when we first saw
 
 ### Writer
 
-ionis-apps solar-sfi-ingest, after each load of sfi_bronze; ships with the ionis-apps B6 change (nothing writes it before then)
+ionis-apps solar-versions, one program for all five versions tables. It reads the kept copies in history/ in fetch order and appends what each changes (solar-versions.timer, hourly at :50; no outbound call). The backfill is the same program over the copies already kept
 
 ### Consumers
 
@@ -2406,11 +2406,11 @@ MergeTree, append-only: a load adds a row for a key only when its values differ 
 
 | Id | What arrives | Columns | Rows | Curation |
 |---|---|---|--:|---|
-| SOURCE-1 | as-of unknown before the raw layer Dated raw copies of this feed are kept from 2026-12-12 (ionis-apps raw layer). Until then each download overwrote the last and the bronze table was replaced whole, so when a value first appeared, and what it was before a revision, is lost. Every version in the first kept copy is stored with asof_known = 0 and first_seen = that copy's fetch time, an upper bound on when it was published. |  | all with asof_known = 0 versions | hindcast use is unaffected. An as-of join takes the latest version with first_seen <= t, asof_known 0 or 1: a baseline value is valid from the first copy's fetch time on. An observation before the first kept copy has no as-of value; silver takes the latest version and flags the row hindcast. |
+| SOURCE-1 | as-of unknown before the raw layer Dated raw copies of this feed are kept from 2026-12-12 (ionis-apps raw layer). Until then each download overwrote the last and the bronze table was replaced whole, so when a value first appeared, and what it was before a revision, is lost. Every version in the first kept copy is stored with asof_known = 0 and first_seen = that copy's receipt bound (for a copy kept before the downloaders' fix, its recorded fetch time + 5 min 1 s), an upper bound on when it was published. |  | all with asof_known = 0 versions | hindcast use is unaffected. An as-of join takes the latest version with first_seen <= t, asof_known 0 or 1: a baseline value is valid from its stored first_seen on, which for a legacy copy is 5 min 1 s after its recorded fetch time. An observation with no version first_seen <= its time has no as-of value; silver takes the latest version, if one exists, and flags the row hindcast; with none, the value stays NULL. |
 
 ### Freshness
 
-- **Expected lag:** as solar.sfi_bronze
+- **Expected lag:** as solar.sfi_bronze, plus up to an hour: solar-versions runs hourly at :50
 - **Check:** the newest kept copy of the feed has a row in solar.ingest_log (copies processed, not values changed: an unchanged copy adds no version)
 
 ### Reconciliation
@@ -2485,7 +2485,7 @@ Not published itself.
 
 ## `solar.ssn_versions`
 
-**Layer:** bronze · **Status:** active · **Changed in:** 5.1.0
+**Layer:** bronze · **Status:** active · **Changed in:** 5.2.0
 
 Every version of SIDC's daily sunspot number, with when we first saw it: provisional, then definitive. The value as of time t is the latest version first seen at or before t (#78, B6).
 
@@ -2497,7 +2497,7 @@ Every version of SIDC's daily sunspot number, with when we first saw it: provisi
 
 ### Writer
 
-ionis-apps solar-ssn-ingest, after each load of ssn_bronze; ships with the ionis-apps B6 change (nothing writes it before then)
+ionis-apps solar-versions, one program for all five versions tables. It reads the kept copies in history/ in fetch order and appends what each changes (solar-versions.timer, hourly at :50; no outbound call). The backfill is the same program over the copies already kept
 
 ### Consumers
 
@@ -2530,11 +2530,11 @@ MergeTree, append-only: a load adds a row for a key only when its values differ 
 
 | Id | What arrives | Columns | Rows | Curation |
 |---|---|---|--:|---|
-| SOURCE-1 | as-of unknown before the raw layer Dated raw copies of this feed are kept from 2026-12-11 (ionis-apps raw layer). Until then each download overwrote the last and the bronze table was replaced whole, so when a value first appeared, and what it was before a revision, is lost. Every version in the first kept copy is stored with asof_known = 0 and first_seen = that copy's fetch time, an upper bound on when it was published. |  | all with asof_known = 0 versions | hindcast use is unaffected. An as-of join takes the latest version with first_seen <= t, asof_known 0 or 1: a baseline value is valid from the first copy's fetch time on. An observation before the first kept copy has no as-of value; silver takes the latest version and flags the row hindcast. |
+| SOURCE-1 | as-of unknown before the raw layer Dated raw copies of this feed are kept from 2026-12-11 (ionis-apps raw layer). Until then each download overwrote the last and the bronze table was replaced whole, so when a value first appeared, and what it was before a revision, is lost. Every version in the first kept copy is stored with asof_known = 0 and first_seen = that copy's receipt bound (for a copy kept before the downloaders' fix, its recorded fetch time + 5 min 1 s), an upper bound on when it was published. |  | all with asof_known = 0 versions | hindcast use is unaffected. An as-of join takes the latest version with first_seen <= t, asof_known 0 or 1: a baseline value is valid from its stored first_seen on, which for a legacy copy is 5 min 1 s after its recorded fetch time. An observation with no version first_seen <= its time has no as-of value; silver takes the latest version, if one exists, and flags the row hindcast; with none, the value stays NULL. |
 
 ### Freshness
 
-- **Expected lag:** as solar.ssn_bronze
+- **Expected lag:** as solar.ssn_bronze, plus up to an hour: solar-versions runs hourly at :50
 - **Check:** the newest kept copy of the feed has a row in solar.ingest_log (copies processed, not values changed: an unchanged copy adds no version)
 
 ### Reconciliation
@@ -2697,7 +2697,7 @@ ReplacingMergeTree, partitioned by `none`, ordered by `(grid_4, hour, month, sfi
 
 ## `solar.ingest_log`
 
-**Layer:** meta · **Status:** active · **Changed in:** 5.1.0
+**Layer:** meta · **Status:** active · **Changed in:** 5.2.0
 
 The load log for the DSCOVR archive and GOES X-ray tables, one row per file loaded, and for the solar *_versions loaders, one row per kept raw copy processed (5.1.0,
 
@@ -2708,7 +2708,7 @@ The load log for the DSCOVR archive and GOES X-ray tables, one row per file load
 
 ### Writer
 
-dscovr-archive-ingest, goes-xrs-ingest, and the *_versions loaders (solar-kp-ingest, solar-sfi-ingest, solar-ssn-ingest, solar-hp30-ingest, solar-kp-noaa-versions), which ship with the ionis-apps B6 change
+dscovr-archive-ingest, goes-xrs-ingest, and solar-versions (one row per kept copy it processes, for all five *_versions tables), which ships with the ionis-apps B6 change
 
 | Today | Repo | Input | Scheduled |
 |---|---|---|---|

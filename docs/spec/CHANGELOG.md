@@ -4,6 +4,21 @@ Versions follow the rule in [README.md](README.md#versions): patch for wording o
 a new table, column, defect or planned target, major when an existing column's meaning or a layer
 rule changes.
 
+## 5.2.0 (2026-12)
+
+The writer of the versions tables, as the ionis-apps change built it (KI7MT/ki7mt-ai-lab-devel#78,
+B6). Minor: a new planned target (one hourly writer in place of five per-feed ones).
+- The writer of all five versions tables is ionis-apps `solar-versions`, one program reading the
+  kept copies in fetch order (hourly at :50; the backfill is the same program), not the bronze
+  ingesters as 5.1.0 had it; solar.ingest_log and the DDL header say the same. Expected lag
+  includes up to an hour for that run.
+- SOURCE-1 on each: a baseline value is valid from its stored first_seen, which for a legacy copy
+  is its recorded fetch time + 5 min 1 s. An observation with no
+  eligible version takes the latest one, if any, flagged hindcast; with none, the value stays NULL.
+- solar.kp_noaa_versions names its hole: 2026-12-11 00:00:52Z to 06:45:07Z, where only the unused
+  live-history/ snapshots exist; a revision NOAA made in those hours has no version of its own.
+- The package requires ClickHouse 26 or later, the version the versions DDL was proven on.
+
 ## 5.1.0 (2026-12)
 
 Solar values as of when we first saw them (KI7MT/ki7mt-ai-lab-devel#78, B6). A daily index joined
