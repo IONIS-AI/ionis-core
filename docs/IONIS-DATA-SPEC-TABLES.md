@@ -2088,7 +2088,7 @@ MergeTree, append-only: a load adds a row for a key only when its values differ 
 
 | Id | What arrives | Columns | Rows | Curation |
 |---|---|---|--:|---|
-| SOURCE-1 | as-of unknown before the raw layer Dated raw copies of this feed are kept from the first Hp30 download (ionis-apps raw layer). Until then each download overwrote the last and the bronze table was replaced whole, so when a value first appeared, and what it was before a revision, is lost. Every version in the first kept copy is stored with asof_known = 0 and first_seen = that copy's fetch time, an upper bound on when it was published. |  | all with asof_known = 0 versions | hindcast use is unaffected. An as-of join takes the latest version with first_seen <= t, asof_known 0 or 1: a baseline value is valid from the first copy's fetch time on. An observation before the first kept copy has no as-of value; silver takes the latest version and flags the row hindcast. |
+| SOURCE-1 | as-of unknown before the raw layer Dated raw copies of this feed are kept from the first Hp30 download (ionis-apps raw layer). Until then each download overwrote the last and the bronze table was replaced whole, so when a value first appeared, and what it was before a revision, is lost. Every version in the first kept copy is stored with asof_known = 0 and first_seen = that copy's receipt bound (for a copy kept before the downloaders' fix, its recorded fetch time + 5 min 1 s), an upper bound on when it was published. |  | all with asof_known = 0 versions | hindcast use is unaffected. An as-of join takes the latest version with first_seen <= t, asof_known 0 or 1: a baseline value is valid from its stored first_seen on, never from the copy's recorded fetch time. An observation before the first kept copy has no as-of value; silver takes the latest version and flags the row hindcast. |
 
 ### Freshness
 
@@ -2212,7 +2212,7 @@ MergeTree, append-only: a load adds a row for a key only when its values differ 
 
 | Id | What arrives | Columns | Rows | Curation |
 |---|---|---|--:|---|
-| SOURCE-1 | as-of unknown before the raw layer Dated raw copies of this feed are kept from 2026-12-11 (ionis-apps raw layer). Until then each download overwrote the last and the bronze table was replaced whole, so when a value first appeared, and what it was before a revision, is lost. Every version in the first kept copy is stored with asof_known = 0 and first_seen = that copy's fetch time, an upper bound on when it was published. |  | all with asof_known = 0 versions | hindcast use is unaffected. An as-of join takes the latest version with first_seen <= t, asof_known 0 or 1: a baseline value is valid from the first copy's fetch time on. An observation before the first kept copy has no as-of value; silver takes the latest version and flags the row hindcast. |
+| SOURCE-1 | as-of unknown before the raw layer Dated raw copies of this feed are kept from 2026-12-11 (ionis-apps raw layer). Until then each download overwrote the last and the bronze table was replaced whole, so when a value first appeared, and what it was before a revision, is lost. Every version in the first kept copy is stored with asof_known = 0 and first_seen = that copy's receipt bound (for a copy kept before the downloaders' fix, its recorded fetch time + 5 min 1 s), an upper bound on when it was published. |  | all with asof_known = 0 versions | hindcast use is unaffected. An as-of join takes the latest version with first_seen <= t, asof_known 0 or 1: a baseline value is valid from its stored first_seen on, never from the copy's recorded fetch time. An observation before the first kept copy has no as-of value; silver takes the latest version and flags the row hindcast. |
 
 ### Freshness
 
@@ -2274,7 +2274,7 @@ MergeTree, append-only: a load adds a row for a key only when its values differ 
 
 | Id | What arrives | Columns | Rows | Curation |
 |---|---|---|--:|---|
-| SOURCE-1 | as-of unknown before the raw layer Dated raw copies of this feed are kept from 2026-12-12 (ionis-apps raw layer). Until then each download overwrote the last and the bronze table was replaced whole, so when a value first appeared, and what it was before a revision, is lost. Every version in the first kept copy is stored with asof_known = 0 and first_seen = that copy's fetch time, an upper bound on when it was published. |  | all with asof_known = 0 versions | hindcast use is unaffected. An as-of join takes the latest version with first_seen <= t, asof_known 0 or 1: a baseline value is valid from the first copy's fetch time on. An observation before the first kept copy has no as-of value; silver takes the latest version and flags the row hindcast. |
+| SOURCE-1 | as-of unknown before the raw layer Dated raw copies of this feed are kept from 2026-12-12 (ionis-apps raw layer). Until then each download overwrote the last and the bronze table was replaced whole, so when a value first appeared, and what it was before a revision, is lost. Every version in the first kept copy is stored with asof_known = 0 and first_seen = that copy's receipt bound (for a copy kept before the downloaders' fix, its recorded fetch time + 5 min 1 s), an upper bound on when it was published. |  | all with asof_known = 0 versions | hindcast use is unaffected. An as-of join takes the latest version with first_seen <= t, asof_known 0 or 1: a baseline value is valid from its stored first_seen on, never from the copy's recorded fetch time. An observation before the first kept copy has no as-of value; silver takes the latest version and flags the row hindcast. |
 
 ### Freshness
 
@@ -2406,7 +2406,7 @@ MergeTree, append-only: a load adds a row for a key only when its values differ 
 
 | Id | What arrives | Columns | Rows | Curation |
 |---|---|---|--:|---|
-| SOURCE-1 | as-of unknown before the raw layer Dated raw copies of this feed are kept from 2026-12-12 (ionis-apps raw layer). Until then each download overwrote the last and the bronze table was replaced whole, so when a value first appeared, and what it was before a revision, is lost. Every version in the first kept copy is stored with asof_known = 0 and first_seen = that copy's fetch time, an upper bound on when it was published. |  | all with asof_known = 0 versions | hindcast use is unaffected. An as-of join takes the latest version with first_seen <= t, asof_known 0 or 1: a baseline value is valid from the first copy's fetch time on. An observation before the first kept copy has no as-of value; silver takes the latest version and flags the row hindcast. |
+| SOURCE-1 | as-of unknown before the raw layer Dated raw copies of this feed are kept from 2026-12-12 (ionis-apps raw layer). Until then each download overwrote the last and the bronze table was replaced whole, so when a value first appeared, and what it was before a revision, is lost. Every version in the first kept copy is stored with asof_known = 0 and first_seen = that copy's receipt bound (for a copy kept before the downloaders' fix, its recorded fetch time + 5 min 1 s), an upper bound on when it was published. |  | all with asof_known = 0 versions | hindcast use is unaffected. An as-of join takes the latest version with first_seen <= t, asof_known 0 or 1: a baseline value is valid from its stored first_seen on, never from the copy's recorded fetch time. An observation before the first kept copy has no as-of value; silver takes the latest version and flags the row hindcast. |
 
 ### Freshness
 
@@ -2530,7 +2530,7 @@ MergeTree, append-only: a load adds a row for a key only when its values differ 
 
 | Id | What arrives | Columns | Rows | Curation |
 |---|---|---|--:|---|
-| SOURCE-1 | as-of unknown before the raw layer Dated raw copies of this feed are kept from 2026-12-11 (ionis-apps raw layer). Until then each download overwrote the last and the bronze table was replaced whole, so when a value first appeared, and what it was before a revision, is lost. Every version in the first kept copy is stored with asof_known = 0 and first_seen = that copy's fetch time, an upper bound on when it was published. |  | all with asof_known = 0 versions | hindcast use is unaffected. An as-of join takes the latest version with first_seen <= t, asof_known 0 or 1: a baseline value is valid from the first copy's fetch time on. An observation before the first kept copy has no as-of value; silver takes the latest version and flags the row hindcast. |
+| SOURCE-1 | as-of unknown before the raw layer Dated raw copies of this feed are kept from 2026-12-11 (ionis-apps raw layer). Until then each download overwrote the last and the bronze table was replaced whole, so when a value first appeared, and what it was before a revision, is lost. Every version in the first kept copy is stored with asof_known = 0 and first_seen = that copy's receipt bound (for a copy kept before the downloaders' fix, its recorded fetch time + 5 min 1 s), an upper bound on when it was published. |  | all with asof_known = 0 versions | hindcast use is unaffected. An as-of join takes the latest version with first_seen <= t, asof_known 0 or 1: a baseline value is valid from its stored first_seen on, never from the copy's recorded fetch time. An observation before the first kept copy has no as-of value; silver takes the latest version and flags the row hindcast. |
 
 ### Freshness
 
@@ -2697,7 +2697,7 @@ ReplacingMergeTree, partitioned by `none`, ordered by `(grid_4, hour, month, sfi
 
 ## `solar.ingest_log`
 
-**Layer:** meta · **Status:** active · **Changed in:** 5.1.0
+**Layer:** meta · **Status:** active · **Changed in:** 5.1.1
 
 The load log for the DSCOVR archive and GOES X-ray tables, one row per file loaded, and for the solar *_versions loaders, one row per kept raw copy processed (5.1.0,
 
@@ -2708,7 +2708,7 @@ The load log for the DSCOVR archive and GOES X-ray tables, one row per file load
 
 ### Writer
 
-dscovr-archive-ingest, goes-xrs-ingest, and the *_versions loaders (solar-kp-ingest, solar-sfi-ingest, solar-ssn-ingest, solar-hp30-ingest, solar-kp-noaa-versions), which ship with the ionis-apps B6 change
+dscovr-archive-ingest, goes-xrs-ingest, and solar-versions (one row per kept copy it processes, for all five *_versions tables), which ships with the ionis-apps B6 change
 
 | Today | Repo | Input | Scheduled |
 |---|---|---|---|
