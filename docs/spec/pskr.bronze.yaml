@@ -53,9 +53,26 @@ defects:
         None for this era. A v2 may place a station from its grid in the capture era or another
         source, flagged as imputed, never as measured
     - {id: OURS-2, title: 5 of the feed's 13 fields dropped, detail: "sequence number, DXCC entities, report and transmit times among them; lost for this era", fix: "none for this era; pskr.capture_bronze keeps all of them"}
-    - {id: OURS-3, title: a 7¼-hour gap on 2026-02-25, detail: "the collector stopped mid-write at 13:51:45 and resumed at 21:06:45; about 10 million spots never recorded", fix: "none; a stated gap"}
+    - id: OURS-3
+      title: a 7¼-hour gap on 2026-02-25
+      detail: >-
+        The collector's file stops mid-write (a truncated gzip): its last line is 13:51:45, the latest
+        spot time in it 13:53:45; the next file begins 21:06:45. 744 rows carry a time inside the gap
+        (late or clock-skewed reports). The same window (13:53:45 to 21:00) a day either side holds
+        13.26 and 12.56 million spots, so about 12.9 million were never recorded; 10 million was said
+        before this was counted
+      fix: "none; a stated gap"
     - {id: OURS-4, title: HF only, columns: [frequency, band], detail: "the collector discarded every other band", fix: "none for this era"}
     - {id: OURS-5, title: "ham-stats.com publishes its PSK Reporter totals from this bronze table", detail: "published figures come only from gold tables, without station identifiers (the spec's privacy rule)", fix: "the totals come from a gold table (#67)"}
+    - id: OURS-6
+      title: a 7-hour gap on 2026-05-07/08
+      detail: >-
+        The collector stalled: its file stops at 18:28:15 (spot times to 18:28:46) and was closed only
+        when it was restarted at 01:33:22 on 05-08; the next file begins then. Nothing in between was
+        written, and the collector left no reason. 457 rows carry a time inside 18:28:46 to 01:26
+        (reports sent after the restart). The same window a day either side holds 9.90 and 10.24
+        million spots, so about 10.1 million were never recorded
+      fix: "none; a stated gap"
   source:
     - {id: SOURCE-1, title: reporters' clocks, columns: [timestamp], rows: 85, detail: "74 at epoch zero, 11 dated 2023 to 2025", curation: reject from silver}
     - {id: SOURCE-2, title: SNR outside ±50, columns: [snr], rows: 97636, curation: reject from silver}
