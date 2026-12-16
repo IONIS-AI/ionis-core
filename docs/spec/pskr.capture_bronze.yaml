@@ -67,15 +67,17 @@ defects:
       columns: [sq]
       detail: >-
         The capture host was restarted for an OS update. Its capture stopped at 11:22:57.36 (last sq
-        75780272665) and resumed at 11:26:37.37 (first sq 75780365218): 92,552 messages are not in
-        this table. A second capture on another machine, started beforehand, holds sq 75780272666 to
-        75780326771 (54,106 messages), kept raw apart from the capture files. Its network went
-        through the restarted host, so it dropped too: sq 75780326772 to 75780365217, 38,446
-        messages from 11:25:04.31 to 11:26:37.34, were received by neither
+        75780272665) and resumed at 11:26:37.37 (first sq 75780365218). The feed's sq is not dense:
+        either side of the gap 99.1% of numbers carry a message, so a range is not a count. A second
+        capture on another machine, started beforehand, received 53,661 messages in sq 75780272666 to
+        75780326771 (11:23:01 to 11:25:04), kept raw apart from the capture files; its other 78,915
+        are all in this table. Its network went through the restarted host, so it dropped too: sq
+        75780326772 to 75780365217 (11:25:04.31 to 11:26:37.34, 93 s, a range 38,446 wide) were
+        received by neither, about 38,100 messages at that density
       fix: >-
-        The second capture's 54,106 messages are to be loaded, deduplicated by sq; the 38,446 are a
-        stated gap. For planned work, capture is to move to a standby machine whose network does not
-        go through the capture host
+        The second capture's 53,661 messages are to be loaded, the 78,915 it shares with this table
+        left out by sq; the rest is a stated gap. For planned work, capture is to move to a standby
+        machine whose network does not go through the capture host
   source:
     - {id: SOURCE-1, title: locators that aren't Maidenhead-shaped, columns: [sl, rl], rows: 358659, detail: "205,037 sender, 153,622 receiver", curation: "position NULL in silver; the spot is kept"}
     - {id: SOURCE-2, title: a report time sent as 0, columns: [t], rows: 1, curation: "use rx; flag"}

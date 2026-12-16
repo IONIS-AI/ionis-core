@@ -56,22 +56,25 @@ defects:
     - id: OURS-3
       title: a 7¼-hour gap on 2026-02-25
       detail: >-
-        The collector's file stops mid-write (a truncated gzip): its last line is 13:51:45, the latest
-        spot time in it 13:53:45; the next file begins 21:06:45. 744 rows carry a time inside the gap
-        (late or clock-skewed reports). The same window (13:53:45 to 21:00) a day either side holds
-        13.26 and 12.56 million spots, so about 12.9 million were never recorded; 10 million was said
-        before this was counted
+        The collector's file spots-130635 stops mid-write (a truncated gzip): its last line is
+        13:51:45, the latest spot time in it 13:53:45; the next file, spots-210645, begins 21:06:45.
+        Counted on timestamp (the spot time; the collector kept no receive time) over the window
+        after 13:53:45 and before 21:06:45, both excluded: 45,956 rows, 45,954 of them late reports
+        in the next file. The same window holds 13,451,576 rows on 02-24 and 12,757,592 on 02-26, so
+        about 13.06 million spots were never recorded (the mean less the 45,956); 10 million was
+        said before this was counted
       fix: "none; a stated gap"
     - {id: OURS-4, title: HF only, columns: [frequency, band], detail: "the collector discarded every other band", fix: "none for this era"}
     - {id: OURS-5, title: "ham-stats.com publishes its PSK Reporter totals from this bronze table", detail: "published figures come only from gold tables, without station identifiers (the spec's privacy rule)", fix: "the totals come from a gold table (#67)"}
     - id: OURS-6
       title: a 7-hour gap on 2026-05-07/08
       detail: >-
-        The collector stalled: its file stops at 18:28:15 (spot times to 18:28:46) and was closed only
-        when it was restarted at 01:33:22 on 05-08; the next file begins then. Nothing in between was
-        written, and the collector left no reason. 457 rows carry a time inside 18:28:46 to 01:26
-        (reports sent after the restart). The same window a day either side holds 9.90 and 10.24
-        million spots, so about 10.1 million were never recorded
+        The collector stalled: its file spots-175111 stops at 18:28:15 in file order (the latest spot
+        time in it 18:28:46) and was closed only when the collector was restarted at 01:33:22 on
+        05-08; the next file, spots-013322, begins then. The collector left no reason. Counted on
+        timestamp over the window after 18:28:46 and before 05-08 01:33:22, both excluded: 58,547
+        rows, 58,544 of them late reports in the next file. The same window holds 10,074,323 rows a
+        day before and 10,375,538 a day after, so about 10.17 million spots were never recorded
       fix: "none; a stated gap"
   source:
     - {id: SOURCE-1, title: reporters' clocks, columns: [timestamp], rows: 85, detail: "74 at epoch zero, 11 dated 2023 to 2025", curation: reject from silver}
