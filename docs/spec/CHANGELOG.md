@@ -12,7 +12,7 @@ pskr gaps counted (KI7MT/ki7mt-ai-lab-devel#78, C5 and C9). Minor: two new defec
 - pskr.bronze OURS-6, new: 2026-05-07 18:28 to 05-08 01:33, the collector stalled; about 10.17 million
   spots never recorded.
 - pskr.capture_bronze OURS-4, new: 2026-12-10, 93 s received by no capture (about 38,100 messages; sq
-  is 99.1% dense, so a range is not a count); 53,661 more are held by a second capture, to be loaded.
+  is 99.1% dense, so a range is not a count); the 53,661 a second capture received are loaded, from a read-only file named with its SHA-256.
 
 solar.dscovr OURS-1 (KI7MT/ki7mt-ai-lab-devel#78, C6). Patch: counts and wording.
 - OURS-1 measured again (12,510 rows written before 4.4.0, per column), its cause stated, and its fix

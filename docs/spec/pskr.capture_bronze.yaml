@@ -75,9 +75,12 @@ defects:
         75780326772 to 75780365217 (11:25:04.31 to 11:26:37.34, 93 s, a range 38,446 wide) were
         received by neither, about 38,100 messages at that density
       fix: >-
-        The second capture's 53,661 messages are to be loaded, the 78,915 it shares with this table
-        left out by sq; the rest is a stated gap. For planned work, capture is to move to a standby
-        machine whose network does not go through the capture host
+        The second capture's 53,661 messages are loaded (2026-12-16) from its file, sha256
+        c649d4fbf58f393ac4daa0dabe143434a09f13564920722d05738ed6e264e817, kept read-only in a raw
+        folder beside the capture root, which their file_path names; the 78,915
+        it shares with this table were left out by sq, and its 13 connection events too, as its
+        pskr.capture_ingest_log row records. The rest is a stated gap. For planned work, capture is to
+        move to a standby machine whose network does not go through the capture host
   source:
     - {id: SOURCE-1, title: locators that aren't Maidenhead-shaped, columns: [sl, rl], rows: 358659, detail: "205,037 sender, 153,622 receiver", curation: "position NULL in silver; the spot is kept"}
     - {id: SOURCE-2, title: a report time sent as 0, columns: [t], rows: 1, curation: "use rx; flag"}
