@@ -795,7 +795,7 @@ Every line pskr-capture recorded from the PSK Reporter MQTT feed since 2026-09-2
 - **PSK Reporter MQTT feed:** every message, written verbatim to hourly files with the receive time. Kept: every file unaltered.
 - **standby capture files:** the same feed recorded by a second machine around planned work on the capture host, copied beside the capture root. Kept: every file unaltered, read-only, with SHA256SUMS.
 
-**Reproducible:** yes: the capture files row for row; then the standby files, which give back the same messages, though where two standby files hold one message the one loaded first gives its file_path and line_no
+**Reproducible:** yes: the capture files row for row; then the standby files, which give back the same messages, though where two standby files hold one message the copy loaded first is the row, its rx (and so its partition), file_path and line_no
 
 ### Writer
 
@@ -1077,7 +1077,7 @@ ReplacingMergeTree, partitioned by `none`, ordered by `(file_path)`.
 | `rows_read` | Nullable(UInt64) |  | rows read from the file: row_count + the sum of rejects | at least row_count | NULL: not measured (a loader that does not record reconciliation yet, or a load before spec 1.2.0) |  |
 | `row_count` | UInt64 |  | lines loaded: every line of a capture file; of a standby file, only the messages the table lacked | positive; 0 possible for a standby file |  |  |
 | `rejects` | Map(String, UInt64) |  | rows not loaded, by reason; only standby files have any: in_capture_already (its sq is in the table), standby_event (the standby's own connection event), no_sq | reason to a positive count | empty: nothing rejected (every capture file) |  |
-| `skipped_rows` | UInt64 |  | lines not loaded | 0 (none so far) |  |  |
+| `skipped_rows` | UInt64 |  | lines not loaded, an older field: always 0; a standby file's unloaded lines are in rejects | 0 |  |  |
 | `loaded_at` | DateTime | UTC | when it was loaded | not in the future |  |  |
 | `elapsed_ms` | UInt32 | ms | how long the load took | under 10 minutes |  |  |
 | `hostname` | LowCardinality(String) |  | the loading machine | present |  |  |

@@ -113,7 +113,8 @@ lock="/tmp/pskr-capture-ingest-$(printf '%s' "$TABLE" | tr -c 'a-z0-9._' '-').lo
 if ! standby_check > "$tmp/standby.out"; then
   # The lock is held through the recheck, so no load can start in it (a loader that tries meanwhile
   # is refused and runs at its next hour).
-  if [ -r "$lock" ] && exec 9<"$lock" && flock -s -w 900 9; then
+  # Only a plain file, not a link or a FIFO planted in /tmp (opening a FIFO would hang).
+  if [ -f "$lock" ] && [ ! -L "$lock" ] && [ -r "$lock" ] && exec 9<"$lock" && flock -s -w 900 9; then
     echo "  (rechecked holding the loader's lock)"
     standby_check || rc=1
     exec 9<&-
