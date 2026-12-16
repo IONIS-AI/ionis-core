@@ -819,7 +819,7 @@ MergeTree, partitioned by `toYYYYMM(rx)`, ordered by `(file_path, line_no)`.
 
 | Column | Type | Unit | Meaning | Values | Empty / zero means | Checked against source |
 |---|---|---|---|---|---|---|
-| `file_path` | LowCardinality(String) |  | the capture file | YYYY/MM/DD/capture-HHMMSS.jsonl.gz; a file from a standby capture (loaded with pskr-capture-ingest -standby): ../<standby folder>/<machine>/YYYY/MM/DD/capture-HHMMSS.jsonl.gz |  |  |
+| `file_path` | LowCardinality(String) |  | the capture file | YYYY/MM/DD/capture-HHMMSS.jsonl.gz; a file from a standby capture (loaded with pskr-capture-ingest -standby): ../<standby folder>/<its path there>, e.g. ../capture-standby/<machine>/YYYY/MM/DD/capture-HHMMSS.jsonl.gz |  |  |
 | `line_no` | UInt32 |  | line in the file | positive |  |  |
 | `rx` | Nullable(DateTime64(9, 'UTC')) |  | when pskr-capture received the line | 2026-09-26 to now |  |  |
 | `topic` | String |  | the MQTT topic | pskr/filter/v2/... on a message line | an event line |  |
@@ -1071,7 +1071,7 @@ ReplacingMergeTree, partitioned by `none`, ordered by `(file_path)`.
 
 | Column | Type | Unit | Meaning | Values | Empty / zero means | Checked against source |
 |---|---|---|---|---|---|---|
-| `file_path` | String |  | the capture file | YYYY/MM/DD/capture-HHMMSS.jsonl.gz; a file from a standby capture (loaded with pskr-capture-ingest -standby): ../<standby folder>/<machine>/YYYY/MM/DD/capture-HHMMSS.jsonl.gz |  |  |
+| `file_path` | String |  | the capture file | YYYY/MM/DD/capture-HHMMSS.jsonl.gz; a file from a standby capture (loaded with pskr-capture-ingest -standby): ../<standby folder>/<its path there>, e.g. ../capture-standby/<machine>/YYYY/MM/DD/capture-HHMMSS.jsonl.gz |  |  |
 | `file_size` | UInt64 | bytes | its size when loaded | positive |  |  |
 | `rows_read` | Nullable(UInt64) |  | rows read from the file: row_count + the sum of rejects | at least row_count | NULL: not measured (a loader that does not record reconciliation yet, or a load before spec 1.2.0) |  |
 | `row_count` | UInt64 |  | lines loaded: every line of a capture file; of a standby file, only the messages the table lacked | positive; 0 possible for a standby file |  |  |
