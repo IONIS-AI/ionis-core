@@ -788,7 +788,7 @@ Not published under the spec's rule. Today ham-stats.com counts this table for i
 
 **Layer:** bronze · **Status:** active · **Changed in:** 4.1.0
 
-Every line pskr-capture recorded from the PSK Reporter MQTT feed since 2026-09-26, one row per line, every payload field as sent, all bands, plus the capture's own event lines (connects, drops). About 2.6 billion rows and growing by about 34 million a day (2026-12). The table equals the files line by line, and the files are the feed's bytes.
+Every line pskr-capture recorded from the PSK Reporter MQTT feed since 2026-09-26, one row per line, every payload field as sent, all bands, plus the capture's own event lines (connects, drops). About 2.6 billion rows and growing by about 34 million a day (2026-12). The table equals the capture files line by line, and the files are the feed's bytes. A standby capture's files (file_path ../...) add only the messages the capture lacked, around planned work on the capture host.
 
 ### Derived from
 
@@ -869,8 +869,8 @@ MergeTree, partitioned by `toYYYYMM(rx)`, ordered by `(file_path, line_no)`.
 
 ### Reconciliation
 
-- Against **the capture files:** every file equals the table line by line
-- Against **pskr.capture_ingest_log:** rows per file equal the logged count
+- Against **the capture files:** every capture file equals the table line by line; a standby file (file_path ../...) is loaded only in part, so not this
+- Against **pskr.capture_ingest_log:** rows per file equal the logged count, for every file; for a standby file also rows_read = row_count + the sum of rejects, rows_read present
 
 ### Published
 

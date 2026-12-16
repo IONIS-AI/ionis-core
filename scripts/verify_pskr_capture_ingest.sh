@@ -36,13 +36,18 @@
 # cannot balance line for line. Section 1 leaves them out; section 1b checks each against its
 # load-log row instead: rows in the table == row_count, and rows_read == row_count + rejects.
 #
-# Usage: CH_HOST=10.60.1.1 SRC=/mnt/pskr-data/capture TABLE=pskr.capture_bronze scripts/verify_pskr_capture_ingest.sh
+# Usage: CH_HOST=10.60.1.1 SRC=/mnt/pskr-data/capture TABLE=pskr.capture_bronze LOG_TABLE=pskr.capture_ingest_log scripts/verify_pskr_capture_ingest.sh
 # Exit 0 if section 1 balances, 1 otherwise.
 set -uo pipefail
 [ -r /usr/bin/ionis-env ] && . /usr/bin/ionis-env
 CH_HOST="${CH_HOST:-${IONIS_CH_HOST:-10.60.1.1}}"; CH_HOST="${CH_HOST%%:*}"
 SRC="${SRC:-${IONIS_PSKR_DATA_DIR:-/mnt/pskr-data}/capture}"
 TABLE="${TABLE:-pskr.capture_bronze}"
+# A table other than the default must name its own load log: the default one describes the
+# production table, and section 1b would compare against it.
+if [ "$TABLE" != pskr.capture_bronze ] && [ -z "${LOG_TABLE:-}" ]; then
+  echo "TABLE=$TABLE needs LOG_TABLE=<its load log>"; exit 2
+fi
 LOG_TABLE="${LOG_TABLE:-pskr.capture_ingest_log}"
 STALE="${STALE:-120}"
 PENDING="${PENDING:-70}"
@@ -81,17 +86,18 @@ echo
 echo "== 1b. STANDBY files (file_path ../...): table vs load log"
 # Every standby path in the table or the load log; each must have one load-log row whose
 # row_count is the table's count for it, and whose rows_read is row_count plus its rejects.
-ch "SELECT p, t.n, l.rows_read, l.row_count, l.rej, l.has FROM
+ch "SELECT p, ifNull(t.n, 0), ifNull(toString(l.rows_read), 'NULL'), l.row_count, ifNull(l.rej, 0), ifNull(l.has, 0) FROM
       (SELECT DISTINCT file_path AS p FROM $TABLE WHERE startsWith(file_path, '../')
        UNION DISTINCT SELECT file_path FROM $LOG_TABLE WHERE startsWith(file_path, '../')) AS a
     LEFT JOIN (SELECT file_path, count() AS n FROM $TABLE WHERE startsWith(file_path, '../') GROUP BY file_path) AS t ON t.file_path = a.p
-    LEFT JOIN (SELECT file_path, any(ifNull(rows_read, 0)) AS rows_read, any(row_count) AS row_count,
+    LEFT JOIN (SELECT file_path, any(rows_read) AS rows_read, any(row_count) AS row_count,
                       any(arraySum(mapValues(rejects))) AS rej, count() AS has
                FROM $LOG_TABLE FINAL WHERE startsWith(file_path, '../') GROUP BY file_path) AS l ON l.file_path = a.p
     ORDER BY p FORMAT TSV" > "$tmp/standby" || { echo "  could not read $TABLE / $LOG_TABLE"; rc=1; }
 gawk -F'\t' '{ f++; rows += $2
   if ($6 != 1)              { bad++; print "  NO SINGLE LOAD RECORD: " $1 " (" $6 " records, " $2 " rows in the table)"; next }
   if ($2 != $4)             { bad++; print "  MISMATCH: " $1 "  table " $2 " rows, load log row_count " $4; next }
+  if ($3 == "NULL")         { bad++; print "  NOT MEASURED: " $1 "  the load log has no rows_read"; next }
   if ($3 != $4 + $5)        { bad++; print "  DOES NOT BALANCE: " $1 "  rows_read " $3 " != loaded " $4 " + rejected " $5 }
 } END { printf "  standby files %d · rows loaded from them %d · files that do not reconcile %d\n", f, rows, bad; exit (bad > 0) }' "$tmp/standby" || rc=1
 
