@@ -1667,13 +1667,13 @@ ReplacingMergeTree(updated_at), partitioned by `none`, ordered by `(date, time)`
 |---|---|---|---|---|---|---|
 | `date` | Date32 |  | date part of time | equals toDate(time) |  |  |
 | `time` | DateTime | UTC | minute, UTC | on a whole minute |  |  |
-| `bz_gsm` | Nullable(Float32) | nT | IMF component, nT | within ±200 nT | NULL: missing since 2026-09-24; 0 before (OURS-1) |  |
-| `bt` | Nullable(Float32) | nT | IMF magnitude, nT | 0-200 nT | NULL: missing since 2026-09-24; 0 before (OURS-1) |  |
-| `bx_gsm` | Nullable(Float32) | nT | IMF component, nT | within ±200 nT | NULL: missing since 2026-09-24; 0 before (OURS-1) |  |
-| `by_gsm` | Nullable(Float32) | nT | IMF component, nT | within ±200 nT | NULL: missing since 2026-09-24; 0 before (OURS-1) |  |
-| `speed` | Nullable(Float32) | km/s | solar wind bulk speed, km/s | 200 to 2000 | NULL: missing since 2026-09-24; 0 before (OURS-1) |  |
-| `density` | Nullable(Float32) | per cm³ | proton density, cm^-3 | 0 to 200 |  |  |
-| `temperature` | Nullable(Float32) | K | proton temperature, K | 1e3 to 1e8 |  |  |
+| `bz_gsm` | Nullable(Float32) | nT | IMF component, nT | within ±200 nT | NULL: missing (a 0 before 2026-09-24, OURS-1) |  |
+| `bt` | Nullable(Float32) | nT | IMF magnitude, nT | 0-200 nT | NULL: missing (a 0 before 2026-09-24, OURS-1) |  |
+| `bx_gsm` | Nullable(Float32) | nT | IMF component, nT | within ±200 nT | NULL: missing (a 0 before 2026-09-24, OURS-1) |  |
+| `by_gsm` | Nullable(Float32) | nT | IMF component, nT | within ±200 nT | NULL: missing (a 0 before 2026-09-24, OURS-1) |  |
+| `speed` | Nullable(Float32) | km/s | solar wind bulk speed, km/s | 200 to 2000 | NULL: missing (a 0 before 2026-09-24, OURS-1) |  |
+| `density` | Nullable(Float32) | per cm³ | proton density, cm^-3 | 0 to 200 | NULL: missing (a 0 before 2026-09-24, OURS-1) |  |
+| `temperature` | Nullable(Float32) | K | proton temperature, K | 1e3 to 1e8 | NULL: missing (a 0 before 2026-09-24, OURS-1) |  |
 | `source_file` | LowCardinality(String) |  | feed and spacecraft | a known feed |  |  |
 | `updated_at` | DateTime |  | ReplacingMergeTree version key | not before the minute it describes |  |  |
 
@@ -1681,7 +1681,7 @@ ReplacingMergeTree(updated_at), partitioned by `none`, ordered by `(date, time)`
 
 | Id | Defect | Rows | Detail | Fix |
 |---|---|--:|---|---|
-| OURS-1 | 0 stored for missing before 2026-09-24 | 7,392 | bz 5,732, bt 5,426, bx 5,617, by 5,616, speed 7,392; a 0 can't be told from a real zero component | NULL where the feed sent no value; rewrite the old rows from the NCEI archive where it covers them |
+| OURS-1 | 0 stored for missing before 2026-09-24 | 12,510 | dscovr-ingest 4.3.2 and earlier wrote the feed's null as 0 into a column that couldn't hold NULL; 4.4.0 (installed 2026-09-24 05:24:57 UTC) stores NULL. Rows written before then (measured 2026-12-16), 2026-02-14 to 2026-09-23: speed 7,046, density 6,430 and temperature 7,631 zeros; Bt 4,947 zeros, each with all three components 0. A Bz of 0 with Bt above 0 is a reading, not this | dscovr-ingest -null-false-zeros (ionis-apps, #78:C6) restores NULL where the feed sent null: each plasma 0, and Bt with its components where all four are 0. The rows as they were are kept first in the raw folder's history/ (Parquet, SHA-256). The NCEI archive is not written into this table: it stays in solar.dscovr_f1m_bronze and solar.dscovr_m1m_bronze, and differs from this feed (see reconciliation); a combined series is D9 on #78 |
 | OURS-2 | 66 days with no solar wind |  | 2026-07-01 to 2026-09-04: the old feed's last row is 2026-06-30, the new feed's first 2026-09-05, and the NCEI archive ends 2026-06-29; no table holds them | fill from NCEI when it publishes them; until then a stated gap |
 | OURS-3 | the feed's responses aren't kept |  | nothing to rebuild a row from | keep each poll as a raw file |
 | OURS-4 | published from bronze: the v1.0 dscovr dataset (SourceForge) and ham-stats.com's solar-wind panel |  | published figures come only from gold tables, without station identifiers (the spec's privacy rule) | publish from solar.silver; v1.0 stays as published |
@@ -1699,7 +1699,7 @@ ReplacingMergeTree(updated_at), partitioned by `none`, ordered by `(date, time)`
 
 ### Reconciliation
 
-- Against **solar.dscovr_m1m_bronze and dscovr_f1m_bronze:** where they overlap, minute values agree within the real-time feed's precision (not yet checked)
+- Against **solar.dscovr_m1m_bronze and dscovr_f1m_bronze:** where they overlap, minute by minute. Checked for March 2026 (29,094 minutes, NCEI quality 0, no better alignment at ±2 minutes): speed r 0.914, median difference -5 km/s; proton density r 0.63, median ratio this feed / NCEI 0.18 (NCEI about 5.5 times higher); Bz mean \|difference\| 1.9 nT. Not the same numbers, so neither replaces the other here; which density is right is D9 on #78, to be checked against an independent series (OMNI 1-min)
 
 ### Published
 
