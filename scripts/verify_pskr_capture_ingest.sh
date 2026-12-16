@@ -37,7 +37,7 @@
 # load-log row instead: rows in the table == row_count, and rows_read == row_count + rejects.
 #
 # Usage: CH_HOST=10.60.1.1 SRC=/mnt/pskr-data/capture TABLE=pskr.capture_bronze LOG_TABLE=pskr.capture_ingest_log scripts/verify_pskr_capture_ingest.sh
-# Exit 0 if section 1 balances, 1 otherwise.
+# Exit 0 if section 1 balances and section 1b reconciles, 1 otherwise.
 set -uo pipefail
 [ -r /usr/bin/ionis-env ] && . /usr/bin/ionis-env
 CH_HOST="${CH_HOST:-${IONIS_CH_HOST:-10.60.1.1}}"; CH_HOST="${CH_HOST%%:*}"
@@ -91,8 +91,8 @@ echo "== 1b. STANDBY files (file_path ../...): table vs load log"
 # Every standby path in the table or the load log; each must have one load-log row whose
 # row_count is the table's count for it, and whose rows_read is row_count plus its rejects.
 # The loader writes a file's rows, then its record: an audit between the two would see rows with
-# no record. So a failure is checked once more after any load running now has finished (the
-# loader's lock in /tmp, waited on for up to 15 minutes), and only that answer counts.
+# no record, for the seconds between. So a failure is checked once more two minutes later, and
+# only that answer counts. A wait, not the loader's lock: it works from any machine.
 standby_check() {
 ch "SELECT p, ifNull(t.n, 0), ifNull(toString(l.rows_read), 'NULL'), l.row_count, ifNull(l.rej, 0), ifNull(l.has, 0) FROM
       (SELECT DISTINCT file_path AS p FROM $TABLE WHERE startsWith(file_path, '../')
@@ -109,18 +109,11 @@ gawk -F'\t' '{ f++; rows += $2
   if ($3 != $4 + $5)        { bad++; print "  DOES NOT BALANCE: " $1 "  rows_read " $3 " != loaded " $4 " + rejected " $5 }
 } END { printf "  standby files %d · rows loaded from them %d · files that do not reconcile %d\n", f, rows, bad; exit (bad > 0) }' "$tmp/standby"
 }
-lock="/tmp/pskr-capture-ingest-$(printf '%s' "$TABLE" | tr -c 'a-z0-9._' '-').lock"
+standby_rc=0
 if ! standby_check > "$tmp/standby.out"; then
-  # The lock is held through the recheck, so no load can start in it (a loader that tries meanwhile
-  # is refused and runs at its next hour).
-  # Only a plain file, not a link or a FIFO planted in /tmp (opening a FIFO would hang).
-  if [ -f "$lock" ] && [ ! -L "$lock" ] && [ -r "$lock" ] && exec 9<"$lock" && flock -s -w 900 9; then
-    echo "  (rechecked holding the loader's lock)"
-    standby_check || rc=1
-    exec 9<&-
-  else
-    cat "$tmp/standby.out"; rc=1
-  fi
+  sleep "${RECHECK:-120}"
+  echo "  (checked again after ${RECHECK:-120} s)"
+  standby_check || standby_rc=1
 else
   cat "$tmp/standby.out"
 fi
@@ -148,4 +141,5 @@ echo "  PSK Reporter keeps no archive. Section 1 proves bronze holds every line 
 echo "  section 2 measures what is known to be missing. Neither proves nothing else was lost."
 echo
 [ "$rc" -eq 0 ] && echo "every capture line is a row: capture == bronze (files still pending load are listed above)" || echo "CAPTURE AND BRONZE DIFFER (see section 1)"
-exit $rc
+[ "$standby_rc" -eq 0 ] || echo "STANDBY FILES DO NOT RECONCILE WITH THE LOAD LOG (see section 1b)"
+[ "$rc" -eq 0 ] && [ "$standby_rc" -eq 0 ]
