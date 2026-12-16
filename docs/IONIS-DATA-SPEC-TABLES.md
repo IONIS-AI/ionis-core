@@ -1076,7 +1076,7 @@ ReplacingMergeTree, partitioned by `none`, ordered by `(file_path)`.
 | `file_size` | UInt64 | bytes | its size when loaded | positive |  |  |
 | `rows_read` | Nullable(UInt64) |  | rows read from the file: row_count + the sum of rejects | at least row_count | NULL: not measured (a loader that does not record reconciliation yet, or a load before spec 1.2.0) |  |
 | `row_count` | UInt64 |  | lines loaded: every line of a capture file; of a standby file, only the messages the table lacked | positive; 0 possible for a standby file |  |  |
-| `rejects` | Map(String, UInt64) |  | rows not loaded, by reason; only standby files have any: in_capture_already (its sq is in the table), standby_event (the standby's own connection event), no_sq | reason to a positive count | empty: nothing rejected (every capture file) |  |
+| `rejects` | Map(String, UInt64) |  | rows not loaded, by reason; only standby files have any: in_capture_already (its sq is in the table, or already taken from an earlier line or file in the same load), standby_event (the standby's own connection event), no_sq | reason to a positive count | empty: nothing rejected (every capture file) |  |
 | `skipped_rows` | UInt64 |  | lines not loaded, an older field: always 0; a standby file's unloaded lines are in rejects | 0 |  |  |
 | `loaded_at` | DateTime | UTC | when it was loaded | not in the future |  |  |
 | `elapsed_ms` | UInt32 | ms | how long the load took | under 10 minutes |  |  |
