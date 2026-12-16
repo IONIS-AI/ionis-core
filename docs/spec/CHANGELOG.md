@@ -6,6 +6,14 @@ rule changes.
 
 ## Unreleased
 
+pskr gaps counted (KI7MT/ki7mt-ai-lab-devel#78, C5 and C9). Minor: two new defects.
+- pskr.bronze OURS-3 (2026-02-25) measured from its files and counted over a stated window: about
+  13.06 million spots never recorded, not 10 million.
+- pskr.bronze OURS-6, new: 2026-05-07 18:28 to 05-08 01:33, the collector stalled; about 10.17 million
+  spots never recorded.
+- pskr.capture_bronze OURS-4, new: 2026-12-10, 93 s received by no capture (about 38,100 messages; sq
+  is 99.1% dense, so a range is not a count); the 53,661 a second capture received are loaded, from a read-only file named with its SHA-256.
+
 solar.dscovr OURS-1 (KI7MT/ki7mt-ai-lab-devel#78, C6). Patch: counts and wording.
 - OURS-1 measured again (12,510 rows written before 4.4.0, per column), its cause stated, and its fix
   changed: NULL restored by ionis-apps `dscovr-ingest -null-false-zeros`, the rows as they were kept

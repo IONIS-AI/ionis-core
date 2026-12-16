@@ -62,6 +62,25 @@ defects:
     - {id: OURS-1, title: a JSON null is also filed under extra, columns: [extra], rows: 106991392, detail: "for 'rp':null or 'ra':null the column rightly holds NULL, but extra also gets the key, which hides any genuinely new field", fix: "a null for a field with a column is that column's NULL only (3.1.0); the 106,991,392 rows with a null in extra are reloaded without it"}
     - {id: OURS-2, title: a negative t_tx wraps to 2106, columns: [t_tx], rows: 1, detail: "the feed sent -15; an unsigned DateTime wrapped it", fix: "a time DateTime can't hold is NULL with the value in extra, never wrapped (3.1.0); the row is reloaded so"}
     - {id: OURS-3, title: ingested_at has no column comment, columns: [ingested_at], fix: "added in src/50 (3.1.0); the reload builds the table from it"}
+    - id: OURS-4
+      title: a 93-second gap on 2026-12-10, counted by sq
+      columns: [sq]
+      detail: >-
+        The capture host was restarted for an OS update. Its capture stopped at 11:22:57.36 (last sq
+        75780272665) and resumed at 11:26:37.37 (first sq 75780365218). The feed's sq is not dense:
+        either side of the gap 99.1% of numbers carry a message, so a range is not a count. A second
+        capture on another machine, started beforehand, received 53,661 messages in sq 75780272666 to
+        75780326771 (11:23:01 to 11:25:04), kept raw apart from the capture files; its other 78,915
+        are all in this table. Its network went through the restarted host, so it dropped too: sq
+        75780326772 to 75780365217 (11:25:04.31 to 11:26:37.34, 93 s, a range 38,446 wide) were
+        received by neither, about 38,100 messages at that density
+      fix: >-
+        The second capture's 53,661 messages are loaded (2026-12-16) from its file, sha256
+        c649d4fbf58f393ac4daa0dabe143434a09f13564920722d05738ed6e264e817, kept read-only in a raw
+        folder beside the capture root, which their file_path names; the 78,915
+        it shares with this table were left out by sq, and its 13 connection events too, as its
+        pskr.capture_ingest_log row records. The rest is a stated gap. For planned work, capture is to
+        move to a standby machine whose network does not go through the capture host
   source:
     - {id: SOURCE-1, title: locators that aren't Maidenhead-shaped, columns: [sl, rl], rows: 358659, detail: "205,037 sender, 153,622 receiver", curation: "position NULL in silver; the spot is kept"}
     - {id: SOURCE-2, title: a report time sent as 0, columns: [t], rows: 1, curation: "use rx; flag"}
