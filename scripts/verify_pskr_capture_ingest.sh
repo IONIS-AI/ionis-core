@@ -30,13 +30,34 @@
 # PENDING minutes ago (default 70: one timer period plus margin). Older than that it still
 # FAILS, so a stuck ingest cannot hide behind the rule.
 #
-# Usage: CH_HOST=10.60.1.1 SRC=/mnt/pskr-data/capture TABLE=pskr.capture_bronze scripts/verify_pskr_capture_ingest.sh
-# Exit 0 if section 1 balances, 1 otherwise.
+# STANDBY FILES. A standby capture's files (another machine, around planned work on the capture
+# host) are loaded with pskr-capture-ingest -standby from a folder beside the capture root, so
+# their file_path starts "../". Only the messages the table lacked are loaded from them, so they
+# cannot balance line for line. Section 1 leaves them out; section 1b checks each against its
+# load-log row instead: rows in the table == row_count, and rows_read == row_count + rejects.
+#
+# Usage: CH_HOST=<clickhouse-host> SRC=<capture-root> TABLE=pskr.capture_bronze LOG_TABLE=pskr.capture_ingest_log scripts/verify_pskr_capture_ingest.sh
+# Exit 0 if section 1 balances and section 1b reconciles, 1 otherwise.
 set -uo pipefail
 [ -r /usr/bin/ionis-env ] && . /usr/bin/ionis-env
-CH_HOST="${CH_HOST:-${IONIS_CH_HOST:-10.60.1.1}}"; CH_HOST="${CH_HOST%%:*}"
-SRC="${SRC:-${IONIS_PSKR_DATA_DIR:-/mnt/pskr-data}/capture}"
+# The site's paths (IONIS_CH_HOST, IONIS_PSKR_DATA_DIR), as the ionis-apps services read them.
+[ -r /etc/ionis-apps/paths.conf ] && . /etc/ionis-apps/paths.conf
+CH_HOST="${CH_HOST:-${IONIS_CH_HOST:-localhost}}"; CH_HOST="${CH_HOST%%:*}"
+if [ -z "${SRC:-}" ]; then
+  [ -n "${IONIS_PSKR_DATA_DIR:-}" ] || { echo "set SRC (or IONIS_PSKR_DATA_DIR in paths.conf)"; exit 2; }
+  SRC="$IONIS_PSKR_DATA_DIR/capture"
+fi
 TABLE="${TABLE:-pskr.capture_bronze}"
+# A table other than the default must name its own load log: the default one describes the
+# production table, and section 1b would compare against it.
+if [ "$TABLE" != pskr.capture_bronze ] && [ -z "${LOG_TABLE:-}" ]; then
+  echo "TABLE=$TABLE needs LOG_TABLE=<its load log>"; exit 2
+fi
+LOG_TABLE="${LOG_TABLE:-pskr.capture_ingest_log}"
+# Both names are written into SQL, so each must be a plain db.table.
+for t in "$TABLE" "$LOG_TABLE"; do
+  [[ "$t" =~ ^[a-z_][a-z0-9_]*\.[a-z_][a-z0-9_]*$ ]] || { echo "$t is not db.table (lower-case letters, digits, _)"; exit 2; }
+done
 STALE="${STALE:-120}"
 PENDING="${PENDING:-70}"
 ch() { clickhouse-client --host "$CH_HOST" -q "$1" 2>/dev/null; }
@@ -52,7 +73,7 @@ while read -r f; do
   n=$(zcat "$f" 2>/dev/null | awk 'END{print NR}')
   printf '%s\t%s\n' "${f#$SRC/}" "$n"
 done < "$tmp/files" | sort > "$tmp/file.n"
-ch "SELECT file_path, count(), sum(line_no), groupBitXor(line_no) FROM $TABLE GROUP BY file_path FORMAT TSV" | sort > "$tmp/table.agg"
+ch "SELECT file_path, count(), sum(line_no), groupBitXor(line_no) FROM $TABLE WHERE NOT startsWith(file_path, '../') GROUP BY file_path FORMAT TSV" | sort > "$tmp/table.agg"
 
 rc=0
 echo "== 1. BALANCE: capture files vs $TABLE (proven)"
@@ -71,6 +92,38 @@ FILENAME==ARGV[1] {pend[$1]=1; next} FILENAME==ARGV[2] {n[$1]=$2; next} {t[$1]=$
 echo "  still being written (skipped): $active"
 
 echo
+echo "== 1b. STANDBY files (file_path ../...): table vs load log"
+# Every standby path in the table or the load log; each must have one load-log row whose
+# row_count is the table's count for it, and whose rows_read is row_count plus its rejects.
+# The loader writes a file's rows, then its record: an audit between the two would see rows with
+# no record, for the seconds between. So a failure is checked once more two minutes later, and
+# only that answer counts. A wait, not the loader's lock: it works from any machine.
+standby_check() {
+ch "SELECT p, ifNull(t.n, 0), ifNull(toString(l.rows_read), 'NULL'), l.row_count, ifNull(l.rej, 0), ifNull(l.has, 0) FROM
+      (SELECT DISTINCT file_path AS p FROM $TABLE WHERE startsWith(file_path, '../')
+       UNION DISTINCT SELECT file_path FROM $LOG_TABLE WHERE startsWith(file_path, '../')) AS a
+    LEFT JOIN (SELECT file_path, count() AS n FROM $TABLE WHERE startsWith(file_path, '../') GROUP BY file_path) AS t ON t.file_path = a.p
+    LEFT JOIN (SELECT file_path, any(rows_read) AS rows_read, any(row_count) AS row_count,
+                      any(arraySum(mapValues(rejects))) AS rej, count() AS has
+               FROM $LOG_TABLE FINAL WHERE startsWith(file_path, '../') GROUP BY file_path) AS l ON l.file_path = a.p
+    ORDER BY p FORMAT TSV" > "$tmp/standby" || { echo "  could not read $TABLE / $LOG_TABLE"; return 1; }
+gawk -F'\t' '{ f++; rows += $2
+  if ($6 != 1)              { bad++; print "  NO SINGLE LOAD RECORD: " $1 " (" $6 " records, " $2 " rows in the table)"; next }
+  if ($2 != $4)             { bad++; print "  MISMATCH: " $1 "  table " $2 " rows, load log row_count " $4; next }
+  if ($3 == "NULL")         { bad++; print "  NOT MEASURED: " $1 "  the load log has no rows_read"; next }
+  if ($3 != $4 + $5)        { bad++; print "  DOES NOT BALANCE: " $1 "  rows_read " $3 " != loaded " $4 " + rejected " $5 }
+} END { printf "  standby files %d · rows loaded from them %d · files that do not reconcile %d\n", f, rows, bad; exit (bad > 0) }' "$tmp/standby"
+}
+standby_rc=0
+if ! standby_check > "$tmp/standby.out"; then
+  sleep "${RECHECK:-120}"
+  echo "  (checked again after ${RECHECK:-120} s)"
+  standby_check || standby_rc=1
+else
+  cat "$tmp/standby.out"
+fi
+
+echo
 echo "== 2. COVERAGE: measured loss (reported, not failed)"
 echo "  crashed hours (.partial loaded):"
 grep -c '\.partial' "$tmp/file.n" | sed 's/^/    count: /'
@@ -80,9 +133,11 @@ sed -n 's#.*\([0-9]\{4\}\)/\([0-9]\{2\}\)/\([0-9]\{2\}\)/capture-\([0-9]\{2\}\)\
   while read -r d t; do date -ud "$d $t" +%s; done | awk 'NR>1 && $1-p > 3900 {g++; printf "    %s -> %s (%d min)\n", strftime("%F %T",p,1), strftime("%F %T",$1,1), ($1-p)/60} {p=$1} END {printf "    gaps: %d\n", g+0}'
 echo "  events in the capture:"
 ch "SELECT event, count(), min(rx), max(rx), sum(ifNull(event_count, 0)) FROM $TABLE WHERE event != '' GROUP BY event ORDER BY event FORMAT TSV" | awk -F'\t' '{printf "    %-18s %6d   first %s   last %s   dropped-count %s\n", $1, $2, $3, $4, $5}'
-echo "  sequence numbers (sq) not received -- an UPPER BOUND on capture loss, not a measure of it:"
+echo "  sequence numbers (sq) not received by the capture itself -- an UPPER BOUND on its loss, not a measure of it:"
+echo "    (standby rows left out: they are what a standby recovered, not what the capture received)"
 echo "    (PSK Reporter numbers more than it publishes; a parallel client on 2026-09-26 missed the same numbers)"
-ch "SELECT toDate(rx) d, count() got, uniqExact(sq) distinct_sq, max(sq) - min(sq) + 1 span, span - distinct_sq missing, round(100 * distinct_sq / span, 2) pct FROM $TABLE WHERE sq IS NOT NULL GROUP BY d ORDER BY d FORMAT TSV" | awk -F'\t' '{printf "    %s  received %d  sq span %d  not received %d  (%.2f%% of the span received)\n", $1, $2, $4, $5, $6}'
+ch "SELECT toDate(rx) d, count() got, uniqExact(sq) distinct_sq, max(sq) - min(sq) + 1 span, span - distinct_sq missing, round(100 * distinct_sq / span, 2) pct FROM $TABLE WHERE sq IS NOT NULL AND NOT startsWith(file_path, '../') GROUP BY d ORDER BY d FORMAT TSV" | awk -F'\t' '{printf "    %s  received %d  sq span %d  not received %d  (%.2f%% of the span received)\n", $1, $2, $4, $5, $6}'
+echo "  messages recovered from standby captures: $(ch "SELECT count() FROM $TABLE WHERE startsWith(file_path, '../')")"
 echo "  unreadable lines kept (parse_error): $(ch "SELECT countIf(parse_error != '') FROM $TABLE")"
 
 echo
@@ -91,4 +146,5 @@ echo "  PSK Reporter keeps no archive. Section 1 proves bronze holds every line 
 echo "  section 2 measures what is known to be missing. Neither proves nothing else was lost."
 echo
 [ "$rc" -eq 0 ] && echo "every capture line is a row: capture == bronze (files still pending load are listed above)" || echo "CAPTURE AND BRONZE DIFFER (see section 1)"
-exit $rc
+[ "$standby_rc" -eq 0 ] || echo "STANDBY FILES DO NOT RECONCILE WITH THE LOAD LOG (see section 1b)"
+[ "$rc" -eq 0 ] && [ "$standby_rc" -eq 0 ]

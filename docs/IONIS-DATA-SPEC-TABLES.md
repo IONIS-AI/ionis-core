@@ -788,13 +788,14 @@ Not published under the spec's rule. Today ham-stats.com counts this table for i
 
 **Layer:** bronze · **Status:** active · **Changed in:** 4.1.0
 
-Every line pskr-capture recorded from the PSK Reporter MQTT feed since 2026-09-26, one row per line, every payload field as sent, all bands, plus the capture's own event lines (connects, drops). About 2.6 billion rows and growing by about 34 million a day (2026-12). The table equals the files line by line, and the files are the feed's bytes.
+Every line pskr-capture recorded from the PSK Reporter MQTT feed since 2026-09-26, one row per line, every payload field as sent, all bands, plus the capture's own event lines (connects, drops). About 2.6 billion rows and growing by about 34 million a day (2026-12). The table equals the capture files line by line, and the files are the feed's bytes. A standby capture's files (file_path ../...) add only the messages the capture lacked, around planned work on the capture host.
 
 ### Derived from
 
 - **PSK Reporter MQTT feed:** every message, written verbatim to hourly files with the receive time. Kept: every file unaltered.
+- **standby capture files:** the same feed recorded by a second machine around planned work on the capture host, copied beside the capture root. Kept: every file unaltered, read-only, with SHA256SUMS.
 
-**Reproducible:** yes, from the capture files
+**Reproducible:** yes: the capture files row for row; then the standby files, which give back the same messages, though where two standby files hold one message the copy loaded first is the row, its rx (and so its partition), file_path and line_no
 
 ### Writer
 
@@ -803,7 +804,7 @@ pskr-capture (files), then pskr-capture-ingest (this table)
 | Today | Repo | Input | Scheduled |
 |---|---|---|---|
 | `pskr-capture` | IONIS-AI/ionis-apps | PSK Reporter MQTT feed | yes |
-| `pskr-capture-ingest` | IONIS-AI/ionis-apps | the capture files | yes |
+| `pskr-capture-ingest` | IONIS-AI/ionis-apps | the capture files; with -standby, the standby files | yes |
 
 ### Consumers
 
@@ -819,7 +820,7 @@ MergeTree, partitioned by `toYYYYMM(rx)`, ordered by `(file_path, line_no)`.
 
 | Column | Type | Unit | Meaning | Values | Empty / zero means | Checked against source |
 |---|---|---|---|---|---|---|
-| `file_path` | LowCardinality(String) |  | the capture file | YYYY/MM/DD/capture-HHMMSS.jsonl.gz |  |  |
+| `file_path` | LowCardinality(String) |  | the capture file | YYYY/MM/DD/capture-HHMMSS.jsonl.gz; a file from a standby capture (loaded with pskr-capture-ingest -standby): ../<standby folder>/<its path there>, e.g. ../capture-standby/<machine>/YYYY/MM/DD/capture-HHMMSS.jsonl.gz |  |  |
 | `line_no` | UInt32 |  | line in the file | positive |  |  |
 | `rx` | Nullable(DateTime64(9, 'UTC')) |  | when pskr-capture received the line | 2026-09-26 to now |  |  |
 | `topic` | String |  | the MQTT topic | pskr/filter/v2/... on a message line | an event line |  |
@@ -869,8 +870,8 @@ MergeTree, partitioned by `toYYYYMM(rx)`, ordered by `(file_path, line_no)`.
 
 ### Reconciliation
 
-- Against **the capture files:** every file equals the table line by line
-- Against **pskr.capture_ingest_log:** rows per file equal the logged count
+- Against **the capture files:** every capture file equals the table line by line; a standby file (file_path ../...) is loaded only in part, so not this
+- Against **pskr.capture_ingest_log:** rows per file equal the logged count, for every file; for a standby file also rows_read = row_count + the sum of rejects, rows_read present
 
 ### Published
 
@@ -1071,12 +1072,12 @@ ReplacingMergeTree, partitioned by `none`, ordered by `(file_path)`.
 
 | Column | Type | Unit | Meaning | Values | Empty / zero means | Checked against source |
 |---|---|---|---|---|---|---|
-| `file_path` | String |  | the capture file | YYYY/MM/DD/capture-HHMMSS.jsonl.gz |  |  |
+| `file_path` | String |  | the capture file | YYYY/MM/DD/capture-HHMMSS.jsonl.gz; a file from a standby capture (loaded with pskr-capture-ingest -standby): ../<standby folder>/<its path there>, e.g. ../capture-standby/<machine>/YYYY/MM/DD/capture-HHMMSS.jsonl.gz |  |  |
 | `file_size` | UInt64 | bytes | its size when loaded | positive |  |  |
 | `rows_read` | Nullable(UInt64) |  | rows read from the file: row_count + the sum of rejects | at least row_count | NULL: not measured (a loader that does not record reconciliation yet, or a load before spec 1.2.0) |  |
-| `row_count` | UInt64 |  | lines loaded | positive |  |  |
-| `rejects` | Map(String, UInt64) |  | rows not loaded, by reason (e.g. 'frequency negative') | reason to a positive count | empty: nothing rejected |  |
-| `skipped_rows` | UInt64 |  | lines not loaded | 0 (none so far) |  |  |
+| `row_count` | UInt64 |  | lines loaded: every line of a capture file; of a standby file, only the messages the table lacked | positive; 0 possible for a standby file |  |  |
+| `rejects` | Map(String, UInt64) |  | rows not loaded, by reason; only standby files have any: in_capture_already (its sq is in the table, or already taken from an earlier line or file in the same load), standby_event (the standby's own connection event), no_sq | reason to a positive count | empty: nothing rejected (every capture file) |  |
+| `skipped_rows` | UInt64 |  | lines not loaded, an older field: always 0; a standby file's unloaded lines are in rejects | 0 |  |  |
 | `loaded_at` | DateTime | UTC | when it was loaded | not in the future |  |  |
 | `elapsed_ms` | UInt32 | ms | how long the load took | under 10 minutes |  |  |
 | `hostname` | LowCardinality(String) |  | the loading machine | present |  |  |
