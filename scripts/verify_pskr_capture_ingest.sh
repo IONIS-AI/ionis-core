@@ -86,6 +86,10 @@ echo
 echo "== 1b. STANDBY files (file_path ../...): table vs load log"
 # Every standby path in the table or the load log; each must have one load-log row whose
 # row_count is the table's count for it, and whose rows_read is row_count plus its rejects.
+# The loader writes a file's rows, then its record: an audit between the two would see rows with
+# no record. So a failure is checked once more after any load running now has finished (the
+# loader's lock in /tmp, waited on for up to 15 minutes), and only that answer counts.
+standby_check() {
 ch "SELECT p, ifNull(t.n, 0), ifNull(toString(l.rows_read), 'NULL'), l.row_count, ifNull(l.rej, 0), ifNull(l.has, 0) FROM
       (SELECT DISTINCT file_path AS p FROM $TABLE WHERE startsWith(file_path, '../')
        UNION DISTINCT SELECT file_path FROM $LOG_TABLE WHERE startsWith(file_path, '../')) AS a
@@ -99,7 +103,19 @@ gawk -F'\t' '{ f++; rows += $2
   if ($2 != $4)             { bad++; print "  MISMATCH: " $1 "  table " $2 " rows, load log row_count " $4; next }
   if ($3 == "NULL")         { bad++; print "  NOT MEASURED: " $1 "  the load log has no rows_read"; next }
   if ($3 != $4 + $5)        { bad++; print "  DOES NOT BALANCE: " $1 "  rows_read " $3 " != loaded " $4 " + rejected " $5 }
-} END { printf "  standby files %d · rows loaded from them %d · files that do not reconcile %d\n", f, rows, bad; exit (bad > 0) }' "$tmp/standby" || rc=1
+} END { printf "  standby files %d · rows loaded from them %d · files that do not reconcile %d\n", f, rows, bad; exit (bad > 0) }' "$tmp/standby"
+}
+lock="/tmp/pskr-capture-ingest-$(printf '%s' "$TABLE" | tr -c 'a-z0-9._' '-').lock"
+if ! standby_check > "$tmp/standby.out"; then
+  if [ -r "$lock" ] && { flock -s -w 900 9; } 9<"$lock"; then
+    echo "  (rechecked after the loader's lock was free)"
+    standby_check || rc=1
+  else
+    cat "$tmp/standby.out"; rc=1
+  fi
+else
+  cat "$tmp/standby.out"
+fi
 
 echo
 echo "== 2. COVERAGE: measured loss (reported, not failed)"
@@ -111,9 +127,11 @@ sed -n 's#.*\([0-9]\{4\}\)/\([0-9]\{2\}\)/\([0-9]\{2\}\)/capture-\([0-9]\{2\}\)\
   while read -r d t; do date -ud "$d $t" +%s; done | awk 'NR>1 && $1-p > 3900 {g++; printf "    %s -> %s (%d min)\n", strftime("%F %T",p,1), strftime("%F %T",$1,1), ($1-p)/60} {p=$1} END {printf "    gaps: %d\n", g+0}'
 echo "  events in the capture:"
 ch "SELECT event, count(), min(rx), max(rx), sum(ifNull(event_count, 0)) FROM $TABLE WHERE event != '' GROUP BY event ORDER BY event FORMAT TSV" | awk -F'\t' '{printf "    %-18s %6d   first %s   last %s   dropped-count %s\n", $1, $2, $3, $4, $5}'
-echo "  sequence numbers (sq) not received -- an UPPER BOUND on capture loss, not a measure of it:"
+echo "  sequence numbers (sq) not received by the capture itself -- an UPPER BOUND on its loss, not a measure of it:"
+echo "    (standby rows left out: they are what a standby recovered, not what the capture received)"
 echo "    (PSK Reporter numbers more than it publishes; a parallel client on 2026-09-26 missed the same numbers)"
-ch "SELECT toDate(rx) d, count() got, uniqExact(sq) distinct_sq, max(sq) - min(sq) + 1 span, span - distinct_sq missing, round(100 * distinct_sq / span, 2) pct FROM $TABLE WHERE sq IS NOT NULL GROUP BY d ORDER BY d FORMAT TSV" | awk -F'\t' '{printf "    %s  received %d  sq span %d  not received %d  (%.2f%% of the span received)\n", $1, $2, $4, $5, $6}'
+ch "SELECT toDate(rx) d, count() got, uniqExact(sq) distinct_sq, max(sq) - min(sq) + 1 span, span - distinct_sq missing, round(100 * distinct_sq / span, 2) pct FROM $TABLE WHERE sq IS NOT NULL AND NOT startsWith(file_path, '../') GROUP BY d ORDER BY d FORMAT TSV" | awk -F'\t' '{printf "    %s  received %d  sq span %d  not received %d  (%.2f%% of the span received)\n", $1, $2, $4, $5, $6}'
+echo "  messages recovered from standby captures: $(ch "SELECT count() FROM $TABLE WHERE startsWith(file_path, '../')")"
 echo "  unreadable lines kept (parse_error): $(ch "SELECT countIf(parse_error != '') FROM $TABLE")"
 
 echo
