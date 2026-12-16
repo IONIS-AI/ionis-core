@@ -14,13 +14,14 @@ summary: >-
 derived_from:
   sources:
     - {name: PSK Reporter MQTT feed, what: "every message, written verbatim to hourly files with the receive time", kept: every file unaltered}
-  reproducible: yes, from the capture files
+    - {name: standby capture files, what: "the same feed recorded by a second machine around planned work on the capture host, copied beside the capture root", kept: "every file unaltered, read-only, with SHA256SUMS"}
+  reproducible: "yes: the capture files row for row; then the standby files, which give back the same messages, though where two standby files hold one message the one loaded first gives its file_path and line_no"
 
 writer:
   target: pskr-capture (files), then pskr-capture-ingest (this table)
   today:
     - {program: pskr-capture, repo: IONIS-AI/ionis-apps, input: PSK Reporter MQTT feed, scheduled: true}
-    - {program: pskr-capture-ingest, repo: IONIS-AI/ionis-apps, input: the capture files, scheduled: true}
+    - {program: pskr-capture-ingest, repo: IONIS-AI/ionis-apps, input: "the capture files; with -standby, the standby files", scheduled: true}
 
 consumers:
   - {name: none yet, use: "pskr.silver will be built from it; only health checks read it today"}

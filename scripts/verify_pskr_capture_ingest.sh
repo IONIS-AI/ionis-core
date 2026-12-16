@@ -49,6 +49,10 @@ if [ "$TABLE" != pskr.capture_bronze ] && [ -z "${LOG_TABLE:-}" ]; then
   echo "TABLE=$TABLE needs LOG_TABLE=<its load log>"; exit 2
 fi
 LOG_TABLE="${LOG_TABLE:-pskr.capture_ingest_log}"
+# Both names are written into SQL, so each must be a plain db.table.
+for t in "$TABLE" "$LOG_TABLE"; do
+  [[ "$t" =~ ^[a-z_][a-z0-9_]*\.[a-z_][a-z0-9_]*$ ]] || { echo "$t is not db.table (lower-case letters, digits, _)"; exit 2; }
+done
 STALE="${STALE:-120}"
 PENDING="${PENDING:-70}"
 ch() { clickhouse-client --host "$CH_HOST" -q "$1" 2>/dev/null; }
@@ -97,7 +101,7 @@ ch "SELECT p, ifNull(t.n, 0), ifNull(toString(l.rows_read), 'NULL'), l.row_count
     LEFT JOIN (SELECT file_path, any(rows_read) AS rows_read, any(row_count) AS row_count,
                       any(arraySum(mapValues(rejects))) AS rej, count() AS has
                FROM $LOG_TABLE FINAL WHERE startsWith(file_path, '../') GROUP BY file_path) AS l ON l.file_path = a.p
-    ORDER BY p FORMAT TSV" > "$tmp/standby" || { echo "  could not read $TABLE / $LOG_TABLE"; rc=1; }
+    ORDER BY p FORMAT TSV" > "$tmp/standby" || { echo "  could not read $TABLE / $LOG_TABLE"; return 1; }
 gawk -F'\t' '{ f++; rows += $2
   if ($6 != 1)              { bad++; print "  NO SINGLE LOAD RECORD: " $1 " (" $6 " records, " $2 " rows in the table)"; next }
   if ($2 != $4)             { bad++; print "  MISMATCH: " $1 "  table " $2 " rows, load log row_count " $4; next }
@@ -107,9 +111,12 @@ gawk -F'\t' '{ f++; rows += $2
 }
 lock="/tmp/pskr-capture-ingest-$(printf '%s' "$TABLE" | tr -c 'a-z0-9._' '-').lock"
 if ! standby_check > "$tmp/standby.out"; then
-  if [ -r "$lock" ] && { flock -s -w 900 9; } 9<"$lock"; then
-    echo "  (rechecked after the loader's lock was free)"
+  # The lock is held through the recheck, so no load can start in it (a loader that tries meanwhile
+  # is refused and runs at its next hour).
+  if [ -r "$lock" ] && exec 9<"$lock" && flock -s -w 900 9; then
+    echo "  (rechecked holding the loader's lock)"
     standby_check || rc=1
+    exec 9<&-
   else
     cat "$tmp/standby.out"; rc=1
   fi
