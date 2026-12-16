@@ -30,6 +30,12 @@
 # PENDING minutes ago (default 70: one timer period plus margin). Older than that it still
 # FAILS, so a stuck ingest cannot hide behind the rule.
 #
+# STANDBY FILES. A standby capture's files (another machine, around planned work on the capture
+# host) are loaded with pskr-capture-ingest -standby from a folder beside the capture root, so
+# their file_path starts "../". Only the messages the table lacked are loaded from them, so they
+# cannot balance line for line. Section 1 leaves them out; section 1b checks each against its
+# load-log row instead: rows in the table == row_count, and rows_read == row_count + rejects.
+#
 # Usage: CH_HOST=10.60.1.1 SRC=/mnt/pskr-data/capture TABLE=pskr.capture_bronze scripts/verify_pskr_capture_ingest.sh
 # Exit 0 if section 1 balances, 1 otherwise.
 set -uo pipefail
@@ -37,6 +43,7 @@ set -uo pipefail
 CH_HOST="${CH_HOST:-${IONIS_CH_HOST:-10.60.1.1}}"; CH_HOST="${CH_HOST%%:*}"
 SRC="${SRC:-${IONIS_PSKR_DATA_DIR:-/mnt/pskr-data}/capture}"
 TABLE="${TABLE:-pskr.capture_bronze}"
+LOG_TABLE="${LOG_TABLE:-pskr.capture_ingest_log}"
 STALE="${STALE:-120}"
 PENDING="${PENDING:-70}"
 ch() { clickhouse-client --host "$CH_HOST" -q "$1" 2>/dev/null; }
@@ -52,7 +59,7 @@ while read -r f; do
   n=$(zcat "$f" 2>/dev/null | awk 'END{print NR}')
   printf '%s\t%s\n' "${f#$SRC/}" "$n"
 done < "$tmp/files" | sort > "$tmp/file.n"
-ch "SELECT file_path, count(), sum(line_no), groupBitXor(line_no) FROM $TABLE GROUP BY file_path FORMAT TSV" | sort > "$tmp/table.agg"
+ch "SELECT file_path, count(), sum(line_no), groupBitXor(line_no) FROM $TABLE WHERE NOT startsWith(file_path, '../') GROUP BY file_path FORMAT TSV" | sort > "$tmp/table.agg"
 
 rc=0
 echo "== 1. BALANCE: capture files vs $TABLE (proven)"
@@ -69,6 +76,24 @@ FILENAME==ARGV[1] {pend[$1]=1; next} FILENAME==ARGV[2] {n[$1]=$2; next} {t[$1]=$
   exit (bad > 0)
 }' "$tmp/pending" "$tmp/file.n" "$tmp/table.agg" || rc=1
 echo "  still being written (skipped): $active"
+
+echo
+echo "== 1b. STANDBY files (file_path ../...): table vs load log"
+# Every standby path in the table or the load log; each must have one load-log row whose
+# row_count is the table's count for it, and whose rows_read is row_count plus its rejects.
+ch "SELECT p, t.n, l.rows_read, l.row_count, l.rej, l.has FROM
+      (SELECT DISTINCT file_path AS p FROM $TABLE WHERE startsWith(file_path, '../')
+       UNION DISTINCT SELECT file_path FROM $LOG_TABLE WHERE startsWith(file_path, '../')) AS a
+    LEFT JOIN (SELECT file_path, count() AS n FROM $TABLE WHERE startsWith(file_path, '../') GROUP BY file_path) AS t ON t.file_path = a.p
+    LEFT JOIN (SELECT file_path, any(ifNull(rows_read, 0)) AS rows_read, any(row_count) AS row_count,
+                      any(arraySum(mapValues(rejects))) AS rej, count() AS has
+               FROM $LOG_TABLE FINAL WHERE startsWith(file_path, '../') GROUP BY file_path) AS l ON l.file_path = a.p
+    ORDER BY p FORMAT TSV" > "$tmp/standby" || { echo "  could not read $TABLE / $LOG_TABLE"; rc=1; }
+gawk -F'\t' '{ f++; rows += $2
+  if ($6 != 1)              { bad++; print "  NO SINGLE LOAD RECORD: " $1 " (" $6 " records, " $2 " rows in the table)"; next }
+  if ($2 != $4)             { bad++; print "  MISMATCH: " $1 "  table " $2 " rows, load log row_count " $4; next }
+  if ($3 != $4 + $5)        { bad++; print "  DOES NOT BALANCE: " $1 "  rows_read " $3 " != loaded " $4 " + rejected " $5 }
+} END { printf "  standby files %d · rows loaded from them %d · files that do not reconcile %d\n", f, rows, bad; exit (bad > 0) }' "$tmp/standby" || rc=1
 
 echo
 echo "== 2. COVERAGE: measured loss (reported, not failed)"
