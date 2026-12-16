@@ -62,6 +62,20 @@ defects:
     - {id: OURS-1, title: a JSON null is also filed under extra, columns: [extra], rows: 106991392, detail: "for 'rp':null or 'ra':null the column rightly holds NULL, but extra also gets the key, which hides any genuinely new field", fix: "a null for a field with a column is that column's NULL only (3.1.0); the 106,991,392 rows with a null in extra are reloaded without it"}
     - {id: OURS-2, title: a negative t_tx wraps to 2106, columns: [t_tx], rows: 1, detail: "the feed sent -15; an unsigned DateTime wrapped it", fix: "a time DateTime can't hold is NULL with the value in extra, never wrapped (3.1.0); the row is reloaded so"}
     - {id: OURS-3, title: ingested_at has no column comment, columns: [ingested_at], fix: "added in src/50 (3.1.0); the reload builds the table from it"}
+    - id: OURS-4
+      title: a 93-second gap on 2026-12-10, counted by sq
+      columns: [sq]
+      detail: >-
+        The capture host was restarted for an OS update. Its capture stopped at 11:22:57.36 (last sq
+        75780272665) and resumed at 11:26:37.37 (first sq 75780365218): 92,552 messages are not in
+        this table. A second capture on another machine, started beforehand, holds sq 75780272666 to
+        75780326771 (54,106 messages), kept raw apart from the capture files. Its network went
+        through the restarted host, so it dropped too: sq 75780326772 to 75780365217, 38,446
+        messages from 11:25:04.31 to 11:26:37.34, were received by neither
+      fix: >-
+        The second capture's 54,106 messages are to be loaded, deduplicated by sq; the 38,446 are a
+        stated gap. For planned work, capture is to move to a standby machine whose network does not
+        go through the capture host
   source:
     - {id: SOURCE-1, title: locators that aren't Maidenhead-shaped, columns: [sl, rl], rows: 358659, detail: "205,037 sender, 153,622 receiver", curation: "position NULL in silver; the spot is kept"}
     - {id: SOURCE-2, title: a report time sent as 0, columns: [t], rows: 1, curation: "use rx; flag"}
