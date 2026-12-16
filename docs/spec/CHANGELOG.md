@@ -6,6 +6,13 @@ rule changes.
 
 ## Unreleased
 
+pskr standby captures (KI7MT/ki7mt-ai-lab-devel#78, C13). Minor: new values.
+- pskr.capture_bronze and pskr.capture_ingest_log `file_path` may name a standby capture's file,
+  `../<standby folder>/...`; from those only the messages the table lacked are loaded, and the load
+  log's `rejects` says why each other line was not (`in_capture_already`, `standby_event`, `no_sq`).
+- `scripts/verify_pskr_capture_ingest.sh` checks standby files against their load-log rows (section
+  1b) instead of line for line, which they cannot meet; capture files are checked as before.
+
 pskr gaps counted (KI7MT/ki7mt-ai-lab-devel#78, C5 and C9). Minor: two new defects.
 - pskr.bronze OURS-3 (2026-02-25) measured from its files and counted over a stated window: about
   13.06 million spots never recorded, not 10 million.

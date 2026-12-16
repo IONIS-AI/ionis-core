@@ -30,7 +30,7 @@ storage:
   order_by: [file_path, line_no]
 
 columns:
-  file_path: {type: LowCardinality(String), meaning: the capture file, values: "YYYY/MM/DD/capture-HHMMSS.jsonl.gz"}
+  file_path: {type: LowCardinality(String), meaning: the capture file, values: "YYYY/MM/DD/capture-HHMMSS.jsonl.gz; a file from a standby capture (loaded with pskr-capture-ingest -standby): ../<standby folder>/<machine>/YYYY/MM/DD/capture-HHMMSS.jsonl.gz"}
   line_no: {type: UInt32, meaning: line in the file, values: positive}
   rx: {type: "Nullable(DateTime64(9, 'UTC'))", meaning: when pskr-capture received the line, values: 2026-09-26 to now}
   topic: {type: String, meaning: the MQTT topic, values: "pskr/filter/v2/... on a message line", empty_means: an event line}
