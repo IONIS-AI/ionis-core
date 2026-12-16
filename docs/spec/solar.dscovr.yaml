@@ -50,41 +50,43 @@ columns:
     meaning: IMF component, nT
     values: within ±200 nT
     unit: nT
-    empty_means: 'NULL: missing since 2026-09-24; 0 before (OURS-1)'
+    empty_means: 'NULL: missing (a 0 before 2026-09-24, OURS-1)'
   bt:
     type: Nullable(Float32)
     meaning: IMF magnitude, nT
     values: 0-200 nT
     unit: nT
-    empty_means: 'NULL: missing since 2026-09-24; 0 before (OURS-1)'
+    empty_means: 'NULL: missing (a 0 before 2026-09-24, OURS-1)'
   bx_gsm:
     type: Nullable(Float32)
     meaning: IMF component, nT
     values: within ±200 nT
     unit: nT
-    empty_means: 'NULL: missing since 2026-09-24; 0 before (OURS-1)'
+    empty_means: 'NULL: missing (a 0 before 2026-09-24, OURS-1)'
   by_gsm:
     type: Nullable(Float32)
     meaning: IMF component, nT
     values: within ±200 nT
     unit: nT
-    empty_means: 'NULL: missing since 2026-09-24; 0 before (OURS-1)'
+    empty_means: 'NULL: missing (a 0 before 2026-09-24, OURS-1)'
   speed:
     type: Nullable(Float32)
     meaning: solar wind bulk speed, km/s
     values: 200 to 2000
     unit: km/s
-    empty_means: 'NULL: missing since 2026-09-24; 0 before (OURS-1)'
+    empty_means: 'NULL: missing (a 0 before 2026-09-24, OURS-1)'
   density:
     type: Nullable(Float32)
     meaning: proton density, cm^-3
     values: 0 to 200
     unit: per cm³
+    empty_means: 'NULL: missing (a 0 before 2026-09-24, OURS-1)'
   temperature:
     type: Nullable(Float32)
     meaning: proton temperature, K
     values: 1e3 to 1e8
     unit: K
+    empty_means: 'NULL: missing (a 0 before 2026-09-24, OURS-1)'
   source_file:
     type: LowCardinality(String)
     meaning: feed and spacecraft
@@ -105,10 +107,16 @@ defects:
     - speed
     - density
     - temperature
-    rows: 7392
-    detail: bz 5,732, bt 5,426, bx 5,617, by 5,616, speed 7,392; a 0 can't be told from a real zero component
-    fix: NULL where the feed sent no value; rewrite the old rows from the NCEI archive where it covers
-      them
+    rows: 12510
+    detail: 'dscovr-ingest 4.3.2 and earlier wrote the feed''s null as 0 into a column that couldn''t hold
+      NULL; 4.4.0 (installed 2026-09-24 05:24:57 UTC) stores NULL. Rows written before then (measured
+      2026-12-16), 2026-02-14 to 2026-09-23: speed 7,046, density 6,430 and temperature 7,631 zeros; Bt
+      4,947 zeros, each with all three components 0. A Bz of 0 with Bt above 0 is a reading, not this'
+    fix: 'dscovr-ingest -null-false-zeros (ionis-apps, #78:C6) restores NULL where the feed sent null: each
+      plasma 0, and Bt with its components where all four are 0. The rows as they were are kept first in
+      the raw folder''s history/ (Parquet, SHA-256). The NCEI archive is not written into this table: it
+      stays in solar.dscovr_f1m_bronze and solar.dscovr_m1m_bronze, and differs from this feed (see
+      reconciliation); a combined series is D9 on #78'
   - id: OURS-2
     title: 66 days with no solar wind
     detail: '2026-07-01 to 2026-09-04: the old feed''s last row is 2026-06-30, the new feed''s first 2026-09-05,
@@ -130,7 +138,11 @@ freshness:
   check: the newest minute is under 15 minutes old
 reconciliation:
 - against: solar.dscovr_m1m_bronze and dscovr_f1m_bronze
-  how: where they overlap, minute values agree within the real-time feed's precision (not yet checked)
+  how: 'where they overlap, minute by minute. Checked for March 2026 (29,094 minutes, NCEI quality 0, no
+    better alignment at ±2 minutes): speed r 0.914, median difference -5 km/s; proton density r 0.63,
+    median ratio this feed / NCEI 0.18 (NCEI about 5.5 times higher); Bz mean |difference| 1.9 nT. Not the
+    same numbers, so neither replaces the other here; which density is right is D9 on #78, to be checked
+    against an independent series (OMNI 1-min)'
 published:
   none_directly: >-
     Not published under the spec's rule. Today it is the v1.0 dscovr dataset (SourceForge) and ham-stats.com's solar-wind panel (OURS-4).
