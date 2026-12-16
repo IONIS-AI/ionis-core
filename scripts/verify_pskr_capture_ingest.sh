@@ -36,12 +36,17 @@
 # cannot balance line for line. Section 1 leaves them out; section 1b checks each against its
 # load-log row instead: rows in the table == row_count, and rows_read == row_count + rejects.
 #
-# Usage: CH_HOST=10.60.1.1 SRC=/mnt/pskr-data/capture TABLE=pskr.capture_bronze LOG_TABLE=pskr.capture_ingest_log scripts/verify_pskr_capture_ingest.sh
+# Usage: CH_HOST=<clickhouse-host> SRC=<capture-root> TABLE=pskr.capture_bronze LOG_TABLE=pskr.capture_ingest_log scripts/verify_pskr_capture_ingest.sh
 # Exit 0 if section 1 balances and section 1b reconciles, 1 otherwise.
 set -uo pipefail
 [ -r /usr/bin/ionis-env ] && . /usr/bin/ionis-env
-CH_HOST="${CH_HOST:-${IONIS_CH_HOST:-10.60.1.1}}"; CH_HOST="${CH_HOST%%:*}"
-SRC="${SRC:-${IONIS_PSKR_DATA_DIR:-/mnt/pskr-data}/capture}"
+# The site's paths (IONIS_CH_HOST, IONIS_PSKR_DATA_DIR), as the ionis-apps services read them.
+[ -r /etc/ionis-apps/paths.conf ] && . /etc/ionis-apps/paths.conf
+CH_HOST="${CH_HOST:-${IONIS_CH_HOST:-localhost}}"; CH_HOST="${CH_HOST%%:*}"
+if [ -z "${SRC:-}" ]; then
+  [ -n "${IONIS_PSKR_DATA_DIR:-}" ] || { echo "set SRC (or IONIS_PSKR_DATA_DIR in paths.conf)"; exit 2; }
+  SRC="$IONIS_PSKR_DATA_DIR/capture"
+fi
 TABLE="${TABLE:-pskr.capture_bronze}"
 # A table other than the default must name its own load log: the default one describes the
 # production table, and section 1b would compare against it.
