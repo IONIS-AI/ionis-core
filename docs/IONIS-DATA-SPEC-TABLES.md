@@ -793,8 +793,9 @@ Every line pskr-capture recorded from the PSK Reporter MQTT feed since 2026-09-2
 ### Derived from
 
 - **PSK Reporter MQTT feed:** every message, written verbatim to hourly files with the receive time. Kept: every file unaltered.
+- **standby capture files:** the same feed recorded by a second machine around planned work on the capture host, copied beside the capture root. Kept: every file unaltered, read-only, with SHA256SUMS.
 
-**Reproducible:** yes, from the capture files
+**Reproducible:** yes: the capture files row for row; then the standby files, which give back the same messages, though where two standby files hold one message the one loaded first gives its file_path and line_no
 
 ### Writer
 
@@ -803,7 +804,7 @@ pskr-capture (files), then pskr-capture-ingest (this table)
 | Today | Repo | Input | Scheduled |
 |---|---|---|---|
 | `pskr-capture` | IONIS-AI/ionis-apps | PSK Reporter MQTT feed | yes |
-| `pskr-capture-ingest` | IONIS-AI/ionis-apps | the capture files | yes |
+| `pskr-capture-ingest` | IONIS-AI/ionis-apps | the capture files; with -standby, the standby files | yes |
 
 ### Consumers
 
