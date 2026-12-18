@@ -6,6 +6,15 @@ rule changes.
 
 ## Unreleased
 
+WsprDaemon against its servers (KI7MT/ki7mt-ai-lab-devel#78, C3). Minor: three new defects.
+- wspr.wsprdaemon_raw SOURCE-10, new: 13 days WsprDaemon now holds 613,910 fewer spots of than it
+  served us (12 days of May 2026 and 12-07), each day's counts listed; our files are kept.
+- wspr.wsprdaemon_noise SOURCE-2, new: 9 days it now holds 114,120 fewer noise rows of (late April
+  2026 and 05-17); kept. SOURCE-3, new: no noise for 2024-10, empty both at the fetch and at -verify.
+- wspr.wsprdaemon_raw SOURCE-8 and wspr.wsprdaemon_noise SOURCE-1: late rows are now checked
+  (-verify) and the days the server holds more of fetched again (-refetch, ionis-apps 4.27.0),
+  not "no second fetch".
+
 pskr standby captures (KI7MT/ki7mt-ai-lab-devel#78, C13). Minor: new values.
 - pskr.capture_bronze and pskr.capture_ingest_log `file_path` may name a standby capture's file,
   `../<standby folder>/...`; from those only the messages the table lacked are loaded, and the load
