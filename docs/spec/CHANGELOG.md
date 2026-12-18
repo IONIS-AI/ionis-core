@@ -6,6 +6,15 @@ rule changes.
 
 ## Unreleased
 
+WsprDaemon's servers disagree (KI7MT/ki7mt-ai-lab-devel#78, C3). Patch: the cause of two defects
+corrected.
+- wspr.wsprdaemon_raw SOURCE-10 and wspr.wsprdaemon_noise SOURCE-2 were read as WsprDaemon removing
+  rows after we fetched. Counting every day on all three servers shows otherwise: for 2026-04-19 to
+  05-21 wd20 holds a different copy from wd10 and wd30, which agree. Our files are a mix, one
+  server per day, so a -verify against one server reads the same disagreement as "more" on some
+  days and "fewer" on others. Both now say so, with the days we took from wd20; such days are not
+  re-fetched. June's "server more" days are not this: all three servers agree on them.
+
 WsprDaemon against its servers (KI7MT/ki7mt-ai-lab-devel#78, C3). Minor: three new defects.
 - wspr.wsprdaemon_raw SOURCE-10, new: 13 days WsprDaemon now holds 613,910 fewer spots of than it
   served us (12 days of May 2026 and 12-07), each day's counts listed; our files are kept.
