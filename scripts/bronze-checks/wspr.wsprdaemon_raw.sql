@@ -10,7 +10,8 @@ SELECT 'wspr.wsprdaemon_raw', 'table rows minus logged rows (whole table)', toSt
        - (SELECT sum(row_count) FROM wspr.wsprdaemon_ingest_log FINAL WHERE startsWith(file_path, 'spots'))), '0';
 
 -- 2. Rows on the file's own day, a whole minute.
-SELECT 'wspr.wsprdaemon_raw', 'rows off their file day, or not on a whole minute', toString(countIf(toDate(time) != fetched_day OR toSecond(time) != 0)), '0'
+SELECT 'wspr.wsprdaemon_raw', 'rows off their file day (fetched_day, the file name), or not on a whole minute', toString(countIf(toDate(time) != fetched_day
+         OR fetched_day != toDate(substring(splitByChar('/', file_path)[-1], 1, 10)) OR toSecond(time) != 0)), '0'
 FROM wspr.wsprdaemon_raw WHERE fetched_day < toDate({horizon:DateTime});
 
 -- 3. Empty UTC hours from the first day to the last fetched day before the horizon (SOURCE-15).

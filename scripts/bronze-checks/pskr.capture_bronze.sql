@@ -11,10 +11,11 @@ FROM (SELECT file_path, row_count FROM pskr.capture_ingest_log FINAL) l
 LEFT JOIN (SELECT file_path, count() n FROM pskr.capture_bronze GROUP BY file_path) b USING file_path
 WHERE l.row_count != b.n;
 
--- 1b. Every file's rows_read is recorded and equals row_count plus its rejects (a standby file loads
---     only some of its lines).
-SELECT 'pskr.capture_ingest_log', 'files whose rows_read is missing or is not row_count + rejects',
-       toString(countIf(rows_read IS NULL OR rows_read != row_count + arraySum(mapValues(rejects)))), '0'
+-- 1b. Every file's rows_read is recorded. A capture file loads every line, none rejected; a standby
+--     file (../) loads some, and rows_read is row_count plus its rejects.
+SELECT 'pskr.capture_ingest_log', 'files whose rows_read is missing, or does not add up, or a capture file with rejects',
+       toString(countIf(rows_read IS NULL OR rows_read != row_count + arraySum(mapValues(rejects))
+                        OR (NOT startsWith(file_path, '../') AND length(mapKeys(rejects)) > 0))), '0'
 FROM pskr.capture_ingest_log FINAL;
 
 -- 2. Rows in the table from a file the log doesn't hold.
@@ -27,8 +28,8 @@ FROM (SELECT file_path, count() n, uniqExact(line_no) u, min(line_no) mn, max(li
       FROM pskr.capture_bronze WHERE NOT startsWith(file_path, '../') GROUP BY file_path);
 
 -- 4. Parse errors and raw fallbacks.
-SELECT 'pskr.capture_bronze', 'rows with a parse error or raw line', toString(countIf(parse_error != '' OR raw_line != '')), '0'
-FROM pskr.capture_bronze WHERE rx < {horizon:DateTime};
+SELECT 'pskr.capture_bronze', 'rows with a parse error or raw line (whole table)', toString(countIf(parse_error != '' OR raw_line != '')), '0'
+FROM pskr.capture_bronze;
 
 -- 5. Messages delivered more than once (SOURCE-4): excess over distinct sq.
 --    Grouped by sq; run.sh lets a large GROUP BY spill to disk, so it is exact in bounded memory.
@@ -84,5 +85,5 @@ FROM (SELECT prev_hi, lo, width FROM (
       WHERE r > 1 AND lo >= prev_hi + INTERVAL 60 SECOND ORDER BY prev_hi);
 
 -- 12. Freshness: the newest message is under 2 hours old.
-SELECT 'pskr.capture_bronze', 'newest message under 2 hours old', toString(max(rx) > now() - INTERVAL 2 HOUR), '1'
+SELECT 'pskr.capture_bronze', 'newest message under 2 hours old, and not in the future', toString(max(rx) > now() - INTERVAL 2 HOUR AND max(rx) <= now()), '1'
 FROM pskr.capture_bronze WHERE event = '';
