@@ -55,11 +55,14 @@ SELECT 'wspr.wsprdaemon_noise', 'ov at least 1e9; ov = 2147483647; ov negative',
          toString(countIf(ov >= 1000000000)), toString(countIf(ov = 2147483647)), toString(countIf(ov < 0))), '317280 59 0'
 FROM wspr.wsprdaemon_noise WHERE fetched_day < toDate({horizon:DateTime});
 
--- 7. Odd start minutes (SOURCE-5); rows off their file day; wd_ingested_at not the epoch.
-SELECT 'wspr.wsprdaemon_noise', 'odd minutes; off the file day or not a whole minute; wd_ingested_at not 1970-01-01', format('{} {} {}',
-         toString(countIf(toMinute(time) % 2 = 1)),
-         toString(countIf(toDate(time) != fetched_day OR fetched_day != toDate(substring(splitByChar('/', file_path)[-1], 1, 10)) OR toSecond(time) != 0)),
-         toString(countIf(toUnixTimestamp(wd_ingested_at) != 0))), '3418923 0 23556555'
+-- 7. Rows off their file day, or not on a whole minute (whole table).
+SELECT 'wspr.wsprdaemon_noise', 'rows off their file day (fetched_day, the file name), or not on a whole minute (whole table)',
+       toString(countIf(toDate(time) != fetched_day OR fetched_day != toDate(substring(splitByChar('/', file_path)[-1], 1, 10)) OR toSecond(time) != 0)), '0'
+FROM wspr.wsprdaemon_noise;
+
+-- 7b. Odd start minutes (SOURCE-5); wd_ingested_at not the epoch.
+SELECT 'wspr.wsprdaemon_noise', 'odd minutes; wd_ingested_at not 1970-01-01', format('{} {}',
+         toString(countIf(toMinute(time) % 2 = 1)), toString(countIf(toUnixTimestamp(wd_ingested_at) != 0))), '3418923 23556555'
 FROM wspr.wsprdaemon_noise WHERE fetched_day < toDate({horizon:DateTime});
 
 -- 8. Repeats on (time, site, receiver, band), the sort key, counted in its order.

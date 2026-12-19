@@ -37,7 +37,7 @@ for t in "${tables[@]}"; do
   h=${HORIZON:-${horizon[$t]}}
   echo "== $t, counts before $h"
   clickhouse-client --host "${CH_HOST:-localhost}" --port "${CH_PORT:-9000}" --user "${CH_USER:-default}" \
-    --readonly 1 --optimize_aggregation_in_order 1 --max_bytes_before_external_group_by 4000000000 \
+    --readonly 1 --optimize_aggregation_in_order 1 --max_bytes_before_external_group_by 4000000000 --join_use_nulls 0 \
     --multiquery --format TSVRaw \
     --param_horizon "$h" --queries-file "$f" > "$out" \
     || { echo "$t: a check failed to run; nothing above is complete" >&2; exit 2; }
