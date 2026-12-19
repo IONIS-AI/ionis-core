@@ -1,7 +1,7 @@
 -- ============================================================================
 -- ionis-core: RBN Raw Spots Schema v1
 -- ============================================================================
--- Reverse Beacon Network bulk archive: ~2.2B CW/RTTY/PSK spots, 2009-present.
+-- Reverse Beacon Network daily archive: one row per CSV line, CW/RTTY/PSK spots, 2009-present.
 -- Daily ZIPs from https://data.reversebeacon.net/rbn_history/
 --
 -- Design notes:
@@ -42,4 +42,4 @@ CREATE TABLE IF NOT EXISTS rbn.bronze (
 PARTITION BY toYYYYMM(timestamp)
 ORDER BY (timestamp, band, dx_call)
 SETTINGS index_granularity = 8192
-COMMENT 'RBN bulk archive spots v1 — 2.2B spots, 2009-2026, CW/RTTY/PSK';
+COMMENT 'RBN daily archive spots, one row per CSV line, 2009 to yesterday (spec: docs/spec/rbn.bronze.yaml)';
