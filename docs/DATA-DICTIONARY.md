@@ -2,8 +2,10 @@
 
 **Every table in the lab's ClickHouse, what writes it, what reads it, and how it is derived.**
 
-This file is authoritative. If another document disagrees with it, that document is wrong —
-and the reason this file exists is that several of them were. An audit on 2026-09-22 found a
+> **Superseded for table definitions by the [IONIS Data Spec](IONIS-DATA-SPEC-TABLES.md).** This file
+> is the lineage record of September 2026, kept for its history. Where the two differ, the spec is right.
+
+When it was written this file was the authority, because several other documents were wrong. An audit on 2026-09-22 found a
 table documented as holding 4.4 billion rows that held none, a view that silently changes what
 "all WSPR spots" means, and five tables in the live database with no DDL in any repository.
 A downstream product is only as honest as the lineage behind it.
