@@ -11,11 +11,15 @@
 This package installs:
 
 ```text
-File                Path                            Description
-ionis-db-init      /usr/bin/                        Database initialization script
-ionis-env          /usr/bin/                        Environment variables setup
-*.sql (32 files)   /usr/share/ionis-core/ddl/       ClickHouse DDL schemas
-*.sh (12 files)    /usr/share/ionis-core/scripts/   Population scripts
+File                       Path                              Description
+ionis-db-init              /usr/bin/                         Database initialization script
+ionis-env                  /usr/bin/                         Environment variables setup
+ionis-core.conf            /etc/ionis-core/                  Site configuration (ClickHouse host and so on)
+*.sql (49 files)           /usr/share/ionis-core/ddl/        ClickHouse DDL schemas
+populate_* (18 files)      /usr/share/ionis-core/scripts/    Population scripts
+verify_*.sh (9 files)      /usr/share/ionis-core/scripts/    Ingest and schema audits
+adif_tier.py, pg/*.sql     /usr/share/ionis-core/            PostgreSQL ADIF tier and its generator
+*.tsv, *.json              /usr/share/ionis-core/data/       Expected schema, DXpedition catalogue, ADIF checksums
 ```
 
 ### Database Schemas
@@ -56,21 +60,67 @@ DDL                               Creates
 34-solar_iri_lookup.sql           solar: iri_lookup
 35-dxpedition_contest_paths.sql   validation: dxpedition_contest_paths
 36-pskr_signatures.sql            pskr: signatures
-37-contest_quarantine.sql         contest: quarantine
 38-wspr_bronze_uniform.sql        wspr: bronze_uniform
 39-validation_sfi_audit.sql       validation: sfi_audit_runs, tst900_results
 40-contest_log_metadata.sql       contest: log_metadata
+41-contest_silver.sql             contest: silver
+42-solar_kp_bronze.sql            solar: kp_bronze
+43-solar_sfi_bronze.sql           solar: sfi_bronze
+44-solar_ssn_bronze.sql           solar: ssn_bronze
+46-solar_silver.sql               solar: silver
+47-contest_parse_rejects.sql      contest: parse_rejects, v_parse_rejects_by_reason
+48-solar_dscovr_archive.sql       solar: dscovr_f1m_bronze, dscovr_m1m_bronze, ingest_log
+49-solar_goes_xrs_bronze.sql      solar: goes_xrs_1m_bronze
+50-pskr_capture_bronze.sql        pskr: capture_bronze, capture_ingest_log
+51-ingest_log_reconcile.sql       alters wspr.ingest_log, rbn.ingest_log, contest.ingest_log, pskr.capture_ingest_log
+52-wsprdaemon.sql                 wspr: wsprdaemon_raw, wsprdaemon_ingest_log, wsprdaemon_noise
+53-wsprdaemon_azimuth_float.sql   alters wspr.wsprdaemon_raw
+54-solar_asof_versions.sql        solar: kp_versions, sfi_versions, ssn_versions, kp_noaa_versions, hp30_bronze, hp30_versions
 ```
 
-**Every table, what writes it, what reads it, and how it is derived:
-[docs/DATA-DICTIONARY.md](docs/DATA-DICTIONARY.md).** That file is authoritative; if another
+The table above lists `src/*.sql`. `scripts/verify_schema_complete.sh` checks the DDL against the
+live database in both directions: a table with no DDL here, or DDL here with no table. Run it after
+any schema change. **Everything in `src/` is applied**: the `Makefile` and `ionis-core.spec` both glob
+`src/*.sql`, so deleting a table without deleting its DDL means the next apply brings it straight back.
+
+## The IONIS Data Spec
+
+**What every table should contain is defined by the IONIS Data Spec:
+[docs/IONIS-DATA-SPEC-TABLES.md](docs/IONIS-DATA-SPEC-TABLES.md).** It is authoritative; if another
 document disagrees with it, that document is wrong.
 
-The table above is generated from `src/*.sql`, and `scripts/verify_schema_complete.sh` checks it
-against the live database in both directions — a table with no DDL here, or DDL here with no
-table. Run it after any schema change. **Everything in `src/` is applied**: the `Makefile` and
-`ionis-core.spec` both glob `src/*.sql`, so deleting a table without deleting its DDL means the
-next apply brings it straight back.
+- One YAML file per table in [`docs/spec/`](docs/spec/), 65 tables from raw to model-facing.
+- For every column: type, meaning, allowed values, unit. For every table: its sources, whether it can
+  be rebuilt, the one program that writes it, and what reads it.
+- Every known defect, classed **SOURCE** (it arrived that way; bronze keeps it) or **OURS** (damage the
+  pipeline did), with the rows affected and the treatment.
+- The readable page and [`data/expected-schema.tsv`](data/expected-schema.tsv) are generated from the
+  YAML by `docs/spec/specgen.py`; `ionis-db-init` checks the database against the expected schema, and
+  `specgen.py --check` fails when either file is out of date.
+- Versioned separately from this package: see [`docs/spec/VERSION`](docs/spec/VERSION) and
+  [`docs/spec/CHANGELOG.md`](docs/spec/CHANGELOG.md).
+
+The design behind it is in [docs/IONIS-DATA-SPEC.md](docs/IONIS-DATA-SPEC.md).
+[docs/DATA-DICTIONARY.md](docs/DATA-DICTIONARY.md) is the earlier lineage record (September 2026),
+kept for its history; where it and the spec differ, the spec is right.
+
+## Bronze checks
+
+[`scripts/bronze-checks/`](scripts/bronze-checks/) holds 75 read-only checks that test the data against
+the spec: counts against source files and load logs, duplicates on the spec's identity keys, ranges and
+impossible values, hour-by-hour gaps against those the spec records, and freshness. They cover the five
+bronze tables that needed fixes during the independent bronze acceptance audit of December 2026
+(`pskr.capture_bronze`, `rbn.bronze`, `solar.dscovr`, `wspr.wsprdaemon_raw`, `wspr.wsprdaemon_noise`);
+all 24 bronze tables passed that audit. Value counts stop at the date the spec's figures were measured,
+so later loads don't change them.
+
+```bash
+scripts/bronze-checks/run.sh rbn.bronze wspr.wsprdaemon_raw   # named tables
+scripts/bronze-checks/run.sh                                   # all five
+```
+
+Each check prints `PASS`, `DIFF` (the table holds something the spec does not account for: a finding)
+or `REGISTER` (a figure the spec records without a single value to compare). They run from a checkout and are not packaged.
 
 ## Installation
 
@@ -142,7 +192,7 @@ The `ionis-core` package includes `Obsoletes: ki7mt-ai-lab-core < 3.0.0`, so a s
 
 ```bash
 make build    # Process templates
-make test     # Run 7 verification tests
+make test     # Check the build output (substitutions, permissions, syntax)
 ```
 
 ---
