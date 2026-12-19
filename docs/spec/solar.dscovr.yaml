@@ -188,7 +188,7 @@ reconciliation:
     minutes with a speed in both, NCEI overall_quality 0; the whole of 03-31 gives 30,352): speed r 0.914,
     median difference -5 km/s; proton density r 0.63, median ratio this feed / NCEI 0.18 (NCEI about 5.5
     times higher); Bz mean |difference| 1.82 nT on all of March in the magnetic table, 1.79 on the minutes
-    of quality 0 in all three tables. Shifting this feed +2 minutes moves Bz there only from r 0.809 to
+    this feed holds where both NCEI tables (m1m and f1m) have overall_quality 0. Shifting this feed +2 minutes moves Bz there only from r 0.809 to
     0.826 and 1.79 to 1.71 nT (the final bronze re-audit, 2026-12-19), so the minutes are compared as
     stamped. Not the
     same numbers, so neither replaces the other here; which density is right is D9 on #78, to be checked
