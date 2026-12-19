@@ -31,6 +31,11 @@ FROM (SELECT toYYYYMM(timestamp) m, count() n, uniqExact(cityHash64(timestamp, d
 -- 5. Source values silver handles (SOURCE-1 to SOURCE-4).
 SELECT 'rbn.bronze', 'dx_call not [A-Z0-9/]', toString(countIf(NOT match(dx_call, '^[A-Z0-9/]+$'))), '86683'
 FROM rbn.bronze WHERE timestamp < toStartOfDay({horizon:DateTime});
+SELECT 'rbn.bronze', 'those with a space; padded (two spaces); without a space; skimmers, all; skimmers, padded',
+       format('{} {} {} {} {}', toString(countIf(position(dx_call, ' ') > 0)), toString(countIf(position(dx_call, '  ') > 0)),
+              toString(countIf(position(dx_call, ' ') = 0)), toString(uniqExact(de_call)), toString(uniqExactIf(de_call, position(dx_call, '  ') > 0))),
+       '85240 85222 1443 44 26'
+FROM rbn.bronze WHERE timestamp < toStartOfDay({horizon:DateTime}) AND NOT match(dx_call, '^[A-Z0-9/]+$');
 SELECT 'rbn.bronze', 'snr outside -50 to 100', toString(countIf(snr < -50 OR snr > 100)), '38031'
 FROM rbn.bronze WHERE timestamp < toStartOfDay({horizon:DateTime});
 SELECT 'rbn.bronze', 'speed above 100, below 0', format('{} {}', toString(countIf(speed > 100)), toString(countIf(speed < 0))), '37353 79'
