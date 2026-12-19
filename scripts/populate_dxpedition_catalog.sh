@@ -3,31 +3,31 @@
 # populate_dxpedition_catalog.sh — GDXF Mega DXpeditions Honor Roll
 # ==============================================================================
 #
-# Loads the static dxpedition catalog (332 curated entries) from a TSV file
-# into dxpedition.catalog. The catalog contains callsign, entity, approximate
-# grid, year, QSO count, and operation time windows from GDXF Mega DXpeditions
-# Honor Roll.
+# Loads the static dxpedition catalog from a TSV file into dxpedition.catalog:
+# 346 operations from the GDXF Mega DXpeditions Honor Roll, one row per
+# callsign (393 rows), with entity, approximate grid, year, QSO count and
+# operating window.
 #
 # The catalog is curated reference data — grids are entity-level approximations
-# assigned manually, dates were parsed from GDXF free-text. Multi-callsign
-# entries (e.g. "3D22, 3D2V") are stored as-is; splitting happens downstream
-# in populate_dxpedition_paths.sh.
+# assigned manually, dates were parsed from GDXF free-text. An operation GDXF
+# lists under several calls ("3D22, 3D2V") has one row per call, each with the
+# operation's window and QSO total; an operation is (entity, start_ts).
 #
 # Prerequisites:
 #   - dxpedition.catalog table exists (19-dxpedition_synthesis.sql)
 #   - dxpedition-catalog.tsv data file in ../data/ (RPM) or ../data/ (git)
 #
-# Expected result: 332 rows
+# Expected result: 393 rows, 346 operations
 #
 # Usage:
 #   bash populate_dxpedition_catalog.sh
-#   CH_HOST=10.60.1.1 bash populate_dxpedition_catalog.sh
+#   CH_HOST=clickhouse.example bash populate_dxpedition_catalog.sh
 #
 # ==============================================================================
 set -e
 
 # Site configuration and shared defaults. Sourced rather than redeclared: this line
-# used to be CH_HOST="${CH_HOST:-192.168.1.90}" in each of sixteen scripts, so one
+# used to be a hardcoded CH_HOST default in each of sixteen scripts, so one
 # host's address was the shipped default sixteen times over and a site had sixteen
 # places to change it. ionis-env reads /etc/ionis-core/ionis-core.conf first, so a
 # site sets it once. An explicit CH_HOST in the environment still wins.
@@ -110,8 +110,10 @@ fi
 
 UNIQUE_ENTITIES=$(clickhouse-client --host "$CH_HOST" --query \
     "SELECT uniqExact(entity) FROM dxpedition.catalog")
-MULTI_CS=$(clickhouse-client --host "$CH_HOST" --query \
-    "SELECT countIf(position(callsign, ', ') > 0) FROM dxpedition.catalog")
+OPERATIONS=$(clickhouse-client --host "$CH_HOST" --query \
+    "SELECT uniqExact(entity, start_ts) FROM dxpedition.catalog")
+NOT_A_CALL=$(clickhouse-client --host "$CH_HOST" --query \
+    "SELECT countIf(NOT match(callsign, '^[A-Z0-9/]+\$')) FROM dxpedition.catalog")
 YEAR_RANGE=$(clickhouse-client --host "$CH_HOST" --query \
     "SELECT concat(toString(min(year)), '-', toString(max(year))) FROM dxpedition.catalog")
 
@@ -123,7 +125,8 @@ echo "Population Complete — DXpedition Catalog"
 echo "============================================================"
 echo "Total entries:      ${FINAL_COUNT}"
 echo "Unique entities:    ${UNIQUE_ENTITIES}"
-echo "Multi-callsign:     ${MULTI_CS} entries"
+echo "Operations:         ${OPERATIONS}"
+echo "Not one callsign:   ${NOT_A_CALL} rows (expected 0)"
 echo "Year range:         ${YEAR_RANGE}"
 echo "Wall time:          ${WALL}s"
 echo "============================================================"
