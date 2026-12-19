@@ -378,7 +378,7 @@ Nothing goes into `ionis` until the base data is reconciled. Grid validation aga
 
 Two method lessons worth keeping. **RBN flags need filtering before any one counts as a finding** — 9 of 10 were artifacts of reused callsigns or coverage gaps, which is Bob's caution proved in data. And **RBN cannot witness SSB at all**, nor anything before 2009-02-21, so absence is only suspicious for an operation that should have been machine-decodable.
 
-The `E51M` correction is to `ionis-core/data/dxpedition-catalog.tsv`, not to ClickHouse: the TSV is the source of record and installs to `/usr/share/ionis-core/data/`, so a ClickHouse-only fix is undone by the next reinstall. It is held pending one-at-a-time reconciliation of the remaining lines rather than applied alone.
+The `E51M` correction is to `ionis-core/data/dxpedition-catalog.tsv`, not to ClickHouse: the TSV is the source of record and installs to `/usr/share/ionis-core/data/`, so a ClickHouse-only fix is undone by the next reinstall. It is held pending one-at-a-time reconciliation of the remaining lines rather than applied alone. Applied 2026-12-19 with the bronze audit's catalogue fixes (C14-01): one callsign per row, and every GDXF window moved to UTC; see `dxpedition.catalog` OURS-1, OURS-2 and OURS-4.
 
 ## The rest of ADIF's resource zip — for every consumer, not only us
 
