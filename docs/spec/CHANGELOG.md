@@ -15,8 +15,8 @@ wspr.wsprdaemon_raw `code` and `band` now depends on the row's day.
   SOURCE-11 to 14 (the renumbering, the band mix, decoder figures outside their ranges, a receiver
   called 0). SOURCE-7 now reads each day's numbering and rejects code -1, which names no mode:
   102,658 rows off their grid, not the 1,011,410,044 the old numbering gives, which would have
-  rejected a billion real spots. SOURCE-1
-  to 5 counted on the whole table; the summary and freshness check no longer describe the minute
+  rejected a billion real spots. SOURCE-4 keeps 8 m (40.68 MHz).
+  SOURCE-1 to 5 counted on the whole table; the summary and freshness check no longer describe the minute
   0-9 extract.
 - wspr.wsprdaemon_noise (C14-06): SOURCE-4 (levels no receiver measures, -999.9 read as not
   measured), SOURCE-5 (odd-minute rows, flagged) and SOURCE-6 (locators not 4 or 6 characters), each with
