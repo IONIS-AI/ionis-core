@@ -19,8 +19,11 @@ SELECT 'solar.dscovr', 'rows whose date or minute is wrong', toString(countIf(da
 FROM solar.dscovr FINAL WHERE time < {horizon:DateTime};
 
 -- 4. Values outside the stated ranges.
-SELECT 'solar.dscovr', 'values outside the stated ranges',
-       toString(countIf(abs(bz_gsm) > 200 OR abs(bx_gsm) > 200 OR abs(by_gsm) > 200 OR bt < 0 OR bt > 200
+SELECT 'solar.dscovr', 'values not finite, or outside the stated ranges',
+       toString(countIf(NOT isFinite(ifNull(bz_gsm, 0)) OR NOT isFinite(ifNull(bx_gsm, 0)) OR NOT isFinite(ifNull(by_gsm, 0))
+                        OR NOT isFinite(ifNull(bt, 0)) OR NOT isFinite(ifNull(speed, 0)) OR NOT isFinite(ifNull(density, 0))
+                        OR NOT isFinite(ifNull(temperature, 0))
+                        OR abs(bz_gsm) > 200 OR abs(bx_gsm) > 200 OR abs(by_gsm) > 200 OR bt < 0 OR bt > 200
                         OR speed < 200 OR speed > 2000 OR density < 0 OR density > 200 OR temperature < 1e3 OR temperature > 1e8)), '0'
 FROM solar.dscovr FINAL WHERE time < {horizon:DateTime};
 

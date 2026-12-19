@@ -23,6 +23,12 @@ WITH toDateTime('2020-03-29 00:00:00') AS first,
 SELECT 'wspr.wsprdaemon_raw', 'empty hours', toString(count()), '388'
 FROM hours WHERE h NOT IN (SELECT DISTINCT toStartOfHour(time) FROM wspr.wsprdaemon_raw WHERE time < last);
 
+-- 3b. The days whose file holds no rows (SOURCE-15), from the load log.
+SELECT 'wspr.wsprdaemon_raw', 'logged days with no rows', arrayStringConcat(arraySort(groupArray(substring(splitByChar('/', file_path)[-1], 1, 10))), ','),
+       '2020-03-30,2020-03-31,2020-05-05,2020-05-06,2020-05-07,2022-03-01,2022-03-02,2022-03-03,2024-12-05'
+FROM wspr.wsprdaemon_ingest_log FINAL WHERE startsWith(file_path, 'spots') AND row_count = 0
+  AND toDate(substring(splitByChar('/', file_path)[-1], 1, 10)) < toDate({horizon:DateTime});
+
 -- 4. Positions (SOURCE-1, SOURCE-16): the -999 placeholder, and values out of range that are not it.
 SELECT 'wspr.wsprdaemon_raw', 'rows with a -999 position placeholder', toString(countIf(
          rx_lat = -999 OR rx_lon = -999 OR tx_lat = -999 OR tx_lon = -999 OR v_lat = -999 OR v_lon = -999
