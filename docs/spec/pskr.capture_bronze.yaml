@@ -89,7 +89,7 @@ defects:
       rows: "a sequence range of 7,482,487 across 77 gaps; at the 99% density seen near OURS-4, about 7.4 million messages"
       measured: >-
         the capture files' receive times and sq, by the bronze audit (C14-02, 2026-12-19) and its
-        re-audit (P2): every gap of a minute or more between messages, 105 to 2026-12-19 07:00. Of
+        re-audit (P2): every gap of a minute or more between messages, 105 to 2026-12-19 00:00. Of
         those, 80 span a positive sq range, 7,521,808 in all: these 77, OURS-4 (38,446) and SOURCE-3's
         two (875). The other 25 span no sq at all (SOURCE-3). scripts/bronze-checks/ recounts them
       detail: >-

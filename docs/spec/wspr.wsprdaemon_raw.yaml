@@ -133,7 +133,7 @@ defects:
         1,475 and 1,477, vertex 159,901 and 153,769 (to about 3e8 degrees), distance 5 (down to -41 km),
         azimuth 978, reverse bearing 960; the counts overlap. Separately, rx_loc is not a Maidenhead
         locator on 8,733,506 rows, 8,720,145 of them not 4 or 6 characters
-      curation: "silver never uses a served coordinate, distance or bearing: it computes position from the locators, both ends checked as Maidenhead (any case, the field upper-cased), and a spot with either locator not valid has no position"
+      curation: "silver never uses a served coordinate, distance or bearing: it computes them from the locators, both checked as Maidenhead (any case, the field upper-cased); a spot with either locator not valid is rejected, as SOURCE-3 and wspr.silver's invalid-locator rule say"
     - {id: SOURCE-17, title: "spot noise outside -200 to 0 that isn't -999", columns: [c2_noise, rms_noise], rows: 151491, measured: "fetched days to 2026-12-11, the bronze re-audit (W3) and scripts/bronze-checks/", detail: "c2_noise on 143,635 rows, rms_noise on 15,544, up to 2,164.5 and 2,200", curation: "silver reads a noise value outside -200 to 0 as unknown, as it does -999"}
     - id: SOURCE-18
       title: decoder figures outside the ranges given here

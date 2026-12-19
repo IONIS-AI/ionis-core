@@ -49,5 +49,5 @@ SELECT 'solar.dscovr', 'norm of the components above Bt by > 0.02 nT; > 0.1 nT',
 FROM solar.dscovr FINAL WHERE time < {horizon:DateTime};
 
 -- 9. Freshness: the newest minute is under 25 minutes old.
-SELECT 'solar.dscovr', 'newest minute under 25 minutes old', toString(max(time) > now() - INTERVAL 25 MINUTE), '1'
+SELECT 'solar.dscovr', 'newest minute under 25 minutes old, and not in the future', toString(max(time) > now() - INTERVAL 25 MINUTE AND max(time) <= now()), '1'
 FROM solar.dscovr FINAL;

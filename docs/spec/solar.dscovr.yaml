@@ -131,7 +131,7 @@ defects:
   - id: SOURCE-2
     title: hours the feed carried no minute for
     rows: 0
-    measured: "every UTC hour from 2026-02-14 23:00 to 2026-12-19 00:00, on FINAL, by the bronze re-audit (D1) and scripts/bronze-checks/"
+    measured: "every UTC hour from 2026-02-14 23:00 to 2026-12-18 00:00 (the feed revises its last day), on FINAL, by the bronze re-audit (D1) and scripts/bronze-checks/"
     detail: >-
       1,632 whole hours: OURS-2's 1,603 (2026-06-30 19:00 to 09-05 14:59) and 29 more in 13 runs. Also
       966 hours that hold some minutes but not all 60, 5,680 minutes missing in them. Runs (first hour,

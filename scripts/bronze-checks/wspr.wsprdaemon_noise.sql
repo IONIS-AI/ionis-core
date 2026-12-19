@@ -57,7 +57,8 @@ FROM wspr.wsprdaemon_noise WHERE fetched_day < toDate({horizon:DateTime});
 
 -- 7. Odd start minutes (SOURCE-5); rows off their file day; wd_ingested_at not the epoch.
 SELECT 'wspr.wsprdaemon_noise', 'odd minutes; off the file day or not a whole minute; wd_ingested_at not 1970-01-01', format('{} {} {}',
-         toString(countIf(toMinute(time) % 2 = 1)), toString(countIf(toDate(time) != fetched_day OR toSecond(time) != 0)),
+         toString(countIf(toMinute(time) % 2 = 1)),
+         toString(countIf(toDate(time) != fetched_day OR fetched_day != toDate(substring(splitByChar('/', file_path)[-1], 1, 10)) OR toSecond(time) != 0)),
          toString(countIf(toUnixTimestamp(wd_ingested_at) != 0))), '3418923 0 23556555'
 FROM wspr.wsprdaemon_noise WHERE fetched_day < toDate({horizon:DateTime});
 
