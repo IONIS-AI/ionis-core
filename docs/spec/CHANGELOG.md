@@ -6,6 +6,19 @@ rule changes.
 
 ## Unreleased
 
+The final bronze re-audit (#78, C14, 2026-12-19): three counts and descriptions corrected, each with
+a check in scripts/bronze-checks/.
+- rbn.bronze SOURCE-1 (C14-R1): the junk station calls come from 44 skimmers, not one; 85,222 padded
+  calls from 26 of them, and 1,443 with other characters and no space.
+- wspr.wsprdaemon_raw SOURCE-8 (C14-W1): late arrivals given with their window and calculation.
+  7,737 spots arrived more than 604,800 s late, not about 12,000; 48.5% of the window carry the 1970
+  default, not a quarter. SOURCE-13: dt up to 1,599 s, version 4.0's metric down to -378,000.
+- wspr.wsprdaemon_raw version (C14-W2): every served form listed with its rows and dates, unprefixed
+  3.3.1 and 3.3.2 and WD_3.3.2 from 2025-08-07 among them, as served strings, not allowed values.
+- Wording: SOURCE-4 and SOURCE-16 of wspr.wsprdaemon_raw (the band_m 9999 rows; four NaN vertex
+  longitudes), wspr.wsprdaemon_noise SOURCE-3 (the three servers of the 2024-10 fetch), and
+  solar.dscovr's NCEI comparison (its window, and the Bz figures at +2 minutes).
+
 The bronze re-audit (#78, C14, 2026-12-19): every anomaly it found in the five failing tables is
 recorded or given a silver rule, and scripts/bronze-checks/ reruns its checks against these figures.
 Every count is measured on 2026-12-19 on the data before each table's horizon in run.sh.

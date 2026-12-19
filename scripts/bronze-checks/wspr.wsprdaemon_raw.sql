@@ -64,6 +64,12 @@ SELECT 'wspr.wsprdaemon_raw', 'power or SNR out; metric, dt, drift out; rx_sign 
          toString(countIf(rx_sign = '0'))), '103137; 28139458 692 1921; 1047'
 FROM wspr.wsprdaemon_raw WHERE fetched_day < toDate({horizon:DateTime});
 
+-- 7b. The extremes SOURCE-13 states: dt (s), and metric on version 4.0.
+SELECT 'wspr.wsprdaemon_raw', 'dt min, max; metric on version 4.0 min, max', format('{} {}; {} {}',
+         toString(min(dt)), toString(max(dt)), toString(minIf(metric, version = '4.0')), toString(maxIf(metric, version = '4.0'))),
+       '-29 1599; -378000 810000'
+FROM wspr.wsprdaemon_raw WHERE fetched_day < toDate({horizon:DateTime});
+
 -- 8. Other decoder figures outside the ranges the spec gives (SOURCE-18).
 SELECT 'wspr.wsprdaemon_raw', 'sync_quality, decode_cycles, blocksize, osd_decode, nhardmin, ipass, ov_count out; rows', format('{} {} {} {} {} {} {}; {}',
          toString(countIf(sync_quality > 10000)), toString(countIf(decode_cycles >= 100000)), toString(countIf(blocksize > 4)),
@@ -96,6 +102,34 @@ FROM wspr.wsprdaemon_raw WHERE fetched_day < toDate({horizon:DateTime});
 SELECT 'wspr.wsprdaemon_raw', 'wd_ingested_at not 1970-01-01; azimuth with a fraction', format('{} {}',
          toString(countIf(toUnixTimestamp(wd_ingested_at) != 0)),
          toString(countIf(azimuth != floor(azimuth) OR rx_azimuth != floor(rx_azimuth)))), '81645048 362'
+FROM wspr.wsprdaemon_raw WHERE fetched_day < toDate({horizon:DateTime});
+
+-- 11b. Late arrivals (SOURCE-8), over its fixed window: spots timed 2026-10-13 00:00 to 2026-12-11
+--      23:59, lateness = wd_ingested_at - time in seconds, rows with the 1970 default left out.
+--      Rows; default; real; over 86,400 s, 172,800 s, 604,800 s; then the over-604,800 s rows by date.
+SELECT 'wspr.wsprdaemon_raw', 'late arrivals 2026-10-13 to 12-11: rows; 1970; real; over 1, 2, 7 days', format('{}; {}; {}; {} {} {}',
+         toString(count()), toString(countIf(toYear(wd_ingested_at) = 1970)), toString(countIf(toYear(wd_ingested_at) > 1970)),
+         toString(countIf(toYear(wd_ingested_at) > 1970 AND dateDiff('second', time, wd_ingested_at) > 86400)),
+         toString(countIf(toYear(wd_ingested_at) > 1970 AND dateDiff('second', time, wd_ingested_at) > 172800)),
+         toString(countIf(toYear(wd_ingested_at) > 1970 AND dateDiff('second', time, wd_ingested_at) > 604800))),
+       '158390071; 76759657; 81630414; 8182898 5241581 7737'
+FROM wspr.wsprdaemon_raw WHERE time >= '2026-10-13 00:00:00' AND time < '2026-12-12 00:00:00' AND fetched_day < toDate({horizon:DateTime});
+SELECT 'wspr.wsprdaemon_raw', 'over 7 days late, by date', arrayStringConcat(arrayMap(x -> format('{} {}', toString(x.1), toString(x.2)), arraySort(groupArray((d, n)))), ', '),
+       '2026-10-25 19, 2026-11-04 81, 2026-11-08 4544, 2026-11-10 3072, 2026-11-15 21'
+FROM (SELECT toDate(time) d, count() n FROM wspr.wsprdaemon_raw
+      WHERE time >= '2026-10-13 00:00:00' AND time < '2026-12-12 00:00:00' AND fetched_day < toDate({horizon:DateTime})
+        AND toYear(wd_ingested_at) > 1970 AND dateDiff('second', time, wd_ingested_at) > 604800 GROUP BY d);
+
+-- 11c. version as served (the version column): by the part before the first hyphen, WD_ kept
+--      distinct, and whether a -<build> follows; rows, first and last minute.
+SELECT 'wspr.wsprdaemon_raw', 'version forms: first form rows last', arrayStringConcat(arrayMap(x -> format('{} {} {} {}', toString(x.1), x.2, toString(x.3), toString(x.4)), arraySort(groupArray((first, form, n, last)))), ', '),
+       '2025-01-09 05:12:00 3.2.3-<build> 37394096 2025-11-23 22:02:00, 2025-05-04 12:18:00 3.1.7 19764210 2025-11-23 22:02:00, 2025-05-04 12:34:00 3.3.2-<build> 244561854 2025-11-23 22:02:00, 2025-05-04 12:36:00 3.2.3 36733962 2025-11-23 22:02:00, 2025-05-04 12:40:00 3.0.3.4 2819389 2025-11-23 22:02:00, 2025-05-04 12:44:00 3.0.6 4681293 2025-11-23 21:56:00, 2025-05-04 12:48:00 3.3.1-<build> 2518419 2025-11-23 22:02:00, 2025-05-04 12:52:00 3.2.1 12090513 2025-11-23 22:02:00, 2025-05-04 13:06:00 3.1.5 3839647 2025-10-20 00:28:00, 2025-08-07 10:30:00 WD_3.3.2-<build> 206135350 2026-02-23 02:14:00, 2025-10-23 16:24:00 3.1.4 561 2025-10-23 17:20:00, 2026-05-18 23:04:00 4.0 31623764 2026-12-11 23:58:00'
+FROM (SELECT concat(splitByChar('-', assumeNotNull(version))[1], if(position(assumeNotNull(version), '-') > 0, '-<build>', '')) form,
+             count() n, min(time) first, max(time) last
+      FROM wspr.wsprdaemon_raw WHERE fetched_day < toDate({horizon:DateTime}) AND version IS NOT NULL GROUP BY form);
+SELECT 'wspr.wsprdaemon_raw', 'version filled before 2025-01-09; 3.2.3-<build> in 2025-05 to 10', format('{}; {}',
+         toString(countIf(version IS NOT NULL AND time < '2025-01-09')),
+         toString(countIf(version LIKE '3.2.3-%' AND time >= '2025-05-01' AND time < '2025-11-01'))), '0; 28652147'
 FROM wspr.wsprdaemon_raw WHERE fetched_day < toDate({horizon:DateTime});
 
 -- 12. Repeats (SOURCE-6): excess over distinct (time, rx_sign, tx_sign, band), then with rx_id,
