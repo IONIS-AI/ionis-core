@@ -6,6 +6,28 @@ rule changes.
 
 ## Unreleased
 
+The bronze re-audit (#78, C14, 2026-12-19): every anomaly it found in the five failing tables is
+recorded or given a silver rule, and scripts/bronze-checks/ reruns its checks against these figures.
+Every count is measured on 2026-12-19 on the data before each table's horizon in run.sh.
+- pskr.capture_bronze: OURS-5 now holds all 77 gaps in which the feed's sequence advanced and the
+  capture received nothing (7,482,487; the 52 short ones were missing). SOURCE-4, new: the broker
+  sent 3,708 messages twice after a restart; silver counts a sq once. OURS-6, new: the legacy
+  bridge_event reject name. SOURCE-1 recounted with the full Maidenhead test (393,038).
+- rbn.bronze: SOURCE-7, new: 20090224.zip holds 2009-02-23, and 2009-02-24 has no file. SOURCE-8,
+  new: the 483 empty hours. frequency's precision is 10 Hz on 15,732,477 spots; band lists its
+  codes, 3, 4 and 5 being off-band. SOURCE-2, -4 and -6 recounted (SNR 38,031; off-band 114,280;
+  repeats 8,676,181). OURS-8, new: the stale table comment, corrected in src/10.
+- solar.dscovr: SOURCE-2 to -5, new: the hours with no minute (29 outside OURS-2) and 966 partial
+  hours; missing measurements; the components' magnitude above Bt; two polls NOAA padded with NUL
+  bytes. Polls are kept from 2026-12-11 (OURS-3 applied).
+- wspr.wsprdaemon_raw: SOURCE-6 rewritten: the callsign key was the wrong one; rows are unique with
+  rx_id, so the 1,342,155,116 rows that repeat on the callsign key are a station's several receivers,
+  not re-uploads. SOURCE-15 to -18, new: empty hours, out-of-range positions and receiver locators,
+  spot noise, decoder figures. version, wd_ingested_at and azimuth described as served.
+- wspr.wsprdaemon_noise: SOURCE-4 corrected: no rms_level is -999.9; 4,119 rows hold a level below
+  -1,000. SOURCE-7 to -9, new: the 47 empty days and 1,242 empty hours, unnamed band labels, overload
+  counts a billion or more. SOURCE-6 adds 21,206 locators of the right length that aren't Maidenhead.
+
 The bronze acceptance audit (KI7MT/ki7mt-ai-lab-devel#78, C14). Major: the meaning of
 wspr.wsprdaemon_raw `code` and `band` now depends on the row's day.
 - wspr.wsprdaemon_raw (C14-05): WsprDaemon changed its format in 2025, and the contract described
