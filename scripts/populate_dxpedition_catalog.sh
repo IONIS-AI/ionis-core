@@ -34,7 +34,9 @@ set -e
 # shellcheck source=/dev/null
 [ -r /usr/bin/ionis-env ] && . /usr/bin/ionis-env
 CH_HOST="${CH_HOST:-localhost}"
-MIN_EXPECTED_ROWS=300
+# Operations, not rows: an operation under several calls has a row per call, so a
+# truncated file could still reach a row count while missing operations.
+MIN_EXPECTED_OPERATIONS=300
 
 START_TIME=$(date +%s)
 SCRIPT_DIR="$(dirname "$0")"
@@ -96,12 +98,17 @@ echo ""
 # --------------------------------------------------------------------------
 FINAL_COUNT=$(clickhouse-client --host "$CH_HOST" --query \
     "SELECT count() FROM dxpedition.catalog")
+OPERATIONS=$(clickhouse-client --host "$CH_HOST" --query \
+    "SELECT uniqExact(entity, start_ts) FROM dxpedition.catalog")
+NOT_A_CALL=$(clickhouse-client --host "$CH_HOST" --query \
+    "SELECT countIf(NOT match(callsign, '^[A-Z0-9/]+\$')) FROM dxpedition.catalog")
 
-if [ "$FINAL_COUNT" -lt "$MIN_EXPECTED_ROWS" ]; then
+if [ "$OPERATIONS" -lt "$MIN_EXPECTED_OPERATIONS" ] || [ "$NOT_A_CALL" -ne 0 ]; then
     echo "============================================================"
     echo "ASSERTION FAILED"
     echo "============================================================"
-    echo "dxpedition.catalog has ${FINAL_COUNT} rows (minimum: ${MIN_EXPECTED_ROWS})"
+    echo "dxpedition.catalog has ${OPERATIONS} operations in ${FINAL_COUNT} rows (minimum: ${MIN_EXPECTED_OPERATIONS} operations)"
+    echo "and ${NOT_A_CALL} rows that are not one callsign (expected 0)"
     echo ""
     echo "Check that dxpedition-catalog.tsv is present and not corrupt."
     echo "============================================================"
@@ -110,10 +117,6 @@ fi
 
 UNIQUE_ENTITIES=$(clickhouse-client --host "$CH_HOST" --query \
     "SELECT uniqExact(entity) FROM dxpedition.catalog")
-OPERATIONS=$(clickhouse-client --host "$CH_HOST" --query \
-    "SELECT uniqExact(entity, start_ts) FROM dxpedition.catalog")
-NOT_A_CALL=$(clickhouse-client --host "$CH_HOST" --query \
-    "SELECT countIf(NOT match(callsign, '^[A-Z0-9/]+\$')) FROM dxpedition.catalog")
 YEAR_RANGE=$(clickhouse-client --host "$CH_HOST" --query \
     "SELECT concat(toString(min(year)), '-', toString(max(year))) FROM dxpedition.catalog")
 
@@ -123,10 +126,9 @@ WALL=$(( END_TIME - START_TIME ))
 echo "============================================================"
 echo "Population Complete — DXpedition Catalog"
 echo "============================================================"
-echo "Total entries:      ${FINAL_COUNT}"
+echo "Total rows:         ${FINAL_COUNT}"
 echo "Unique entities:    ${UNIQUE_ENTITIES}"
 echo "Operations:         ${OPERATIONS}"
-echo "Not one callsign:   ${NOT_A_CALL} rows (expected 0)"
 echo "Year range:         ${YEAR_RANGE}"
 echo "Wall time:          ${WALL}s"
 echo "============================================================"
