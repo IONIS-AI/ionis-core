@@ -583,7 +583,7 @@ Not published.
 
 **Layer:** bronze · **Status:** active · **Changed in:** 1.0.0
 
-The DXpedition catalogue: 346 operations to rare DXCC entities, with callsign, entity, grid and operating window, compiled from the GDXF (German DX Foundation) list. It tells the RBN and contest builds which spots are DXpeditions and where they operated.
+The DXpedition catalogue: 346 operations to rare DXCC entities, one row per callsign (393 rows), with entity, grid and operating window, compiled from the GDXF (German DX Foundation) list. It tells the RBN and contest builds which spots are DXpeditions and where they operated.
 
 ### Derived from
 
@@ -615,11 +615,11 @@ MergeTree, partitioned by `none`, ordered by `(callsign, start_ts)`.
 
 | Column | Type | Unit | Meaning | Values | Empty / zero means | Checked against source |
 |---|---|---|---|---|---|---|
-| `callsign` | String |  | DXpedition callsign, as the catalog records it | a single callsign |  |  |
+| `callsign` | String |  | a DXpedition callsign; an operation GDXF lists under several calls has a row for each, with the same entity, window and QSO total. An operation is (entity, start_ts) | a single callsign, A-Z, 0-9 and / |  |  |
 | `entity` | String |  | DXCC entity | present |  |  |
 | `grid` | String |  | entity-level grid square | a real grid square |  |  |
 | `year` | UInt16 |  | year of operation | 2005 to now |  |  |
-| `qsos` | UInt32 |  | QSOs GDXF reports | positive |  |  |
+| `qsos` | UInt32 |  | QSOs GDXF reports for the whole operation, repeated on each of its calls' rows; count one row per (entity, start_ts) | positive |  |  |
 | `start_ts` | DateTime |  | operation start | 2005 to now |  |  |
 | `end_ts` | DateTime |  | operation end | after start, within 200 days (VK9NK 2020 ran 174) |  |  |
 
@@ -627,8 +627,8 @@ MergeTree, partitioned by `none`, ordered by `(callsign, start_ts)`.
 
 | Id | Defect | Rows | Detail | Fix |
 |---|---|--:|---|---|
-| OURS-1 | 49 entries aren't a single callsign | 49 | annotations or lists ('1A0C (2012)', '3D22, 3D2V', '5R8..'); the builds split on ', ' but annotated entries never match a spot | one callsign per row; notes in their own column |
-| OURS-2 | a wrong year | 1 | E51M: 2012, for an operation 2014-03-28 to 04-10 | correct it |
+| OURS-1 | 49 entries aren't a single callsign | 49 | annotations or lists ('1A0C (2012)', '3D22, 3D2V', '5R8..'); the builds split on ', ' but annotated entries never matched a spot, and the contest build, which doesn't split, matched no listed entry. Found again by the bronze audit (C14-01, 2026-12-19) | done 2026-12-19: one callsign per row. A year in brackets is dropped (the year column has it); a list becomes a row per call; GDXF's shorthand 'CB0ZA, ZEW, ZW' is CB0ZA, CB0ZEW and CB0ZW. Three entries name no whole call and take theirs from our RBN spots in the window, every call carrying at least 1% of the spots under the entry's stem: 5R8.. (2022) is 5R8CG, 5R8MM, 5R8WP and 5R8AL; MD/DL-TEAM (2016) is seven MD/ calls, matching GDXF's seven operators; VP2V/SP... (2014) is VP2V/SP6CIK and VP2V/SP9WZS. The previous file is in git history |
+| OURS-2 | a wrong year | 1 | E51M: 2012, for an operation 2014-03-28 to 04-10 (GDXF's own list says 2012) | done 2026-12-19, 2014 |
 | OURS-3 | grid is the entity's, not the operation's |  | one grid per DXCC entity; see rbn.dxpedition_signatures OURS-3 | the operating location where known, flagged where it's the entity's |
 
 ### Freshness
@@ -1225,8 +1225,8 @@ MergeTree, partitioned by `toYYYYMM(timestamp)`, ordered by `(timestamp, band, d
 
 ### Freshness
 
-- **Expected lag:** 1 day (RBN publishes each day's file the next day)
-- **Check:** the newest spot is from yesterday
+- **Expected lag:** 1 day: RBN publishes each day's file the next day; rbn-download fetches it at 16:00 UTC and rbn-ingest loads it at 16:30
+- **Check:** from 17:00 UTC the newest spot is from yesterday; before then, from the day before yesterday (the bronze audit, C14-03, checked at 06:00 against the after-16:30 rule)
 
 ### Reconciliation
 
@@ -1697,8 +1697,8 @@ ReplacingMergeTree(updated_at), partitioned by `none`, ordered by `(date, time)`
 
 ### Freshness
 
-- **Expected lag:** a few minutes
-- **Check:** the newest minute is under 15 minutes old
+- **Expected lag:** up to one poll: dscovr-ingest polls NOAA's real-time feed every 15 minutes, and NOAA's newest minute is already a few minutes old when polled, so just before a poll the newest minute is about 18 minutes old
+- **Check:** the newest minute is under 25 minutes old: one poll interval, NOAA's lag and the run. One missed poll fails it. (The bronze audit, C14-07, found 993 s against the old 900 s check, at 06:13:33 just before the 06:15 poll, which brought it to 204 s.)
 
 ### Reconciliation
 
@@ -2475,8 +2475,8 @@ MergeTree, partitioned by `none`, ordered by `(source_file, line_no)`.
 
 ### Freshness
 
-- **Expected lag:** 1 to 2 days
-- **Check:** the newest day is within 3 days
+- **Expected lag:** up to a month and a half: SIDC publishes the daily series once a month, through the end of the previous month (the file fetched 2026-12-19 ends 2026-11-30). solar-ssn-refresh fetches daily, so a new month is loaded the day after SIDC publishes it
+- **Check:** from the 15th of a month the newest day is the last day of the previous month; before the 15th, of the month before that. The 15th is our margin, not SIDC's date: its December 2026 update was in the file by the 11th. (The bronze audit, C14-04, read it against the old 3-day target.)
 
 ### Reconciliation
 
@@ -3697,7 +3697,7 @@ Not published.
 
 **Layer:** bronze · **Status:** active · **Changed in:** 4.2.0
 
-WsprDaemon's noise table as wsprdaemon.org serves it: the noise each receiver measured on each band every two minutes, in WsprDaemon's units, one row per receiver and band. The input for silver's opportunity rows (a receiver listening and a transmitter active, but no decode). Empty until a WsprDaemon downloader (not built yet) keeps its files.
+WsprDaemon's noise table as wsprdaemon.org serves it: the noise each receiver measured on each band every two minutes, in WsprDaemon's units, one row per receiver and band. The input for silver's opportunity rows (a receiver listening and a transmitter active, but no decode). Whole UTC days from 2020-06-01: 1,389,130,372 rows from 2,385 daily files (2026-12-19).
 
 ### Derived from
 
@@ -3727,13 +3727,13 @@ MergeTree, partitioned by `toYYYYMM(time)`, ordered by `(time, site, receiver, b
 
 | Column | Type | Unit | Meaning | Values | Empty / zero means | Checked against source |
 |---|---|---|---|---|---|---|
-| `time` | DateTime | UTC | start of the two-minute measurement interval | even minutes |  |  |
+| `time` | DateTime | UTC | start of the two-minute measurement interval | even minutes; odd is SOURCE-5 |  |  |
 | `site` | LowCardinality(String) |  | the WsprDaemon reporting site (the station's callsign) | present |  |  |
 | `receiver` | LowCardinality(String) |  | a receiver at the site, kept apart from the site's others | present |  |  |
-| `rx_loc` | LowCardinality(String) |  | receiver's Maidenhead locator | 4 or 6 characters |  |  |
+| `rx_loc` | LowCardinality(String) |  | receiver's Maidenhead locator | 4 or 6 characters; other lengths are SOURCE-6 |  |  |
 | `band` | LowCardinality(String) |  | the band as WsprDaemon names it | metres as text (2200 to 6), 60eu and 80eu, or a time-station channel such as WWV_10, CHU_7, WWVB |  |  |
-| `rms_level` | Float32 | dBm in 1 Hz | noise from the RMS of the quietest 50 ms between transmissions; the absolute level depends on the receiver's calibration offset | -200 to 0 |  |  |
-| `c2_level` | Float32 | dBm in 1 Hz | noise from the FFT of wsprd's c2 file; the absolute level depends on the receiver's calibration offset | -200 to 0 |  |  |
+| `rms_level` | Float32 | dBm in 1 Hz | noise from the RMS of the quietest 50 ms between transmissions; the absolute level depends on the receiver's calibration offset | -200 to 0; outside it is SOURCE-4 | -999.9: not measured |  |
+| `c2_level` | Float32 | dBm in 1 Hz | noise from the FFT of wsprd's c2 file; the absolute level depends on the receiver's calibration offset | -200 to 0; outside it is SOURCE-4 | -999.9: not measured |  |
 | `ov` | Int32 |  | times the receiver set its overload flag in the interval | 0 or more |  |  |
 | `wd_ingested_at` | DateTime |  | WsprDaemon's own ingested_at, as served | WsprDaemon's default is 1970-01-01 |  |  |
 | `file_path` | LowCardinality(String) |  | the file the row came from, relative to the WsprDaemon data folder | noise*/YYYY-MM-DD.parquet |  |  |
@@ -3746,13 +3746,16 @@ MergeTree, partitioned by `toYYYYMM(time)`, ordered by `(time, site, receiver, b
 | Id | What arrives | Columns | Rows | Curation |
 |---|---|---|--:|---|
 | SOURCE-1 | noise rows that reach WsprDaemon after the day is fetched a day is fetched once, at 8 days old. Over the 60 days to 2026-12-11, 2.2 thousand of 57 million noise rows arrived more than 7 days late; those after the fetch are not in the file |  | under 0.01% of a day | wsprdaemon-download -verify (ionis-apps 4.26.0) compares every fetched day with the servers' day counts and reports; a day the servers now hold more of is fetched again with -refetch (4.27.0), or, where their copy lacks some of ours, with -refetch -consensus (4.28.0, two of three servers agreeing), the old kept in history/ |
-| SOURCE-2 | WsprDaemon's servers hold different copies of 2026-04-19 to 05-21 (count() per day on wd10, wd20 and wd30, 2026-12-18; our files fetched 2026-12-13, one server per day in turn) on 30 of the 33 days wd20's count differs from wd10's and wd30's, which agree on every day: 383,509 fewer in all, up to 20,879 a day; on 05-16 and 05-17 wd20 holds more. Our files are a mix: 10 days came from wd20 (04-20, 04-23, 04-26, 04-29, 05-02, 05-05, 05-08, 05-11, 05-14, 05-17), the rest from wd10 or wd30, and each file's fetch record names its server. A -verify count against one server therefore reports some days as the server holding more and others as fewer, when they are the same disagreement. The same weeks differ in the spots table (wspr.wsprdaemon_raw SOURCE-10) |  | 383,509 | bronze keeps the copy two of the three servers agree on (KI7MT 2026-12-18): the wd20 days are fetched again with wsprdaemon-download -refetch -consensus (ionis-apps 4.28.0), at exactly the agreed count; the outvoted copies are kept in raw history/ with every server's count. To be reported to WsprDaemon |
+| SOURCE-2 | WsprDaemon's servers hold different copies of 2026-04-19 to 05-21 (count() per day on wd10, wd20 and wd30, 2026-12-18; our files fetched 2026-12-13, one server per day in turn) on 30 of the 33 days wd20's count differs from wd10's and wd30's, which agree on every day: 383,509 fewer in all, up to 20,879 a day; on 05-16 and 05-17 wd20 holds more. Our files are a mix: 10 days came from wd20 (04-20, 04-23, 04-26, 04-29, 05-02, 05-05, 05-08, 05-11, 05-14, 05-17), the rest from wd10 or wd30, and each file's fetch record names its server. A -verify count against one server therefore reports some days as the server holding more and others as fewer, when they are the same disagreement. The same weeks differ in the spots table (wspr.wsprdaemon_raw SOURCE-10). Separately, 12-07: wd30 counts 2 rows fewer than our file (992,975 against 992,977, -verify 2026-12-19); after the consensus runs it is the only day outside this range that differs |  | 383,509 | bronze keeps the copy two of the three servers agree on (KI7MT 2026-12-18): the wd20 days are fetched again with wsprdaemon-download -refetch -consensus (ionis-apps 4.28.0), at exactly the agreed count; the outvoted copies are kept in raw history/ with every server's count. To be reported to WsprDaemon |
 | SOURCE-3 | no noise for 2024-10 (the fetch, 2026-12-12 (wd10), and wsprdaemon-download -verify, 2026-12-18 (wd20)) WsprDaemon holds no noise rows for any day of October 2024: all 31 files are empty Parquet (0 rows, 303 bytes) as wd10 served them, and wd20 counted no day of the month at verify time. -verify counts a day empty on both sides as equal, so the month was compared, not skipped. Spots for the month are there |  | 0 | none: a gap in the source; silver has no noise-based opportunity rows for 2024-10 and says so |
+| SOURCE-4 | noise levels no receiver measures (the whole table, 2026-12-19; found by the bronze audit (C14-06)) -999.9 is WsprDaemon's 'not measured' (rms 4,119, c2 2,290,233 rows). Beyond that, rms_level outside -200 to 0 on 557,550 rows and c2_level on 687,044: below -200 (rms 29,777, c2 152,813) or above 0 (rms 527,773, c2 534,231), up to 2,061 dBm, 490,048 rows above 2,000. The counts overlap | rms_level, c2_level | 2,995,884 | silver reads -999.9 as unknown, and a level outside -200 to 0 as unknown too: the row still shows the receiver was listening, with no noise level |
+| SOURCE-5 | a measurement starting on an odd minute (the whole table, 2026-12-19, from 2022-04-27; found by the bronze audit (C14-06)) | time | 3,418,923 | reject from silver: off the two-minute grid, it matches no WSPR transmission window |
+| SOURCE-6 | a receiver locator not 4 or 6 characters (the whole table, 2026-12-19; found by the bronze audit (C14-06)) empty on 1,554,339 rows, 5 characters (FN30h) on 363,616, 1 or 2 on 21,172 | rx_loc | 1,939,127 | silver takes a 5-character locator's first 4; an empty or shorter one is an unknown location |
 
 ### Freshness
 
 - **Expected lag:** 8 days: a day is fetched once it is 8 days old (SOURCE-1)
-- **Check:** none
+- **Check:** the newest fetched_day is 8 or 9 days ago
 
 ### Reconciliation
 
@@ -3767,7 +3770,7 @@ Not published.
 
 **Layer:** bronze · **Status:** active · **Changed in:** 4.4.0
 
-WsprDaemon's spots table as wsprdaemon.org serves it: every column, WsprDaemon's units, one row per receiver. Kept separate from wspr.bronze and tagged with its source, never merged into it. Its first content is minutes 0-9 of the months WSPRnet under-reported (2023-10 to 2025-05), which restore about half of what WSPRnet's export lost for WsprDaemon receivers: 21,979,802 rows from 52 days so far.
+WsprDaemon's spots table as wsprdaemon.org serves it: every column, WsprDaemon's units, one row per receiver. Kept separate from wspr.bronze and tagged with its source, never merged into it. Whole UTC days from 2020-03-29: 4,189,449,825 rows from 2,449 daily files (2026-12-19). WsprDaemon changed its format in 2025: from 2025-01-09 code is its own mode number and version is filled, and from 2025-05-04 band mixes metres and MHz (SOURCE-11, SOURCE-12).
 
 ### Derived from
 
@@ -3797,8 +3800,8 @@ MergeTree, partitioned by `toYYYYMM(time)`, ordered by `(time, rx_sign, tx_sign)
 
 | Column | Type | Unit | Meaning | Values | Empty / zero means | Checked against source |
 |---|---|---|---|---|---|---|
-| `time` | DateTime | UTC | start of the transmission window | a whole minute within the file's UTC day, on the mode's transmission grid: even minutes for WSPR-2 and FST4W-120 (codes 1, 3), every 5 for FST4W-300 (4), every 15 for WSPR-15 and FST4W-900 (2, 5), every 30 for FST4W-1800 (8); off the grid is SOURCE-7. The minute 0-9 extract holds minutes 0-9 only |  |  |
-| `band` | Int16 | metres | WsprDaemon's band | 2200 to 2 (70 and 23 when WsprDaemon reports them) | 9999 or 0: not a band WsprDaemon names |  |
+| `time` | DateTime | UTC | start of the transmission window | a whole minute within the file's UTC day, on the grid of the mode code gives for the row's day (see code): even minutes for WSPR-2 and FST4W-120, every 5 for FST4W-300, every 15 for WSPR-15 and FST4W-900, every 30 for FST4W-1800; off the grid is SOURCE-7 |  |  |
+| `band` | Int16 |  | WsprDaemon's band: in metres to 2025-05-03; from 2025-05-04 in metres on some rows and in whole MHz on others (SOURCE-12) | to 2025-05-03, metres 2200 to 2 (70 and 23 when WsprDaemon reports them); from 2025-05-04 also 7, 14, 3, 21, 18, 28, 24, 1, 5, 50 and 13 (MHz), 0 for 630 m and -1 for 2200 m, so 10 and 40 can each mean two bands | to 2025-05-03, 9999 or 0: not a band WsprDaemon names |  |
 | `rx_sign` | LowCardinality(String) |  | receiver's callsign | present |  |  |
 | `rx_lat` | Float32 | degrees | receiver latitude | -90 to +90 | -999: unknown (WsprDaemon's placeholder) |  |
 | `rx_lon` | Float32 | degrees | receiver longitude | -180 to +180 | -999: unknown |  |
@@ -3814,8 +3817,8 @@ MergeTree, partitioned by `toYYYYMM(time)`, ordered by `(time, rx_sign, tx_sign)
 | `power` | Int8 | dBm | transmitter power | 0 to 60 |  |  |
 | `snr` | Int8 | dB in 2.5 kHz | signal-to-noise ratio | -50 to +50 |  |  |
 | `drift` | Int8 | Hz per minute | drift as decoded | -4 to +4 |  |  |
-| `version` | LowCardinality(Nullable(String)) |  | decoder version | NULL, as WsprDaemon serves it |  |  |
-| `code` | Int8 |  | the mode, coded as WSPRnet codes it | -1, 0, 1, 2, 3, 4, 5, 8 |  |  |
+| `version` | LowCardinality(Nullable(String)) |  | the reporting software's version, as WsprDaemon serves it | NULL to 2025-01-08; from 2025-01-09 filled on some rows (602,163,058 in all): 3.1.7 and 3.2.3 (2025-05 to 11), WD_3.3.2-<build> (2025-12 to 2026-02), 4.0 (from 2026-05); NULL on the rest |  |  |
+| `code` | Int8 |  | the mode. To 2025-01-08 as WSPRnet codes it: 0 and 1 WSPR-2, 2 WSPR-15, 3 FST4W-120, 4 FST4W-300, 5 FST4W-900, 8 FST4W-1800. From 2025-01-09 as WsprDaemon numbers it (SOURCE-11): 1 (to 2026-02-23) and 2 WSPR-2, 3 FST4W-120, 6 FST4W-300, 16 FST4W-900, 31 FST4W-1800 (6, 16 and 31 from 2025-01-19); 4, 5 and 8 keep their old meaning until 2025-04-08 | -1, 0, 1, 2, 3, 4, 5, 6, 8, 16, 31; -1 (39,556 rows, 2025-10-18 to 2026-02-23) names no mode |  |  |
 | `frequency_mhz` | Float64 | MHz | received frequency | 0.1 to 1300 |  |  |
 | `rx_id` | LowCardinality(String) |  | WsprDaemon's receiver id | present |  |  |
 | `v_lat` | Float32 | degrees | WsprDaemon's vertex latitude | -90 to +90 | -999: unknown |  |
@@ -3834,7 +3837,7 @@ MergeTree, partitioned by `toYYYYMM(time)`, ordered by `(time, rx_sign, tx_sign)
 | `proxy_upload` | UInt8 |  | 1 if uploaded by proxy | 0 or 1 |  |  |
 | `ov_count` | UInt32 |  | times the receiver set its overload flag in the two-minute interval | under 1e9 |  |  |
 | `rx_status` | LowCardinality(String) |  | receiver status | present |  |  |
-| `band_m` | Int16 | metres | band (a duplicate of band) | equals band |  |  |
+| `band_m` | Int16 | metres | band in metres; equal to band to 2025-05-03 | 2200 to 2 | 0: not set (from 2025-05-04); 9999: 13.555 or 40.68 MHz, which WsprDaemon names no band (2,052,510 rows) |  |
 | `id` | UInt64 ALIAS |  | WsprDaemon's spot id, defined as WsprDaemon defines it: cityHash64(rx_sign, tx_sign, band, rx_id, time, frequency). An ALIAS there too, so computed and never in a file | equal to WsprDaemon's id for the same row (checked on a sample) |  |  |
 | `wd_ingested_at` | DateTime |  | WsprDaemon's own ingested_at, as served | 1970-01-01, WsprDaemon's default, in every file so far |  |  |
 | `file_path` | LowCardinality(String) |  | the file the row came from, relative to the WsprDaemon data folder | spots*/YYYY-MM-DD.parquet |  |  |
@@ -3854,21 +3857,25 @@ MergeTree, partitioned by `toYYYYMM(time)`, ordered by `(time, rx_sign, tx_sign)
 
 | Id | What arrives | Columns | Rows | Curation |
 |---|---|---|--:|---|
-| SOURCE-1 | unknown positions | rx_lat, rx_lon, tx_lat, tx_lon, v_lat, v_lon, distance, azimuth, rx_azimuth | 501,161 | read -999 as unknown; silver recomputes position from the locators |
-| SOURCE-2 | noise not measured | c2_noise, rms_noise | 21,477 | read -999 as unknown |
-| SOURCE-3 | transmitter locator not valid | tx_loc | 501,154 | reject from silver |
-| SOURCE-4 | not a band WsprDaemon names | band | 7,200 | reject from silver |
-| SOURCE-5 | power outside 0-60 or SNR outside ±50 | power, snr | 651 | reject from silver |
+| SOURCE-1 | unknown positions (the whole table, 2026-12-19) | rx_lat, rx_lon, tx_lat, tx_lon, v_lat, v_lon, distance, azimuth, rx_azimuth | 76,935,431 | read -999 as unknown; silver recomputes position from the locators |
+| SOURCE-2 | noise not measured (the whole table, 2026-12-19) | c2_noise, rms_noise | 3,031,544 | read -999 as unknown |
+| SOURCE-3 | transmitter locator not valid (the minute 0-9 extract; on the whole table (2026-12-19) 25,779,008 transmitter locators are not 4 or 6 characters long) | tx_loc | 501,154 | reject from silver |
+| SOURCE-4 | not a band WsprDaemon names (the whole table, 2026-12-19) to 2025-05-03 band 0 or 9999; from 2025-05-04 band_m 9999 (13.555 and 40.68 MHz, ISM frequencies, not amateur bands). From 2025-05-04 band 0 is 630 m (SOURCE-12), not this | band, band_m | 2,054,418 | silver takes the band from frequency (SOURCE-12) and rejects a frequency in no amateur band |
+| SOURCE-5 | power outside 0-60 or SNR outside ±50 (the whole table, 2026-12-19) | power, snr | 103,137 | reject from silver |
 | SOURCE-6 | the same spot from more than one upload same time, receiver, transmitter and band |  | 8,487,909 | flag as a re-upload in silver; the deduplicated view keeps one |
-| SOURCE-7 | a start minute off the mode's transmission grid 15 WSPR-2 and 4 FST4W-120 on odd minutes, 4 FST4W-300 at :01 or :03 (measured on the minute 0-9 extract) | time, code | 23 | reject from silver |
+| SOURCE-7 | a start minute off the mode's transmission grid (the whole table, 2026-12-19, each row's mode read from code as its day's numbering gives it (SOURCE-11)) 7,422 to 2025-01-08 and 95,308 from 2025-01-09. Code -1 names no mode, so its 39,556 rows can't be checked (32,550 of them are on odd minutes). Read with the old numbering, 1,011,410,044 code 2 rows from 2025-01-09 would be off WSPR-15's 15-minute grid: they are WSPR-2 on its 2-minute grid, not this defect | time, code | 102,730 | reject from silver, the mode taken from code by its day's numbering, never the old numbering for every day; code -1 rows are flagged, mode unknown |
 | SOURCE-9 | half as many receivers from 2024-05-11 (the WsprDaemon bulk download, 4,818 days, distinct receivers per day, 2026-12-12) distinct receivers per day fall from 68-75 to 36 on 2024-05-11 and stay at 34-41, while spots per remaining receiver are unchanged, so spots per day step down by about half. Observed in the download only: whether those receivers stopped reporting or their rows are missing from WsprDaemon's database is not yet checked against an independent source (wspr.live lists WsprDaemon receivers too) |  |  | none until the cause is known; a figure or model that counts spots across the date states the step |
 | SOURCE-8 | spots that reach WsprDaemon after the day is fetched a day is fetched once, at 8 days old. Over the 60 days to 2026-12-11, of spots with a real arrival time 7.6% arrived more than 1 day late, 4.3% more than 2 days, 12 thousand of 158 million more than 7 days, at most 30 days; those after the fetch are not in the file. A quarter of the rows carry WsprDaemon's ingested_at default (1970-01-01), so their arrival is unknown |  | about 0.01% of a day | wsprdaemon-download -verify (ionis-apps 4.26.0) compares every fetched day with the servers' day counts and reports; a day the servers now hold more of is fetched again with -refetch (4.27.0), the new copy replacing the file only holding every row of it, the old kept in history/. Where the servers hold a copy that lacks some of ours (June 2026: all three agree on copies lacking up to a few hundred rows of what we fetched), the two-of-three rule decides, through -refetch -consensus (4.28.0) |
-| SOURCE-10 | WsprDaemon's servers hold different copies of 2026-04-19 to 05-21 (count() per day on wd10, wd20 and wd30, 2026-12-18; our files fetched 2026-12-13, one server per day in turn) on 30 of the 33 days wd20 holds fewer spots than wd10 and wd30, which agree on every day: 1,446,247 in all, up to 79,851 a day. It is not a subset: wd10's copy of 04-24 lacks 56,506 of the spots in wd20's. Our files are a mix: 10 days came from wd20 (04-21, 04-24, 04-27, 04-30, 05-03, 05-06, 05-09, 05-12, 05-15, 05-21), the rest from wd10 or wd30, and each file's fetch record names its server. A -verify count against one server therefore reports the wd20 days as the server holding more, and the others as fewer, when they are the same disagreement. 04-21 was fetched again on 2026-12-18 and came from wd20 with the same 2,077,719 rows; the earlier copy is kept. Separately, 12-07: the server counted 1 spot fewer than our file |  | 1,446,247 | bronze keeps the copy two of the three servers agree on (KI7MT 2026-12-18): the wd20 days are fetched again with wsprdaemon-download -refetch -consensus (ionis-apps 4.28.0), which takes a day from an agreeing server at exactly the agreed count; the outvoted copies are kept in raw history/ with every server's count and the rows of ours the agreed copy lacks. A plain -refetch is not used in this range: its every-row check cannot pass where wd20 holds rows the others lack. To be reported to WsprDaemon |
+| SOURCE-10 | WsprDaemon's servers hold different copies of 2026-04-19 to 05-21 (count() per day on wd10, wd20 and wd30, 2026-12-18; our files fetched 2026-12-13, one server per day in turn) on 30 of the 33 days wd20 holds fewer spots than wd10 and wd30, which agree on every day: 1,446,247 in all, up to 79,851 a day. It is not a subset: wd10's copy of 04-24 lacks 56,506 of the spots in wd20's. Our files are a mix: 10 days came from wd20 (04-21, 04-24, 04-27, 04-30, 05-03, 05-06, 05-09, 05-12, 05-15, 05-21), the rest from wd10 or wd30, and each file's fetch record names its server. A -verify count against one server therefore reports the wd20 days as the server holding more, and the others as fewer, when they are the same disagreement. 04-21 was fetched again on 2026-12-18 and came from wd20 with the same 2,077,719 rows; the earlier copy is kept. Separately, 12-07: the server counted 1 spot fewer than our file; equal after the consensus runs (-verify 2026-12-19: 2,449 days compared, 2,449 equal) |  | 1,446,247 | bronze keeps the copy two of the three servers agree on (KI7MT 2026-12-18): the wd20 days are fetched again with wsprdaemon-download -refetch -consensus (ionis-apps 4.28.0), which takes a day from an agreeing server at exactly the agreed count; the outvoted copies are kept in raw history/ with every server's count and the rows of ours the agreed copy lacks. A plain -refetch is not used in this range: its every-row check cannot pass where wd20 holds rows the others lack. To be reported to WsprDaemon |
+| SOURCE-11 | WsprDaemon numbers the modes its own way from 2025-01-09 (the whole table, 2026-12-19; found by the bronze audit (C14-05)) to 2025-01-08 code is WSPRnet's (2 is WSPR-15). From 2025-01-09 code 2 is WSPR-2: 1,083,702,969 rows, all but 60,067 on even minutes; code 1 (WSPR-2) carries on beside it until 2026-02-23. From 2025-01-19 FST4W-300, -900 and -1800 are 6, 16 and 31 (the transmission minutes plus one), while 4, 5 and 8 last until 2025-04-08. The same day version starts to be filled, with the reporting software's version, so the change looks like WsprDaemon's new release reporting in its own terms | code, version | 1,083,702,969 | silver maps code to mode by the row's day, as the code column lists; WsprDaemon to be asked to confirm the numbering. Never apply the old numbering to rows from 2025-01-09: SOURCE-7 would then reject about a billion real WSPR-2 spots |
+| SOURCE-12 | band in metres or in MHz from 2025-05-04 (the whole table, 2026-12-19; found by the bronze audit (C14-05)) from 2025-05-04 band and band_m disagree on 287,830,516 rows: band holds the band in whole MHz on some (7 for 40 m, 14 for 20 m, 3 for 80 m, 1 for 160 m, 0 for 630 m, -1 for 2200 m) and metres on others, so 10 (30 m and 10 m) and 40 (40 m and 8 m) are ambiguous. band_m holds metres, or 0 where it isn't set | band, band_m | 287,830,516 | silver takes the band from frequency, never from band or band_m |
+| SOURCE-13 | decoder figures outside their ranges (the whole table, 2026-12-19; no row is in two of the three) metric outside -1,000 to 100,000 on 28,139,458 rows (WsprDaemon 4.0 serves -325,000 to 810,000); a time offset beyond ±10 s on 692 (up to 1,535 s); drift beyond ±4 Hz a minute on 1,921 | metric, dt, drift | 28,142,071 | metric is kept as served and silver doesn't use it; a time offset beyond ±10 s or drift beyond ±4 is not a valid decode, and silver rejects it |
+| SOURCE-14 | a receiver called 0 (the whole table, 2026-12-19, from 2022-04-08) | rx_sign | 1,047 | reject from silver |
 
 ### Freshness
 
 - **Expected lag:** 8 days: a day is fetched once it is 8 days old (SOURCE-8)
-- **Check:** today the minute 0-9 extract: 52 days, 21,979,802 rows, until the whole-day reload
+- **Check:** the newest fetched_day is 8 or 9 days ago
 
 ### Reconciliation
 

@@ -134,8 +134,12 @@ defects:
     detail: before a merge both rows exist; one is kept, by updated_at
     curation: read with FINAL; record which spacecraft
 freshness:
-  expected_lag: a few minutes
-  check: the newest minute is under 15 minutes old
+  expected_lag: 'up to one poll: dscovr-ingest polls NOAA''s real-time feed every 15 minutes, and NOAA''s
+    newest minute is already a few minutes old when polled, so just before a poll the newest minute
+    is about 18 minutes old'
+  check: 'the newest minute is under 25 minutes old: one poll interval, NOAA''s lag and the run. One
+    missed poll fails it. (The bronze audit, C14-07, found 993 s against the old 900 s check, at
+    06:13:33 just before the 06:15 poll, which brought it to 204 s.)'
 reconciliation:
 - against: solar.dscovr_m1m_bronze and dscovr_f1m_bronze
   how: 'where they overlap, minute by minute. Checked for March 2026 (29,094 minutes, NCEI quality 0, no

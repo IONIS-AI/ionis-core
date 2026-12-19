@@ -4,9 +4,9 @@ table: dxpedition.catalog
 layer: bronze
 status: active
 changed_in: 1.0.0
-summary: 'The DXpedition catalogue: 346 operations to rare DXCC entities, with callsign, entity, grid
-  and operating window, compiled from the GDXF (German DX Foundation) list. It tells the RBN and contest
-  builds which spots are DXpeditions and where they operated.'
+summary: 'The DXpedition catalogue: 346 operations to rare DXCC entities, one row per callsign (393
+  rows), with entity, grid and operating window, compiled from the GDXF (German DX Foundation) list.
+  It tells the RBN and contest builds which spots are DXpeditions and where they operated.'
 derived_from:
   sources:
   - name: GDXF DXpedition list
@@ -36,8 +36,9 @@ storage:
 columns:
   callsign:
     type: String
-    meaning: DXpedition callsign, as the catalog records it
-    values: a single callsign
+    meaning: 'a DXpedition callsign; an operation GDXF lists under several calls has a row for each,
+      with the same entity, window and QSO total. An operation is (entity, start_ts)'
+    values: a single callsign, A-Z, 0-9 and /
   entity:
     type: String
     meaning: DXCC entity
@@ -52,7 +53,8 @@ columns:
     values: 2005 to now
   qsos:
     type: UInt32
-    meaning: QSOs GDXF reports
+    meaning: QSOs GDXF reports for the whole operation, repeated on each of its calls' rows; count
+      one row per (entity, start_ts)
     values: positive
   start_ts:
     type: DateTime
@@ -70,15 +72,21 @@ defects:
     - callsign
     rows: 49
     detail: annotations or lists ('1A0C (2012)', '3D22, 3D2V', '5R8..'); the builds split on ', ' but
-      annotated entries never match a spot
-    fix: one callsign per row; notes in their own column
+      annotated entries never matched a spot, and the contest build, which doesn't split, matched no
+      listed entry. Found again by the bronze audit (C14-01, 2026-12-19)
+    fix: 'done 2026-12-19: one callsign per row. A year in brackets is dropped (the year column has
+      it); a list becomes a row per call; GDXF''s shorthand ''CB0ZA, ZEW, ZW'' is CB0ZA, CB0ZEW and
+      CB0ZW. Three entries name no whole call and take theirs from our RBN spots in the window, every
+      call carrying at least 1% of the spots under the entry''s stem: 5R8.. (2022) is 5R8CG, 5R8MM,
+      5R8WP and 5R8AL; MD/DL-TEAM (2016) is seven MD/ calls, matching GDXF''s seven operators;
+      VP2V/SP... (2014) is VP2V/SP6CIK and VP2V/SP9WZS. The previous file is in git history'
   - id: OURS-2
     title: a wrong year
     columns:
     - year
     rows: 1
-    detail: 'E51M: 2012, for an operation 2014-03-28 to 04-10'
-    fix: correct it
+    detail: 'E51M: 2012, for an operation 2014-03-28 to 04-10 (GDXF''s own list says 2012)'
+    fix: done 2026-12-19, 2014
   - id: OURS-3
     title: grid is the entity's, not the operation's
     columns:
