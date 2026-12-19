@@ -75,7 +75,7 @@ SELECT 'pskr.capture_bronze', 'gaps of 60 s or more: count, with a positive sq r
        format('{} {} {}', toString(count()), toString(countIf(width > 0)), toString(sumIf(width, width > 0))), '105 80 7521808'
 FROM (SELECT m, lo, hi, smin, smax, lagInFrame(hi) OVER w AS prev_hi, lagInFrame(smax) OVER w AS prev_smax,
              toInt64(smin) - toInt64(prev_smax) - 1 AS width, row_number() OVER w AS r
-      FROM (SELECT toStartOfMinute(rx) m, min(rx) lo, max(rx) hi, min(sq) smin, max(sq) smax
+      FROM (SELECT toStartOfMinute(rx) m, min(rx) lo, max(rx) hi, argMin(sq, rx) smin, argMax(sq, rx) smax
             FROM pskr.capture_bronze WHERE event = '' AND rx < {horizon:DateTime} GROUP BY m)
       WINDOW w AS (ORDER BY m ROWS BETWEEN UNBOUNDED PRECEDING AND CURRENT ROW))
 WHERE r > 1 AND lo >= prev_hi + INTERVAL 60 SECOND;
@@ -86,7 +86,7 @@ SELECT 'pskr.capture_bronze', 'gaps of 60 s or more (last receipt, next receipt,
 FROM (SELECT prev_hi, lo, width FROM (
         SELECT m, lo, hi, smin, smax, lagInFrame(hi) OVER w AS prev_hi, lagInFrame(smax) OVER w AS prev_smax,
                toInt64(smin) - toInt64(prev_smax) - 1 AS width, row_number() OVER w AS r
-        FROM (SELECT toStartOfMinute(rx) m, min(rx) lo, max(rx) hi, min(sq) smin, max(sq) smax
+        FROM (SELECT toStartOfMinute(rx) m, min(rx) lo, max(rx) hi, argMin(sq, rx) smin, argMax(sq, rx) smax
               FROM pskr.capture_bronze WHERE event = '' AND rx < {horizon:DateTime} GROUP BY m)
         WINDOW w AS (ORDER BY m ROWS BETWEEN UNBOUNDED PRECEDING AND CURRENT ROW))
       WHERE r > 1 AND lo >= prev_hi + INTERVAL 60 SECOND ORDER BY prev_hi);

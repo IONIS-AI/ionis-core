@@ -38,10 +38,13 @@ for t in "${tables[@]}"; do
   echo "== $t, counts before $h"
   clickhouse-client --host "${CH_HOST:-localhost}" --port "${CH_PORT:-9000}" --user "${CH_USER:-default}" \
     --readonly 1 --optimize_aggregation_in_order 1 --max_bytes_before_external_group_by 4000000000 --join_use_nulls 0 \
-    --multiquery --format TSVRaw \
+    --multiquery --format TSV \
     --param_horizon "$h" --queries-file "$f" > "$out" \
     || { echo "$t: a check failed to run; nothing above is complete" >&2; exit 2; }
-  # awk, not read: read collapses empty tab-separated fields, which would hide an empty value.
+  # awk, not read: read collapses empty tab-separated fields, which would hide an empty value. TSV
+  # escapes tabs and newlines inside values, so every check is one line of exactly four fields.
+  awk -F'\t' 'NF != 4 { print "malformed result line " NR ": " $0 > "/dev/stderr"; bad = 1 } END { exit bad }' "$out" \
+    || { echo "$t: a check returned a malformed line; nothing above is complete" >&2; exit 2; }
   awk -F'\t' -v cnt="$cnt" '{
         v = ($4 == "") ? "REGISTER" : (($3 == $4) ? "PASS" : "DIFF")
         if (v == "DIFF") d++

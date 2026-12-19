@@ -2,12 +2,12 @@
 
 -- 1. Rows per UTC day equal the logged rows of the file holding that day: the file named for it,
 --    except 20090224.zip, which holds 20090223.csv (SOURCE-7). 'none' when every day agrees.
-SELECT 'rbn.bronze', 'days whose rows differ from the log of the file holding them', if(count() = 0, 'none', arrayStringConcat(arraySort(groupArray(toString(d))), ',')), 'none'
+SELECT 'rbn.bronze', 'days whose rows differ from the log of the file holding them (whole table)', if(count() = 0, 'none', arrayStringConcat(arraySort(groupArray(toString(d))), ',')), 'none'
 FROM (SELECT if(file_path = '2009/20090224.zip', toDate('2009-02-23'), toDate(parseDateTimeBestEffort(substring(splitByChar('/', file_path)[-1], 1, 8)))) d,
              sum(row_count) l
       FROM rbn.ingest_log FINAL GROUP BY d) a
-FULL OUTER JOIN (SELECT toDate(timestamp) d, count() t FROM rbn.bronze WHERE timestamp < {horizon:DateTime} GROUP BY d) b USING d
-WHERE d < toDate({horizon:DateTime}) AND l != t;
+FULL OUTER JOIN (SELECT toDate(timestamp) d, count() t FROM rbn.bronze GROUP BY d) b USING d
+WHERE ifNull(l, 0) != ifNull(t, 0);
 SELECT 'rbn.bronze', 'spots on 2009-02-24, which no file holds (SOURCE-7)', toString(count()), '0'
 FROM rbn.bronze WHERE toDate(timestamp) = '2009-02-24';
 
