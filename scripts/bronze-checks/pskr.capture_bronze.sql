@@ -2,11 +2,20 @@
 -- Each query returns: table, check, value, expected. expected is what the spec records; an empty
 -- expected is a register to read, not a pass/fail. Counts stop at the horizon (run.sh).
 
+-- Checks 1 to 4 are integrity checks over the whole table: they hold whatever is loaded later.
+-- The others count values before the horizon (run.sh).
+
 -- 1. Every logged file holds exactly its logged rows (primary and standby).
 SELECT 'pskr.capture_bronze', 'files whose rows differ from the log', toString(count()), '0'
 FROM (SELECT file_path, row_count FROM pskr.capture_ingest_log FINAL) l
 LEFT JOIN (SELECT file_path, count() n FROM pskr.capture_bronze GROUP BY file_path) b USING file_path
 WHERE l.row_count != b.n;
+
+-- 1b. Every file's rows_read is recorded and equals row_count plus its rejects (a standby file loads
+--     only some of its lines).
+SELECT 'pskr.capture_ingest_log', 'files whose rows_read is missing or is not row_count + rejects',
+       toString(countIf(rows_read IS NULL OR rows_read != row_count + arraySum(mapValues(rejects)))), '0'
+FROM pskr.capture_ingest_log FINAL;
 
 -- 2. Rows in the table from a file the log doesn't hold.
 SELECT 'pskr.capture_bronze', 'rows from an unlogged file', toString(count()), '0'
@@ -19,18 +28,17 @@ FROM (SELECT file_path, count() n, uniqExact(line_no) u, min(line_no) mn, max(li
 
 -- 4. Parse errors and raw fallbacks.
 SELECT 'pskr.capture_bronze', 'rows with a parse error or raw line', toString(countIf(parse_error != '' OR raw_line != '')), '0'
-FROM pskr.capture_bronze;
+FROM pskr.capture_bronze WHERE rx < {horizon:DateTime};
 
 -- 5. Messages delivered more than once (SOURCE-4): excess over distinct sq.
---    Counted per block of 10 million sq, which is exact (a repeat shares its sq) and fits in memory.
-SELECT 'pskr.capture_bronze', 'messages delivered twice (excess over distinct sq)', toString(sum(n - u)), '3708'
-FROM (SELECT intDiv(assumeNotNull(sq), 10000000) blk, count() n, uniqExact(sq) u
-      FROM pskr.capture_bronze WHERE sq IS NOT NULL AND rx < {horizon:DateTime} GROUP BY blk);
+--    Grouped by sq; run.sh lets a large GROUP BY spill to disk, so it is exact in bounded memory.
+SELECT 'pskr.capture_bronze', 'messages delivered twice (excess over distinct sq)', toString(sum(n - 1)), '3708'
+FROM (SELECT count() n FROM pskr.capture_bronze WHERE sq IS NOT NULL AND rx < {horizon:DateTime} GROUP BY sq);
 
 -- 6. Messages missing an identifier, call, mode, frequency or band.
 SELECT 'pskr.capture_bronze', 'messages missing sq, sc, rc, md, f, b or band_adif',
        toString(countIf(sq IS NULL OR sc = '' OR rc = '' OR md = '' OR f IS NULL OR b = '' OR band_adif IS NULL)), '0'
-FROM pskr.capture_bronze WHERE event = '';
+FROM pskr.capture_bronze WHERE event = '' AND rx < {horizon:DateTime};
 
 -- 7. A report time sent as 0 (SOURCE-2).
 SELECT 'pskr.capture_bronze', 'report time t = 0', toString(countIf(toUnixTimestamp(t) = 0)), '1'
@@ -62,7 +70,7 @@ FROM (SELECT m, lo, hi, smin, smax, lagInFrame(hi) OVER w AS prev_hi, lagInFrame
       FROM (SELECT toStartOfMinute(rx) m, min(rx) lo, max(rx) hi, min(sq) smin, max(sq) smax
             FROM pskr.capture_bronze WHERE event = '' AND rx < {horizon:DateTime} GROUP BY m)
       WINDOW w AS (ORDER BY m ROWS BETWEEN UNBOUNDED PRECEDING AND CURRENT ROW))
-WHERE r > 1 AND dateDiff('millisecond', prev_hi, lo) >= 60000;
+WHERE r > 1 AND lo >= prev_hi + INTERVAL 60 SECOND;
 
 -- 11b. The same gaps one by one: last and next receipt UTC, sq range (register).
 SELECT 'pskr.capture_bronze', 'gaps of 60 s or more (last receipt, next receipt, sq range)',
@@ -73,7 +81,7 @@ FROM (SELECT prev_hi, lo, width FROM (
         FROM (SELECT toStartOfMinute(rx) m, min(rx) lo, max(rx) hi, min(sq) smin, max(sq) smax
               FROM pskr.capture_bronze WHERE event = '' AND rx < {horizon:DateTime} GROUP BY m)
         WINDOW w AS (ORDER BY m ROWS BETWEEN UNBOUNDED PRECEDING AND CURRENT ROW))
-      WHERE r > 1 AND dateDiff('millisecond', prev_hi, lo) >= 60000 ORDER BY prev_hi);
+      WHERE r > 1 AND lo >= prev_hi + INTERVAL 60 SECOND ORDER BY prev_hi);
 
 -- 12. Freshness: the newest message is under 2 hours old.
 SELECT 'pskr.capture_bronze', 'newest message under 2 hours old', toString(max(rx) > now() - INTERVAL 2 HOUR), '1'

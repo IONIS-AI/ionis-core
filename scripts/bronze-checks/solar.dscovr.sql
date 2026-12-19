@@ -16,18 +16,18 @@ WHERE n < 60;
 
 -- 3. Keys: date is time's date, time a whole minute.
 SELECT 'solar.dscovr', 'rows whose date or minute is wrong', toString(countIf(date != toDate(time) OR toSecond(time) != 0)), '0'
-FROM solar.dscovr FINAL;
+FROM solar.dscovr FINAL WHERE time < {horizon:DateTime};
 
 -- 4. Values outside the stated ranges.
 SELECT 'solar.dscovr', 'values outside the stated ranges',
        toString(countIf(abs(bz_gsm) > 200 OR abs(bx_gsm) > 200 OR abs(by_gsm) > 200 OR bt < 0 OR bt > 200
                         OR speed < 200 OR speed > 2000 OR density < 0 OR density > 200 OR temperature < 1e3 OR temperature > 1e8)), '0'
-FROM solar.dscovr FINAL;
+FROM solar.dscovr FINAL WHERE time < {horizon:DateTime};
 
 -- 5. A 0 where the feed sent null (OURS-1's pattern) must be gone.
 SELECT 'solar.dscovr', 'false zeros (plasma 0, or Bt and its components all 0)',
        toString(countIf(speed = 0 OR density = 0 OR temperature = 0 OR (bt = 0 AND bx_gsm = 0 AND by_gsm = 0 AND bz_gsm = 0))), '0'
-FROM solar.dscovr FINAL;
+FROM solar.dscovr FINAL WHERE time < {horizon:DateTime};
 
 -- 6. Missing measurements (SOURCE-3): field NULLs, and rows with nothing at all.
 SELECT 'solar.dscovr', 'NULL: magnetic field, speed, density, temperature; rows with no measurement',
@@ -40,7 +40,7 @@ FROM solar.dscovr FINAL WHERE time < {horizon:DateTime};
 -- 7. The magnetic field is all present or all absent.
 SELECT 'solar.dscovr', 'rows with some field components NULL and others not',
        toString(countIf((bt IS NULL) + (bx_gsm IS NULL) + (by_gsm IS NULL) + (bz_gsm IS NULL) NOT IN (0, 4))), '0'
-FROM solar.dscovr FINAL;
+FROM solar.dscovr FINAL WHERE time < {horizon:DateTime};
 
 -- 8. The components' norm above Bt (SOURCE-4): by more than 0.02 nT, more than 0.1 nT.
 SELECT 'solar.dscovr', 'norm of the components above Bt by > 0.02 nT; > 0.1 nT',

@@ -2,18 +2,20 @@
 -- Every count is over whole days fetched before the horizon (run.sh).
 
 -- 1. Each logged file holds exactly its logged rows, none rejected; and the table holds no other.
-SELECT 'wspr.wsprdaemon_noise', 'files whose rows differ from the log, or with rejects', toString(count()), '0'
-FROM (SELECT file_path, row_count, rejects FROM wspr.wsprdaemon_ingest_log FINAL WHERE startsWith(file_path, 'noise')) l
+SELECT 'wspr.wsprdaemon_noise', 'files whose rows differ from the log, or from the file footer (rows_read), or with rejects (whole table)', toString(count()), '0'
+FROM (SELECT file_path, row_count, rows_read, rejects FROM wspr.wsprdaemon_ingest_log FINAL WHERE startsWith(file_path, 'noise')) l
 LEFT JOIN (SELECT file_path, count() n FROM wspr.wsprdaemon_noise GROUP BY file_path) b USING file_path
-WHERE l.row_count != b.n OR length(mapKeys(l.rejects)) > 0;
-SELECT 'wspr.wsprdaemon_noise', 'table rows minus logged rows', toString((SELECT count() FROM wspr.wsprdaemon_noise)
+WHERE l.row_count != b.n OR l.rows_read IS NULL OR l.rows_read != l.row_count OR length(mapKeys(l.rejects)) > 0;
+SELECT 'wspr.wsprdaemon_noise', 'table rows minus logged rows (whole table)', toString((SELECT count() FROM wspr.wsprdaemon_noise)
        - (SELECT sum(row_count) FROM wspr.wsprdaemon_ingest_log FINAL WHERE startsWith(file_path, 'noise'))), '0';
 
 -- 2. Days with no rows, and empty UTC hours, from 2020-06-01 to the last fetched day (SOURCE-3, SOURCE-7).
 SELECT 'wspr.wsprdaemon_noise', 'logged days with no rows', toString(countIf(row_count = 0)), '47'
 FROM wspr.wsprdaemon_ingest_log FINAL WHERE startsWith(file_path, 'noise') AND toDate(substring(splitByChar('/', file_path)[-1], 1, 10)) < toDate({horizon:DateTime});
 WITH toDateTime('2020-06-01 00:00:00') AS first,
-     assumeNotNull((SELECT toDateTime(max(fetched_day)) + INTERVAL 1 DAY FROM wspr.wsprdaemon_noise WHERE fetched_day < toDate({horizon:DateTime}))) AS last,
+     assumeNotNull((SELECT toDateTime(max(toDate(substring(splitByChar('/', file_path)[-1], 1, 10)))) + INTERVAL 1 DAY
+                    FROM wspr.wsprdaemon_ingest_log FINAL WHERE startsWith(file_path, 'noise')
+                      AND toDate(substring(splitByChar('/', file_path)[-1], 1, 10)) < toDate({horizon:DateTime}))) AS last,
      hours AS (SELECT first + toIntervalHour(number) h FROM numbers(toUInt64(greatest(0, dateDiff('hour', first, last)))))
 SELECT 'wspr.wsprdaemon_noise', 'empty hours', toString(count()), '1242'
 FROM hours WHERE h NOT IN (SELECT DISTINCT toStartOfHour(time) FROM wspr.wsprdaemon_noise WHERE time < last);
@@ -22,11 +24,11 @@ FROM hours WHERE h NOT IN (SELECT DISTINCT toStartOfHour(time) FROM wspr.wsprdae
 SELECT 'wspr.wsprdaemon_noise', 'band labels outside the named forms', arrayStringConcat(arraySort(groupUniqArray(band)), ','), '0,1,2,40680400Hz,8_1,8_2'
 FROM wspr.wsprdaemon_noise
 WHERE band NOT IN ('2200','630','160','80','80eu','60','60eu','40','30','22','20','17','15','12','10','8','6')
-  AND NOT match(band, '^(WWV_[0-9_]+|CHU_[0-9]+|WWVB)$') AND fetched_day < toDate({horizon:DateTime});
+  AND band NOT IN ('WWV_2_5','WWV_5','WWV_10','WWV_15','WWV_20','WWV_25','CHU_3','CHU_7','CHU_14','WWVB') AND fetched_day < toDate({horizon:DateTime});
 SELECT 'wspr.wsprdaemon_noise', 'rows with a band label outside the named forms', toString(count()), '78929'
 FROM wspr.wsprdaemon_noise
 WHERE band NOT IN ('2200','630','160','80','80eu','60','60eu','40','30','22','20','17','15','12','10','8','6')
-  AND NOT match(band, '^(WWV_[0-9_]+|CHU_[0-9]+|WWVB)$') AND fetched_day < toDate({horizon:DateTime});
+  AND band NOT IN ('WWV_2_5','WWV_5','WWV_10','WWV_15','WWV_20','WWV_25','CHU_3','CHU_7','CHU_14','WWVB') AND fetched_day < toDate({horizon:DateTime});
 
 -- 4. Locators (SOURCE-6): wrong length; 4 or 6 characters but not Maidenhead (any case).
 SELECT 'wspr.wsprdaemon_noise', 'locator not 4 or 6 characters (empty, 5, 1 or 2); 4 or 6 but not Maidenhead', format('{} ({} {} {}); {}',

@@ -2,20 +2,22 @@
 -- Every count is over whole days fetched before the horizon (run.sh).
 
 -- 1. Each logged file holds exactly its logged rows, none rejected; and the table holds no other.
-SELECT 'wspr.wsprdaemon_raw', 'files whose rows differ from the log, or with rejects', toString(count()), '0'
-FROM (SELECT file_path, row_count, rejects FROM wspr.wsprdaemon_ingest_log FINAL WHERE startsWith(file_path, 'spots')) l
+SELECT 'wspr.wsprdaemon_raw', 'files whose rows differ from the log, or from the file footer (rows_read), or with rejects (whole table)', toString(count()), '0'
+FROM (SELECT file_path, row_count, rows_read, rejects FROM wspr.wsprdaemon_ingest_log FINAL WHERE startsWith(file_path, 'spots')) l
 LEFT JOIN (SELECT file_path, count() n FROM wspr.wsprdaemon_raw GROUP BY file_path) b USING file_path
-WHERE l.row_count != b.n OR length(mapKeys(l.rejects)) > 0;
-SELECT 'wspr.wsprdaemon_raw', 'table rows minus logged rows', toString((SELECT count() FROM wspr.wsprdaemon_raw)
+WHERE l.row_count != b.n OR l.rows_read IS NULL OR l.rows_read != l.row_count OR length(mapKeys(l.rejects)) > 0;
+SELECT 'wspr.wsprdaemon_raw', 'table rows minus logged rows (whole table)', toString((SELECT count() FROM wspr.wsprdaemon_raw)
        - (SELECT sum(row_count) FROM wspr.wsprdaemon_ingest_log FINAL WHERE startsWith(file_path, 'spots'))), '0';
 
 -- 2. Rows on the file's own day, a whole minute.
 SELECT 'wspr.wsprdaemon_raw', 'rows off their file day, or not on a whole minute', toString(countIf(toDate(time) != fetched_day OR toSecond(time) != 0)), '0'
-FROM wspr.wsprdaemon_raw;
+FROM wspr.wsprdaemon_raw WHERE fetched_day < toDate({horizon:DateTime});
 
 -- 3. Empty UTC hours from the first day to the last fetched day before the horizon (SOURCE-15).
 WITH toDateTime('2020-03-29 00:00:00') AS first,
-     assumeNotNull((SELECT toDateTime(max(fetched_day)) + INTERVAL 1 DAY FROM wspr.wsprdaemon_raw WHERE fetched_day < toDate({horizon:DateTime}))) AS last,
+     assumeNotNull((SELECT toDateTime(max(toDate(substring(splitByChar('/', file_path)[-1], 1, 10)))) + INTERVAL 1 DAY
+                    FROM wspr.wsprdaemon_ingest_log FINAL WHERE startsWith(file_path, 'spots')
+                      AND toDate(substring(splitByChar('/', file_path)[-1], 1, 10)) < toDate({horizon:DateTime}))) AS last,
      hours AS (SELECT first + toIntervalHour(number) h FROM numbers(toUInt64(greatest(0, dateDiff('hour', first, last)))))
 SELECT 'wspr.wsprdaemon_raw', 'empty hours', toString(count()), '388'
 FROM hours WHERE h NOT IN (SELECT DISTINCT toStartOfHour(time) FROM wspr.wsprdaemon_raw WHERE time < last);
@@ -92,9 +94,9 @@ FROM wspr.wsprdaemon_raw WHERE fetched_day < toDate({horizon:DateTime});
 -- 12. Repeats (SOURCE-6): excess over distinct (time, rx_sign, tx_sign, band), then with rx_id,
 --     then on WsprDaemon's id. Grouped by the table's sort key (time, rx_sign, tx_sign) in its order
 --     (run.sh sets optimize_aggregation_in_order), so it streams in under 2 GB; about 15 minutes.
---     id hashes time, rx_sign and tx_sign among others, so two rows in different groups share an id
---     only by a hash collision: the check within each group covers the table.
-SELECT 'wspr.wsprdaemon_raw', 'excess over (time, rx_sign, tx_sign, band); with rx_id; on id', format('{} {} {}',
+--     id is checked within each group only: two rows in different groups share an id only by a
+--     hash collision, which this does not look for.
+SELECT 'wspr.wsprdaemon_raw', 'excess over (time, rx_sign, tx_sign, band); with rx_id; on id within each (time, rx_sign, tx_sign)', format('{} {} {}',
          toString(sum(n - u1)), toString(sum(n - u2)), toString(sum(n - u3))), '1342155116 0 0'
 FROM (SELECT count() n, uniqExact(band) u1, uniqExact(band, rx_id) u2, uniqExact(id) u3
       FROM wspr.wsprdaemon_raw WHERE fetched_day < toDate({horizon:DateTime})

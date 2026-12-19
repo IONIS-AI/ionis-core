@@ -12,8 +12,9 @@
 # from clickhouse-client's own configuration, never from this script. Every query runs with
 # readonly=1.
 #
-# Each table's counts stop at its horizon, the exclusive end of the data the spec's figures were
-# measured on (2026-12-19), so later loads don't change them. HORIZON overrides every table's, to
+# Each table's value counts stop at its horizon, the exclusive end of the data the spec's figures
+# were measured on (2026-12-19), so later loads don't change them. Integrity checks marked (whole
+# table), such as each file against its load log, look at everything: they hold whatever is loaded. HORIZON overrides every table's, to
 # look at newer data: a count that grows with the table then shows DIFF, read against the spec's
 # figure by hand. The freshness checks always look at now.
 set -euo pipefail
@@ -36,7 +37,8 @@ for t in "${tables[@]}"; do
   h=${HORIZON:-${horizon[$t]}}
   echo "== $t, counts before $h"
   clickhouse-client --host "${CH_HOST:-localhost}" --port "${CH_PORT:-9000}" --user "${CH_USER:-default}" \
-    --readonly 1 --optimize_aggregation_in_order 1 --multiquery --format TSVRaw \
+    --readonly 1 --optimize_aggregation_in_order 1 --max_bytes_before_external_group_by 4000000000 \
+    --multiquery --format TSVRaw \
     --param_horizon "$h" --queries-file "$f" > "$out" \
     || { echo "$t: a check failed to run; nothing above is complete" >&2; exit 2; }
   # awk, not read: read collapses empty tab-separated fields, which would hide an empty value.
