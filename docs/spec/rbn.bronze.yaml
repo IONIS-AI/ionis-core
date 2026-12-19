@@ -8,7 +8,7 @@ changed_in: 2.0.0
 summary: >-
   Every Reverse Beacon Network spot, one row per line of RBN's daily archive files, as RBN sent it:
   CW, RTTY and PSK signals decoded by skimmers worldwide, with the SNR each skimmer measured.
-  About 2.44 billion rows, 2009-02-21 to yesterday.
+  2,386,083,444 rows to 2026-12-17 (2026-12-19), 2009-02-21 to yesterday.
 
 derived_from:
   sources:
@@ -33,8 +33,8 @@ columns:
   de_call: {type: String, meaning: the skimmer's callsign as RBN sends it, values: present}
   de_pfx: {type: String, meaning: the skimmer's DXCC prefix, values: present}
   de_cont: {type: FixedString(2), meaning: the skimmer's continent, values: "AF, AN, AS, EU, NA, OC or SA"}
-  frequency: {type: UInt64, unit: Hz, meaning: "spot frequency, exactly as RBN sent it (kHz with a tenth). Before 2.0.0: whole kHz, the tenth dropped (OURS-1)", values: 135 kHz to 2.4 GHz}
-  band: {type: Int32, meaning: "IONIS band code, computed from the full-precision frequency", values: an amateur band}
+  frequency: {type: UInt64, unit: Hz, meaning: "spot frequency, exactly as RBN sent it: kHz to a tenth, and on 15,732,477 spots to a hundredth (a multiple of 10 Hz; none finer). Before 2.0.0: whole kHz, the tenth dropped (OURS-1)", values: 135 kHz to 2.4 GHz}
+  band: {type: Int32, meaning: "IONIS band code (ionis-apps internal/bands), computed from the full-precision frequency", values: "an amateur band: 100 to 111 (2190 m to 10 m), 200 to 202 (6 m, 4 m, 2 m), 300, 302, 303 (70, 23, 13 cm); or 3, 4 or 5, the LF, MF or HF range outside every amateur band (SOURCE-4)"}
   dx_call: {type: String, meaning: the spotted station's callsign as RBN sends it, values: a callsign shape}
   dx_pfx: {type: String, meaning: the spotted station's DXCC prefix, values: present}
   dx_cont: {type: FixedString(2), meaning: the spotted station's continent, values: "AF, AN, AS, EU, NA, OC or SA"}
@@ -80,19 +80,38 @@ defects:
         just below 60 m's lower edge (5.2872 in the WSPR segment table), and band was coded as outside
         every allocation. 8 spots, on 2021-11-27 and 2026-11-23 among others; the frequency is right.
       fix: "band is computed from the exact integer Hz (5287200 / 1e6 is exactly 60 m's edge, 5.2872), not from kHz divided in floating point; the reload applies it"
+    - {id: OURS-8, title: "the table comment still describes the v1 archive", detail: "'RBN bulk archive spots v1 — 2.2B spots, 2009-2026'; found by the bronze re-audit", fix: "src/10 says what the table is (this change); the live table takes it with ALTER TABLE rbn.bronze MODIFY COMMENT, or at a reload"}
     - {id: OURS-5, title: "ham-stats.com publishes its RBN totals from this bronze table", detail: "published figures come only from gold tables, without station identifiers (the spec's privacy rule)", fix: "the totals come from a gold table (#67)"}
   source:
     - {id: SOURCE-1, title: padded junk callsigns from one skimmer, columns: [dx_call], rows: 86683, detail: "e.g. 'US8AR        <'", curation: reject from silver}
-    - {id: SOURCE-2, title: SNR outside -50 to 100, columns: [snr], rows: 38419, curation: reject from silver}
-    - {id: SOURCE-3, title: speed above 100, columns: [speed], rows: 37353, curation: flag in silver; the spot may be real}
-    - {id: SOURCE-4, title: off-band frequencies, columns: [band, frequency], rows: 115256, curation: reject from silver}
+    - {id: SOURCE-2, title: SNR outside -50 to 100, columns: [snr], rows: 38031, measured: "to 2026-12-17, bronze re-audit 2026-12-19; all above 100, up to 553 (the lowest SNR is -46)", curation: reject from silver}
+    - {id: SOURCE-3, title: "speed above 100, or negative", columns: [speed], rows: 37432, detail: "37,353 above 100 (up to 900); 79 negative (down to -28), kept as sent (OURS-3)", curation: "flag in silver; the spot may be real. A negative speed is unknown"}
+    - {id: SOURCE-4, title: off-band frequencies, columns: [band, frequency], rows: 114280, measured: "band 3, 4 or 5, to 2026-12-17, bronze re-audit 2026-12-19: 4, 7,717 and 106,559. The 115,256 recorded before was counted before the reload and OURS-7", curation: reject from silver}
     - {id: SOURCE-5, title: days RBN never published, detail: "11 dates: 2009-10-20 to 23, 2010-06-12, 06-14, 2010-07-01 to 03, 2015-01-05 to 06", curation: "none; a gap in the record, stated"}
-    - {id: SOURCE-6, title: spots RBN repeats within a day, detail: "the same time, skimmer, station, frequency and SNR more than once", curation: flag as a repeat in silver}
+    - {id: SOURCE-6, title: spots RBN repeats within a day, rows: 8676181, measured: "excess over distinct (time, skimmer, station, frequency, SNR), whole table to 2026-12-17, 2026-12-19", detail: "the same time, skimmer, station, frequency and SNR more than once, in the daily file itself: the loads hold each day once (OURS-2)", curation: flag as a repeat in silver}
+    - id: SOURCE-7
+      title: 20090224.zip holds 2009-02-23's spots, and 2009-02-24 has none
+      rows: 6028
+      measured: "the bronze re-audit, 2026-12-19 (R1)"
+      detail: >-
+        20090223.zip is empty and 20090224.zip's only member is 20090223.csv: 6,028 spots, every one
+        timestamped 2009-02-23, which the table holds as such. No file holds 2009-02-24, so the day
+        is a gap (SOURCE-8). The log records the 6,028 under 20090224.zip
+      curation: "none to the data: the spots keep their own times. Reconciliation is by the member's date, so 2009-02-23 is checked against 20090224.zip"
+    - id: SOURCE-8
+      title: hours RBN's files hold no spot for
+      rows: 0
+      measured: "every UTC hour from 2009-02-21 to 2026-12-17, bronze re-audit 2026-12-19 (R2); scripts/bronze-checks/ recounts them"
+      detail: >-
+        483 hours in 44 runs: the 11 days of SOURCE-5 (264 hours), 2009-02-24 (SOURCE-7), and 195
+        hours on 41 days the file covers only in part; in each, the day's CSV itself has no line in
+        those hours. Runs (first hour, consecutive hours): 2009-02-24 00 +24, 2009-02-27 11 +1, 2009-05-12 12 +2, 2009-10-20 00 +113, 2010-02-25 04 +1, 2010-02-25 06 +4, 2010-04-01 13 +3, 2010-05-25 12 +1, 2010-06-11 04 +2, 2010-06-12 00 +31, 2010-06-14 00 +33, 2010-07-01 00 +72, 2011-06-17 04 +1, 2011-07-04 21 +1, 2011-10-16 22 +1, 2011-10-22 23 +5, 2011-11-14 09 +1, 2012-04-09 16 +3, 2013-02-28 05 +4, 2014-11-10 04 +9, 2014-11-11 04 +10, 2014-11-12 04 +10, 2014-12-27 01 +2, 2015-01-05 00 +48, 2015-01-07 23 +1, 2015-03-11 05 +6, 2016-01-06 05 +5, 2016-06-10 09 +4, 2016-07-04 22 +1, 2017-11-15 06 +5, 2018-02-10 20 +3, 2018-02-11 00 +1, 2018-02-14 21 +13, 2018-05-06 06 +28, 2018-06-27 11 +3, 2019-03-12 12 +3, 2019-03-12 17 +1, 2019-03-12 19 +1, 2019-11-25 00 +11, 2019-11-26 13 +2, 2020-07-28 14 +1, 2021-01-09 16 +1, 2023-09-18 14 +9, 2024-12-03 04 +2
+      curation: "none: a gap in the record, stated; silver reads it as no observation"
 
 freshness: {expected_lag: "1 day: RBN publishes each day's file the next day; rbn-download fetches it at 16:00 UTC and rbn-ingest loads it at 16:30", check: "from 17:00 UTC the newest spot is from yesterday; before then, from yesterday or the day before (the bronze audit, C14-03, checked at 06:00 against the after-16:30 rule)"}
 reconciliation:
-  - {against: the daily files, how: "every source date equals this table on every column but frequency"}
-  - {against: rbn.ingest_log, how: "rows per day equal the logged row count for that day's file"}
+  - {against: the daily files, how: "every source date equals this table on every column but frequency; 2009-02-23 is in 20090224.zip (SOURCE-7)"}
+  - {against: rbn.ingest_log, how: "rows per day equal the logged row count for that day's file, except 2009-02-23 and 24 (SOURCE-7); the table's rows equal the log's sum"}
 published:
   none_directly: >-
     Not published under the spec's rule. Today ham-stats.com counts this table for its RBN totals (OURS-5).

@@ -29,12 +29,12 @@ columns:
   time: {type: DateTime, unit: UTC, meaning: start of the two-minute measurement interval, values: "even minutes; odd is SOURCE-5"}
   site: {type: LowCardinality(String), meaning: "the WsprDaemon reporting site (the station's callsign)", values: present}
   receiver: {type: LowCardinality(String), meaning: "a receiver at the site, kept apart from the site's others", values: present}
-  rx_loc: {type: LowCardinality(String), meaning: receiver's Maidenhead locator, as reported, values: "4 or 6 characters; other lengths are SOURCE-6"}
-  band: {type: LowCardinality(String), meaning: "the band as WsprDaemon names it", values: "metres as text (2200 to 6), 60eu and 80eu, or a time-station channel such as WWV_10, CHU_7, WWVB"}
+  rx_loc: {type: LowCardinality(String), meaning: receiver's Maidenhead locator, as reported, values: "4 or 6 characters of Maidenhead, any case; anything else is SOURCE-6"}
+  band: {type: LowCardinality(String), meaning: "the band as WsprDaemon names it", values: "metres as text (2200, 630, 160, 80, 60, 40, 30, 20, 17, 15, 12, 10, 8, 6), 60eu and 80eu, 22 (WsprDaemon's name for 13.555 MHz, an ISM frequency), or a time-station channel (WWV_2_5 to WWV_25, CHU_3, CHU_7, CHU_14, WWVB); other labels are SOURCE-8"}
   rms_level: {type: Float32, unit: dBm in 1 Hz, meaning: "noise from the RMS of the quietest 50 ms between transmissions; the absolute level depends on the receiver's calibration offset", values: "-200 to 0; outside it is SOURCE-4", empty_means: "-999.9: not measured"}
   c2_level: {type: Float32, unit: dBm in 1 Hz, meaning: "noise from the FFT of wsprd's c2 file; the absolute level depends on the receiver's calibration offset", values: "-200 to 0; outside it is SOURCE-4", empty_means: "-999.9: not measured"}
-  ov: {type: Int32, meaning: times the receiver set its overload flag in the interval, values: 0 or more}
-  wd_ingested_at: {type: DateTime, meaning: "WsprDaemon's own ingested_at, as served", values: "WsprDaemon's default is 1970-01-01"}
+  ov: {type: Int32, meaning: times the receiver set its overload flag in the interval, values: "0 or more; a billion or more is SOURCE-9"}
+  wd_ingested_at: {type: DateTime, meaning: "WsprDaemon's own ingested_at, as served", values: "WsprDaemon's default, 1970-01-01, on most rows; a real arrival time on 23,556,555 (to 2026-12-11)"}
   file_path: {type: LowCardinality(String), meaning: "the file the row came from, relative to the WsprDaemon data folder", values: "noise*/YYYY-MM-DD.parquet"}
   fetched_day: {type: Date, meaning: the UTC day the file covers, values: "the file's day"}
   source: {type: LowCardinality(String), meaning: where the row came from, values: wsprdaemon}
@@ -46,9 +46,31 @@ defects:
     - {id: SOURCE-1, title: "noise rows that reach WsprDaemon after the day is fetched", rows: "under 0.01% of a day", detail: "a day is fetched once, at 8 days old. Over the 60 days to 2026-12-11, 2.2 thousand of 57 million noise rows arrived more than 7 days late; those after the fetch are not in the file", curation: "wsprdaemon-download -verify (ionis-apps 4.26.0) compares every fetched day with the servers' day counts and reports; a day the servers now hold more of is fetched again with -refetch (4.27.0), or, where their copy lacks some of ours, with -refetch -consensus (4.28.0, two of three servers agreeing), the old kept in history/"}
     - {id: SOURCE-2, title: "WsprDaemon's servers hold different copies of 2026-04-19 to 05-21", rows: 383509, measured: "count() per day on wd10, wd20 and wd30, 2026-12-18; our files fetched 2026-12-13, one server per day in turn", detail: "on 30 of the 33 days wd20's count differs from wd10's and wd30's, which agree on every day: 383,509 fewer in all, up to 20,879 a day; on 05-16 and 05-17 wd20 holds more. Our files are a mix: 10 days came from wd20 (04-20, 04-23, 04-26, 04-29, 05-02, 05-05, 05-08, 05-11, 05-14, 05-17), the rest from wd10 or wd30, and each file's fetch record names its server. A -verify count against one server therefore reports some days as the server holding more and others as fewer, when they are the same disagreement. The same weeks differ in the spots table (wspr.wsprdaemon_raw SOURCE-10). Separately, 12-07: wd30 counts 2 rows fewer than our file (992,975 against 992,977, -verify 2026-12-19); after the consensus runs it is the only day outside this range that differs", curation: "bronze keeps the copy two of the three servers agree on (KI7MT 2026-12-18): the wd20 days are fetched again with wsprdaemon-download -refetch -consensus (ionis-apps 4.28.0), at exactly the agreed count; the outvoted copies are kept in raw history/ with every server's count. To be reported to WsprDaemon"}
     - {id: SOURCE-3, title: "no noise for 2024-10", rows: 0, measured: "the fetch, 2026-12-12 (wd10), and wsprdaemon-download -verify, 2026-12-18 (wd20)", detail: "WsprDaemon holds no noise rows for any day of October 2024: all 31 files are empty Parquet (0 rows, 303 bytes) as wd10 served them, and wd20 counted no day of the month at verify time. -verify counts a day empty on both sides as equal, so the month was compared, not skipped. Spots for the month are there", curation: "none: a gap in the source; silver has no noise-based opportunity rows for 2024-10 and says so"}
-    - {id: SOURCE-4, title: "noise levels no receiver measures", columns: [rms_level, c2_level], rows: 2995884, measured: "the whole table, 2026-12-19; found by the bronze audit (C14-06)", detail: "-999.9 is WsprDaemon's 'not measured' (rms 4,119, c2 2,290,233 rows). Beyond that, rms_level outside -200 to 0 on 557,550 rows and c2_level on 687,044: below -200 (rms 29,777, c2 152,813) or above 0 (rms 527,773, c2 534,231), up to 2,061 dBm, 490,048 rows above 2,000. The counts overlap", curation: "silver reads -999.9 as unknown, and a level outside -200 to 0 as unknown too: the row still shows the receiver was listening, with no noise level"}
+    - id: SOURCE-4
+      title: noise levels no receiver measures
+      columns: [rms_level, c2_level]
+      rows: 2995884
+      measured: "fetched days to 2026-12-11, the bronze re-audit (N3) and scripts/bronze-checks/; the counts overlap"
+      detail: >-
+        -999.9 is WsprDaemon's 'not measured': c2_level on 2,286,114 rows, rms_level on none. 4,119 rows
+        hold a level below -1,000, down to about -9.9e11, which is not that marker (the count recorded
+        here before put them under it). Beyond those, rms_level is outside -200 to 0 on 561,669 rows and
+        c2_level on 691,163, up to 2,163 and 2,173 dBm; 490,048 rows hold a level above 2,000
+      curation: "silver reads -999.9 as not measured and any other level outside -200 to 0 as unknown: the row still shows the receiver was listening, with no noise level"
     - {id: SOURCE-5, title: "a measurement starting on an odd minute", columns: [time], rows: 3418923, measured: "the whole table, 2026-12-19, from 2022-04-27; found by the bronze audit (C14-06)", curation: "kept and flagged as off WsprDaemon's two-minute grid; silver matches it, like any row, to the transmission windows its interval overlaps"}
-    - {id: SOURCE-6, title: "a receiver locator not 4 or 6 characters", columns: [rx_loc], rows: 1939127, measured: "the whole table, 2026-12-19; found by the bronze audit (C14-06)", detail: "empty on 1,554,339 rows, 5 characters (FN30h) on 363,616, 1 or 2 on 21,172", curation: "silver takes a 5-character locator's first 4; an empty or shorter one is an unknown location"}
+    - {id: SOURCE-6, title: "a receiver locator that isn't a Maidenhead locator", columns: [rx_loc], rows: 1960333, measured: "fetched days to 2026-12-11, the bronze audits (C14-06, N1) and scripts/bronze-checks/", detail: "not 4 or 6 characters on 1,939,127 rows: empty on 1,554,339, 5 characters (FN30h) on 363,616, 1 or 2 on 21,172. 4 or 6 characters but not Maidenhead pairs on 21,206", curation: "silver takes a 5-character locator's first 4 if they are a Maidenhead field and square; any other is an unknown location"}
+
+    - id: SOURCE-7
+      title: days and hours with no noise at all
+      rows: 0
+      measured: "every UTC hour from 2020-06-01 to 2026-12-11, the bronze re-audit (N2) and scripts/bronze-checks/"
+      detail: >-
+        47 daily files hold no rows: 2020-06-24 and 25, 2020-08-08 to 17, 2022-03-01 to 03, 2022-07-14
+        and all of 2024-10 (SOURCE-3). With the days the files cover only in part, 1,242 hours, 498 of
+        them outside 2024-10. Runs (first hour, consecutive hours): 2020-06-22 07 +34, 2020-06-23 18 +68, 2020-08-07 16 +248, 2020-08-18 01 +22, 2022-01-15 02 +1, 2022-03-01 00 +72, 2022-07-13 07 +3, 2022-07-13 11 +43, 2022-07-15 07 +1, 2024-10-01 00 +744, 2024-11-01 18 +6
+      curation: "none: a gap in the source. Missing noise is never evidence that a receiver was listening; silver has no opportunity rows for these hours"
+    - {id: SOURCE-8, title: "band labels WsprDaemon names no band with", columns: [band], rows: 78929, measured: "fetched days to 2026-12-11, the bronze re-audit (N1) and scripts/bronze-checks/", detail: "'0' 10,205 rows, '1' 39,014, '2' 25,953, '8_1' 754, '8_2' 754 and '40680400Hz' 2,249", curation: "40680400Hz is 40.6804 MHz, 8 m, and silver reads it so; the others are an unknown band, with no opportunity rows"}
+    - {id: SOURCE-9, title: "overload counts too large for two minutes", columns: [ov], rows: 317280, measured: "fetched days to 2026-12-11, the bronze re-audit (N4) and scripts/bronze-checks/", detail: "a billion or more on 317,280 rows; 59 hold 2,147,483,647, the largest Int32, which looks like a counter that saturated. None is negative", curation: "kept as served; silver reads an ov of a billion or more as unknown, not a count"}
 
 freshness: {expected_lag: "8 days: a day is fetched once it is 8 days old (SOURCE-1)", check: "the newest fetched_day is 8 or 9 days ago"}
 reconciliation:

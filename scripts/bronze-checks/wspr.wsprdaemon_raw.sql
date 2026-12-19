@@ -1,0 +1,105 @@
+-- wspr.wsprdaemon_raw: the bronze acceptance checks (#78:C14), read-only. Format: see run.sh.
+-- Every count is over whole days fetched before the horizon (run.sh).
+
+-- 1. Each logged file holds exactly its logged rows, none rejected; and the table holds no other.
+SELECT 'wspr.wsprdaemon_raw', 'files whose rows differ from the log, or with rejects', toString(count()), '0'
+FROM (SELECT file_path, row_count, rejects FROM wspr.wsprdaemon_ingest_log FINAL WHERE startsWith(file_path, 'spots')) l
+LEFT JOIN (SELECT file_path, count() n FROM wspr.wsprdaemon_raw GROUP BY file_path) b USING file_path
+WHERE l.row_count != b.n OR length(mapKeys(l.rejects)) > 0;
+SELECT 'wspr.wsprdaemon_raw', 'table rows minus logged rows', toString((SELECT count() FROM wspr.wsprdaemon_raw)
+       - (SELECT sum(row_count) FROM wspr.wsprdaemon_ingest_log FINAL WHERE startsWith(file_path, 'spots'))), '0';
+
+-- 2. Rows on the file's own day, a whole minute.
+SELECT 'wspr.wsprdaemon_raw', 'rows off their file day, or not on a whole minute', toString(countIf(toDate(time) != fetched_day OR toSecond(time) != 0)), '0'
+FROM wspr.wsprdaemon_raw;
+
+-- 3. Empty UTC hours from the first day to the last fetched day before the horizon (SOURCE-15).
+WITH toDateTime('2020-03-29 00:00:00') AS first,
+     assumeNotNull((SELECT toDateTime(max(fetched_day)) + INTERVAL 1 DAY FROM wspr.wsprdaemon_raw WHERE fetched_day < toDate({horizon:DateTime}))) AS last,
+     hours AS (SELECT first + toIntervalHour(number) h FROM numbers(toUInt64(greatest(0, dateDiff('hour', first, last)))))
+SELECT 'wspr.wsprdaemon_raw', 'empty hours', toString(count()), '388'
+FROM hours WHERE h NOT IN (SELECT DISTINCT toStartOfHour(time) FROM wspr.wsprdaemon_raw WHERE time < last);
+
+-- 4. Positions (SOURCE-1, SOURCE-16): the -999 placeholder, and values out of range that are not it.
+SELECT 'wspr.wsprdaemon_raw', 'rows with a -999 position placeholder', toString(countIf(
+         rx_lat = -999 OR rx_lon = -999 OR tx_lat = -999 OR tx_lon = -999 OR v_lat = -999 OR v_lon = -999
+         OR distance = -999 OR azimuth = -999 OR rx_azimuth = -999)), '76935431'
+FROM wspr.wsprdaemon_raw WHERE fetched_day < toDate({horizon:DateTime});
+SELECT 'wspr.wsprdaemon_raw', 'rows with a position out of range, not the placeholder', toString(countIf(
+         (rx_lat != -999 AND abs(rx_lat) > 90) OR (rx_lon != -999 AND abs(rx_lon) > 180)
+         OR (tx_lat != -999 AND abs(tx_lat) > 90) OR (tx_lon != -999 AND abs(tx_lon) > 180)
+         OR (v_lat != -999 AND abs(v_lat) > 90) OR (v_lon != -999 AND abs(v_lon) > 180)
+         OR (distance != -999 AND (distance < 0 OR distance > 20038))
+         OR (azimuth != -999 AND (azimuth < 0 OR azimuth > 360)) OR (rx_azimuth != -999 AND (rx_azimuth < 0 OR rx_azimuth > 360)))), '660821'
+FROM wspr.wsprdaemon_raw WHERE fetched_day < toDate({horizon:DateTime});
+
+-- 5. Locators (SOURCE-3, SOURCE-16): not a Maidenhead field and square, with an optional subsquare,
+--    in any case.
+SELECT 'wspr.wsprdaemon_raw', 'transmitter locators not valid; receiver locators not valid', format('{} {}',
+         toString(countIf(NOT match(tx_loc, '^(?i)[A-R]{2}[0-9]{2}([A-X]{2})?$'))),
+         toString(countIf(NOT match(rx_loc, '^(?i)[A-R]{2}[0-9]{2}([A-X]{2})?$')))), '70398346 8733506'
+FROM wspr.wsprdaemon_raw WHERE fetched_day < toDate({horizon:DateTime});
+
+-- 6. Spot noise (SOURCE-2, SOURCE-17): -999, and other values outside -200 to 0.
+SELECT 'wspr.wsprdaemon_raw', 'noise -999; other noise outside -200 to 0 (rows, c2, rms)', format('{}; {} {} {}',
+         toString(countIf(c2_noise = -999 OR rms_noise = -999)),
+         toString(countIf((c2_noise != -999 AND (c2_noise < -200 OR c2_noise > 0)) OR (rms_noise != -999 AND (rms_noise < -200 OR rms_noise > 0)))),
+         toString(countIf(c2_noise != -999 AND (c2_noise < -200 OR c2_noise > 0))),
+         toString(countIf(rms_noise != -999 AND (rms_noise < -200 OR rms_noise > 0)))), '3031544; 151491 143635 15544'
+FROM wspr.wsprdaemon_raw WHERE fetched_day < toDate({horizon:DateTime});
+
+-- 7. Power and SNR (SOURCE-5); metric, dt and drift (SOURCE-13); receiver 0 (SOURCE-14).
+SELECT 'wspr.wsprdaemon_raw', 'power or SNR out; metric, dt, drift out; rx_sign 0', format('{}; {} {} {}; {}',
+         toString(countIf(power < 0 OR power > 60 OR abs(snr) > 50)),
+         toString(countIf(metric < -1000 OR metric > 100000)), toString(countIf(abs(dt) > 10)), toString(countIf(abs(drift) > 4)),
+         toString(countIf(rx_sign = '0'))), '103137; 28139458 692 1921; 1047'
+FROM wspr.wsprdaemon_raw WHERE fetched_day < toDate({horizon:DateTime});
+
+-- 8. Other decoder figures outside the ranges the spec gives (SOURCE-18).
+SELECT 'wspr.wsprdaemon_raw', 'sync_quality, decode_cycles, blocksize, osd_decode, nhardmin, ipass, ov_count out; rows', format('{} {} {} {} {} {} {}; {}',
+         toString(countIf(sync_quality > 10000)), toString(countIf(decode_cycles >= 100000)), toString(countIf(blocksize > 4)),
+         toString(countIf(osd_decode > 1)), toString(countIf(nhardmin > 200)), toString(countIf(ipass > 3)), toString(countIf(ov_count >= 1000000000)),
+         toString(countIf(sync_quality > 10000 OR decode_cycles >= 100000 OR blocksize > 4 OR osd_decode > 1 OR nhardmin > 200 OR ipass > 3 OR ov_count >= 1000000000))),
+       '34202 28 35 555 10 55417 677087; 767254'
+FROM wspr.wsprdaemon_raw WHERE fetched_day < toDate({horizon:DateTime});
+
+-- 9. Mode against the transmission grid by each day's numbering (SOURCE-7, SOURCE-11).
+SELECT 'wspr.wsprdaemon_raw', 'off the mode grid; code -1', format('{} {}', toString(countIf(
+         code != -1 AND NOT (
+           multiIf(time < '2025-01-09 00:00:00',
+                   multiIf(code IN (0, 1), toMinute(time) % 2 = 0 OR (code = 1 AND time < '2023-01-16 00:00:00' AND toMinute(time) % 15 = 0),
+                           code = 2, toMinute(time) % 15 = 0, code = 3, toMinute(time) % 2 = 0, code = 4, toMinute(time) % 5 = 0,
+                           code = 5, toMinute(time) % 15 = 0, code = 8, toMinute(time) % 30 = 0, 0),
+                   multiIf(code IN (0, 1, 2, 3), toMinute(time) % 2 = 0, code = 6, toMinute(time) % 5 = 0, code = 16, toMinute(time) % 15 = 0,
+                           code = 31, toMinute(time) % 30 = 0, code = 4, toMinute(time) % 5 = 0, code = 5, toMinute(time) % 15 = 0,
+                           code = 8, toMinute(time) % 30 = 0, 0))))),
+         toString(countIf(code = -1))), '102658 39556'
+FROM wspr.wsprdaemon_raw WHERE fetched_day < toDate({horizon:DateTime});
+
+-- 10. Bands (SOURCE-4, SOURCE-12).
+SELECT 'wspr.wsprdaemon_raw', 'no band WsprDaemon names; band and band_m disagree from 2025-05-04', format('{} {}',
+         toString(countIf(if(time < '2025-05-04 00:00:00', band IN (0, 9999), band_m = 9999))),
+         toString(countIf(time >= '2025-05-04 00:00:00' AND band != band_m))), '2054418 287830516'
+FROM wspr.wsprdaemon_raw WHERE fetched_day < toDate({horizon:DateTime});
+
+-- 11. Columns against their stated contract (SOURCE-19): wd_ingested_at not the epoch; an azimuth
+--     with a fraction.
+SELECT 'wspr.wsprdaemon_raw', 'wd_ingested_at not 1970-01-01; azimuth with a fraction', format('{} {}',
+         toString(countIf(toUnixTimestamp(wd_ingested_at) != 0)),
+         toString(countIf(azimuth != floor(azimuth) OR rx_azimuth != floor(rx_azimuth)))), '81645048 362'
+FROM wspr.wsprdaemon_raw WHERE fetched_day < toDate({horizon:DateTime});
+
+-- 12. Repeats (SOURCE-6): excess over distinct (time, rx_sign, tx_sign, band), then with rx_id,
+--     then on WsprDaemon's id. Grouped by the table's sort key (time, rx_sign, tx_sign) in its order
+--     (run.sh sets optimize_aggregation_in_order), so it streams in under 2 GB; about 15 minutes.
+--     id hashes time, rx_sign and tx_sign among others, so two rows in different groups share an id
+--     only by a hash collision: the check within each group covers the table.
+SELECT 'wspr.wsprdaemon_raw', 'excess over (time, rx_sign, tx_sign, band); with rx_id; on id', format('{} {} {}',
+         toString(sum(n - u1)), toString(sum(n - u2)), toString(sum(n - u3))), '1342155116 0 0'
+FROM (SELECT count() n, uniqExact(band) u1, uniqExact(band, rx_id) u2, uniqExact(id) u3
+      FROM wspr.wsprdaemon_raw WHERE fetched_day < toDate({horizon:DateTime})
+      GROUP BY time, rx_sign, tx_sign);
+
+-- 13. Freshness: the newest fetched_day is 8 or 9 days ago.
+SELECT 'wspr.wsprdaemon_raw', 'newest fetched_day 8 or 9 days ago', toString(dateDiff('day', max(fetched_day), today()) IN (8, 9)), '1'
+FROM wspr.wsprdaemon_raw;
