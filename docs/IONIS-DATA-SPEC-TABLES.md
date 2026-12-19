@@ -864,7 +864,7 @@ MergeTree, partitioned by `toYYYYMM(rx)`, ordered by `(file_path, line_no)`.
 |---|---|---|--:|---|
 | SOURCE-1 | locators that aren't Maidenhead-shaped 205,037 sender, 153,622 receiver | sl, rl | 358,659 | position NULL in silver; the spot is kept |
 | SOURCE-2 | a report time sent as 0 | t | 1 | use rx; flag |
-| SOURCE-3 | PSK Reporter sent nothing (the capture files' receive times and sq, by the bronze audit (C14-02, 2026-12-19)) gaps of 10 minutes or more across which sq advanced by almost nothing, so the feed itself published nothing: 2026-10-02 16:17 to 16:32 (sq range 0), 10-11 15:44 to 16:00 (860), 10-17 16:02:03 to 19:43:16 (15; hours 17 and 18 empty), 11-11 16:03 to 16:22 (0), 11-18 13:31 to 14:32 (0), 11-23 15:56 to 16:46 (0) |  | 0 | none: no capture anywhere holds these minutes; silver reads them as no observation |
+| SOURCE-3 | PSK Reporter sent nothing, or next to nothing (the capture files' receive times and sq, by the bronze audit (C14-02, 2026-12-19)) gaps of 15 minutes to 3.7 hours across which sq advanced by 0 to 860, against tens of thousands a minute in normal running, so the feed itself published nothing (sq range 0) or at most that many messages, which no capture holds: 2026-10-02 16:17 to 16:32 (sq range 0), 10-11 15:44 to 16:00 (860), 10-17 16:02:03 to 19:43:16 (15; hours 17 and 18 empty), 11-11 16:03 to 16:22 (0), 11-18 13:31 to 14:32 (0), 11-23 15:56 to 16:46 (0) |  | at most 875 messages lost in all | none: no capture holds these minutes; silver reads them as no observation |
 
 ### Freshness
 

@@ -29,7 +29,7 @@ wspr.wsprdaemon_raw `code` and `band` now depends on the row's day.
 - pskr.capture_bronze (C14-02): OURS-5, new, the gaps in which PSK Reporter's sequence advanced
   and the capture received nothing (a range of 7,166,158, 2026-09-27 to 12-17), stated, not
   filled; 12-17's cause fixed in ionis-apps 4.29.0. SOURCE-3, new, the gaps in which the feed
-  itself sent nothing, among them 10-17 16:02 to 19:43.
+  itself sent nothing or next to nothing (at most 875), among them 10-17 16:02 to 19:43.
 - Freshness rules set to when each source publishes and we fetch: rbn.bronze (C14-03) from 17:00
   UTC, after the 16:00 download and 16:30 load; solar.ssn_bronze (C14-04) the previous month, as
   SIDC publishes the daily series monthly, as a minimum date; solar.dscovr (C14-07) under 25 minutes, one 15-minute
