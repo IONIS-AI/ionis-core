@@ -6,6 +6,12 @@ rule changes.
 
 ## Unreleased
 
+The last bronze re-audit (#78, C14, 2026-12-19): wspr.wsprdaemon_raw SOURCE-4 gave 2025-05-04 as the
+start of both band_m 9999 groups. 13.555 MHz starts 2022-05-10 and 40.68 MHz 2023-03-07; 704,896 of
+the 2,052,510 rows are before 2025-05-04. A check in scripts/bronze-checks/ counts them by group and
+side of that date. rbn.bronze SOURCE-1 notes the short and letters-only calls the silver rule also
+catches.
+
 The final bronze re-audit (#78, C14, 2026-12-19): three counts and descriptions corrected, each with
 a check in scripts/bronze-checks/.
 - rbn.bronze SOURCE-1 (C14-R1): the junk station calls come from 44 skimmers, not one; 85,222 padded
