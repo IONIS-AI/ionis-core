@@ -4,9 +4,9 @@ table: dxpedition.catalog
 layer: bronze
 status: active
 changed_in: 1.0.0
-summary: 'The DXpedition catalogue: 346 operations to rare DXCC entities, with callsign, entity, grid
-  and operating window, compiled from the GDXF (German DX Foundation) list. It tells the RBN and contest
-  builds which spots are DXpeditions and where they operated.'
+summary: 'The DXpedition catalogue: 346 operations to rare DXCC entities, one row per callsign (398
+  rows), with entity, grid and operating window, compiled from the GDXF (German DX Foundation) list.
+  It tells the RBN and contest builds which spots are DXpeditions and where they operated.'
 derived_from:
   sources:
   - name: GDXF DXpedition list
@@ -36,8 +36,9 @@ storage:
 columns:
   callsign:
     type: String
-    meaning: DXpedition callsign, as the catalog records it
-    values: a single callsign
+    meaning: 'a DXpedition callsign; an operation GDXF lists under several calls has a row for each,
+      with the same entity, window and QSO total. An operation is (entity, start_ts)'
+    values: a single callsign, A-Z, 0-9 and /
   entity:
     type: String
     meaning: DXCC entity
@@ -52,7 +53,8 @@ columns:
     values: 2005 to now
   qsos:
     type: UInt32
-    meaning: QSOs GDXF reports
+    meaning: QSOs GDXF reports for the whole operation, repeated on each of its calls' rows; count
+      one row per (entity, start_ts)
     values: positive
   start_ts:
     type: DateTime
@@ -70,21 +72,45 @@ defects:
     - callsign
     rows: 49
     detail: annotations or lists ('1A0C (2012)', '3D22, 3D2V', '5R8..'); the builds split on ', ' but
-      annotated entries never match a spot
-    fix: one callsign per row; notes in their own column
+      annotated entries never matched a spot, and the contest build, which doesn't split, matched no
+      listed entry. Found again by the bronze audit (C14-01, 2026-12-19)
+    fix: 'done 2026-12-19: one callsign per row, 398 rows. A year in brackets is dropped (the year
+      column has it); a list becomes a row per call. Where GDXF''s list names no whole call or uses
+      shorthand, the calls are those its operation page lists: 5R8.. (2022) is 5R8CG, 5R8MM, 5R8PA,
+      5R8WG and 5R8WP; MD/DL-TEAM (2016) the seven MD/ calls; VP2V/SP... (2014) five VP2V/SP calls
+      and VP2VAK, used in the CQ WW WPX contest; CB0ZA, ZEW, ZW (2024) is CB0ZA, CB0ZEW and CB0ZW.
+      The previous file is in git history'
   - id: OURS-2
-    title: a wrong year
+    title: E51M's window two years late
     columns:
-    - year
+    - start_ts
+    - end_ts
     rows: 1
-    detail: 'E51M: 2012, for an operation 2014-03-28 to 04-10'
-    fix: correct it
+    detail: 'year 2012, window 2014-03-28 to 04-10. GDXF''s own page carries both: 2012 in its header
+      and list, 2014 in its dates. Our RBN spots settle it: 5,075 from 2012-03-28 04:10 to 04-10
+      09:43, none in 2014. (The bronze audit, C14-01, read it the other way, the year wrong)'
+    fix: done 2026-12-19, the window 2012-03-28 04:11 to 2012-04-10 10:00 (GDXF's times), year 2012
   - id: OURS-3
     title: grid is the entity's, not the operation's
     columns:
     - grid
     detail: one grid per DXCC entity; see rbn.dxpedition_signatures OURS-3
     fix: the operating location where known, flagged where it's the entity's
+  - id: OURS-4
+    title: every GDXF window 6 or 7 hours late
+    columns:
+    - start_ts
+    - end_ts
+    rows: 332
+    detail: 'GDXF gives times in UTC; the catalogue read them as US Mountain time and converted them, so
+      every window from GDXF started and ended 6 hours late (summer) or 7 (winter), and a window GDXF
+      gives as dates only ran 06:00 to 05:59:59 the next day. Found 2026-12-19 while fixing C14-01.
+      The 14 windows of 2026, taken from our spots, were right. CB0ZA''s also started 40 hours late:
+      GDXF''s operation page and our RBN spots both start it 2024-02-11 15:16, before its list''s
+      02-13 00:45'
+    fix: 'done 2026-12-19: GDXF''s UTC times, and 00:00:00 to 23:59:59 where it gives dates only. For
+      the same calls our RBN spots inside the windows rise from 5,069,900 to 5,149,986: 231 rows
+      gain, 22 lose a tail after GDXF''s stated end'
   source: []
 freshness:
   expected_lag: none; updated by hand

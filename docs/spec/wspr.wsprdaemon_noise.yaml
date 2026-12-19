@@ -7,8 +7,8 @@ changed_in: 4.2.0
 summary: >-
   WsprDaemon's noise table as wsprdaemon.org serves it: the noise each receiver measured on each band
   every two minutes, in WsprDaemon's units, one row per receiver and band. The input for silver's
-  opportunity rows (a receiver listening and a transmitter active, but no decode). Empty until a
-  WsprDaemon downloader (not built yet) keeps its files.
+  opportunity rows (a receiver listening and a transmitter active, but no decode). Whole UTC days
+  from 2020-06-01: 1,389,130,372 rows from 2,385 daily files (2026-12-19).
 
 derived_from:
   sources:
@@ -26,13 +26,13 @@ consumers:
 storage: {engine: MergeTree, partition_by: toYYYYMM(time), order_by: [time, site, receiver, band]}
 
 columns:
-  time: {type: DateTime, unit: UTC, meaning: start of the two-minute measurement interval, values: "even minutes"}
+  time: {type: DateTime, unit: UTC, meaning: start of the two-minute measurement interval, values: "even minutes; odd is SOURCE-5"}
   site: {type: LowCardinality(String), meaning: "the WsprDaemon reporting site (the station's callsign)", values: present}
   receiver: {type: LowCardinality(String), meaning: "a receiver at the site, kept apart from the site's others", values: present}
-  rx_loc: {type: LowCardinality(String), meaning: receiver's Maidenhead locator, as reported, values: 4 or 6 characters}
+  rx_loc: {type: LowCardinality(String), meaning: receiver's Maidenhead locator, as reported, values: "4 or 6 characters; other lengths are SOURCE-6"}
   band: {type: LowCardinality(String), meaning: "the band as WsprDaemon names it", values: "metres as text (2200 to 6), 60eu and 80eu, or a time-station channel such as WWV_10, CHU_7, WWVB"}
-  rms_level: {type: Float32, unit: dBm in 1 Hz, meaning: "noise from the RMS of the quietest 50 ms between transmissions; the absolute level depends on the receiver's calibration offset", values: -200 to 0}
-  c2_level: {type: Float32, unit: dBm in 1 Hz, meaning: "noise from the FFT of wsprd's c2 file; the absolute level depends on the receiver's calibration offset", values: -200 to 0}
+  rms_level: {type: Float32, unit: dBm in 1 Hz, meaning: "noise from the RMS of the quietest 50 ms between transmissions; the absolute level depends on the receiver's calibration offset", values: "-200 to 0; outside it is SOURCE-4", empty_means: "-999.9: not measured"}
+  c2_level: {type: Float32, unit: dBm in 1 Hz, meaning: "noise from the FFT of wsprd's c2 file; the absolute level depends on the receiver's calibration offset", values: "-200 to 0; outside it is SOURCE-4", empty_means: "-999.9: not measured"}
   ov: {type: Int32, meaning: times the receiver set its overload flag in the interval, values: 0 or more}
   wd_ingested_at: {type: DateTime, meaning: "WsprDaemon's own ingested_at, as served", values: "WsprDaemon's default is 1970-01-01"}
   file_path: {type: LowCardinality(String), meaning: "the file the row came from, relative to the WsprDaemon data folder", values: "noise*/YYYY-MM-DD.parquet"}
@@ -44,10 +44,13 @@ defects:
   ours: []
   source:
     - {id: SOURCE-1, title: "noise rows that reach WsprDaemon after the day is fetched", rows: "under 0.01% of a day", detail: "a day is fetched once, at 8 days old. Over the 60 days to 2026-12-11, 2.2 thousand of 57 million noise rows arrived more than 7 days late; those after the fetch are not in the file", curation: "wsprdaemon-download -verify (ionis-apps 4.26.0) compares every fetched day with the servers' day counts and reports; a day the servers now hold more of is fetched again with -refetch (4.27.0), or, where their copy lacks some of ours, with -refetch -consensus (4.28.0, two of three servers agreeing), the old kept in history/"}
-    - {id: SOURCE-2, title: "WsprDaemon's servers hold different copies of 2026-04-19 to 05-21", rows: 383509, measured: "count() per day on wd10, wd20 and wd30, 2026-12-18; our files fetched 2026-12-13, one server per day in turn", detail: "on 30 of the 33 days wd20's count differs from wd10's and wd30's, which agree on every day: 383,509 fewer in all, up to 20,879 a day; on 05-16 and 05-17 wd20 holds more. Our files are a mix: 10 days came from wd20 (04-20, 04-23, 04-26, 04-29, 05-02, 05-05, 05-08, 05-11, 05-14, 05-17), the rest from wd10 or wd30, and each file's fetch record names its server. A -verify count against one server therefore reports some days as the server holding more and others as fewer, when they are the same disagreement. The same weeks differ in the spots table (wspr.wsprdaemon_raw SOURCE-10)", curation: "bronze keeps the copy two of the three servers agree on (KI7MT 2026-12-18): the wd20 days are fetched again with wsprdaemon-download -refetch -consensus (ionis-apps 4.28.0), at exactly the agreed count; the outvoted copies are kept in raw history/ with every server's count. To be reported to WsprDaemon"}
+    - {id: SOURCE-2, title: "WsprDaemon's servers hold different copies of 2026-04-19 to 05-21", rows: 383509, measured: "count() per day on wd10, wd20 and wd30, 2026-12-18; our files fetched 2026-12-13, one server per day in turn", detail: "on 30 of the 33 days wd20's count differs from wd10's and wd30's, which agree on every day: 383,509 fewer in all, up to 20,879 a day; on 05-16 and 05-17 wd20 holds more. Our files are a mix: 10 days came from wd20 (04-20, 04-23, 04-26, 04-29, 05-02, 05-05, 05-08, 05-11, 05-14, 05-17), the rest from wd10 or wd30, and each file's fetch record names its server. A -verify count against one server therefore reports some days as the server holding more and others as fewer, when they are the same disagreement. The same weeks differ in the spots table (wspr.wsprdaemon_raw SOURCE-10). Separately, 12-07: wd30 counts 2 rows fewer than our file (992,975 against 992,977, -verify 2026-12-19); after the consensus runs it is the only day outside this range that differs", curation: "bronze keeps the copy two of the three servers agree on (KI7MT 2026-12-18): the wd20 days are fetched again with wsprdaemon-download -refetch -consensus (ionis-apps 4.28.0), at exactly the agreed count; the outvoted copies are kept in raw history/ with every server's count. To be reported to WsprDaemon"}
     - {id: SOURCE-3, title: "no noise for 2024-10", rows: 0, measured: "the fetch, 2026-12-12 (wd10), and wsprdaemon-download -verify, 2026-12-18 (wd20)", detail: "WsprDaemon holds no noise rows for any day of October 2024: all 31 files are empty Parquet (0 rows, 303 bytes) as wd10 served them, and wd20 counted no day of the month at verify time. -verify counts a day empty on both sides as equal, so the month was compared, not skipped. Spots for the month are there", curation: "none: a gap in the source; silver has no noise-based opportunity rows for 2024-10 and says so"}
+    - {id: SOURCE-4, title: "noise levels no receiver measures", columns: [rms_level, c2_level], rows: 2995884, measured: "the whole table, 2026-12-19; found by the bronze audit (C14-06)", detail: "-999.9 is WsprDaemon's 'not measured' (rms 4,119, c2 2,290,233 rows). Beyond that, rms_level outside -200 to 0 on 557,550 rows and c2_level on 687,044: below -200 (rms 29,777, c2 152,813) or above 0 (rms 527,773, c2 534,231), up to 2,061 dBm, 490,048 rows above 2,000. The counts overlap", curation: "silver reads -999.9 as unknown, and a level outside -200 to 0 as unknown too: the row still shows the receiver was listening, with no noise level"}
+    - {id: SOURCE-5, title: "a measurement starting on an odd minute", columns: [time], rows: 3418923, measured: "the whole table, 2026-12-19, from 2022-04-27; found by the bronze audit (C14-06)", curation: "kept and flagged as off WsprDaemon's two-minute grid; silver matches it, like any row, to the transmission windows its interval overlaps"}
+    - {id: SOURCE-6, title: "a receiver locator not 4 or 6 characters", columns: [rx_loc], rows: 1939127, measured: "the whole table, 2026-12-19; found by the bronze audit (C14-06)", detail: "empty on 1,554,339 rows, 5 characters (FN30h) on 363,616, 1 or 2 on 21,172", curation: "silver takes a 5-character locator's first 4; an empty or shorter one is an unknown location"}
 
-freshness: {expected_lag: "8 days: a day is fetched once it is 8 days old (SOURCE-1)", check: none}
+freshness: {expected_lag: "8 days: a day is fetched once it is 8 days old (SOURCE-1)", check: "the newest fetched_day is 8 or 9 days ago"}
 reconciliation:
   - {against: the daily files, how: "wspr.wsprdaemon_ingest_log: each file's footer row count = rows loaded from it, none rejected"}
   - {against: wspr.wsprdaemon_ingest_log, how: "row counts per file_path sum to the table's rows"}
