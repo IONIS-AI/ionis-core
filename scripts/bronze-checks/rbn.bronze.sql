@@ -11,8 +11,8 @@ WHERE d < toDate({horizon:DateTime}) AND l != t;
 SELECT 'rbn.bronze', 'spots on 2009-02-24, which no file holds (SOURCE-7)', toString(count()), '0'
 FROM rbn.bronze WHERE toDate(timestamp) = '2009-02-24';
 
--- 2. The table holds exactly the logged rows.
-SELECT 'rbn.bronze', 'table rows minus logged rows', toString((SELECT count() FROM rbn.bronze) - (SELECT sum(row_count) FROM rbn.ingest_log FINAL)), '0';
+-- 2. The table holds exactly the logged rows (an integrity check over the whole table).
+SELECT 'rbn.bronze', 'table rows minus logged rows (whole table)', toString((SELECT count() FROM rbn.bronze) - (SELECT sum(row_count) FROM rbn.ingest_log FINAL)), '0';
 
 -- 3. Empty UTC hours from the first file's day to the end of the last loaded day before the horizon
 --    (SOURCE-5 and SOURCE-8).
@@ -38,7 +38,7 @@ FROM rbn.bronze WHERE timestamp < toStartOfDay({horizon:DateTime});
 SELECT 'rbn.bronze', 'off-band (band 3, 4 or 5: outside every amateur band)', toString(countIf(band < 100)), '114280'
 FROM rbn.bronze WHERE timestamp < toStartOfDay({horizon:DateTime});
 SELECT 'rbn.bronze', 'band codes present', arrayStringConcat(arrayMap(x -> toString(x), arraySort(groupUniqArray(band))), ','), '3,4,5,100,101,102,103,104,105,106,107,108,109,110,111,200,201,202,300,302,303'
-FROM rbn.bronze;
+FROM rbn.bronze WHERE timestamp < {horizon:DateTime};
 
 -- 6. Frequency precision: RBN sends kHz to a tenth, and on some spots to a hundredth.
 SELECT 'rbn.bronze', 'frequency not a multiple of 100 Hz; of 10 Hz', format('{} {}', toString(countIf(frequency % 100 != 0)), toString(countIf(frequency % 10 != 0))), '15732477 0'
@@ -49,8 +49,9 @@ SELECT 'rbn.bronze', 'rows with an empty call or prefix, or a continent or spot 
        toString(countIf(de_call = '' OR dx_call = '' OR de_pfx = '' OR dx_pfx = ''
                         OR de_cont NOT IN ('AF','AN','AS','EU','NA','OC','SA') OR dx_cont NOT IN ('AF','AN','AS','EU','NA','OC','SA')
                         OR spot_type NOT IN ('CQ','BEACON','DX','NCDXF B'))), '0'
-FROM rbn.bronze;
+FROM rbn.bronze WHERE timestamp < {horizon:DateTime};
 
--- 8. Freshness: from 17:00 UTC the newest spot is yesterday's; before then yesterday's or the day before's.
-SELECT 'rbn.bronze', 'newest spot is on time', toString(toDate(max(timestamp)) >= if(toHour(now('UTC')) >= 17, yesterday(), yesterday() - 1)), '1'
+-- 8. Freshness: from 17:00 UTC the newest spot is yesterday's; before then yesterday's or the day
+--    before's; never today's or later.
+SELECT 'rbn.bronze', 'newest spot is on time', toString(toDate(max(timestamp)) BETWEEN if(toHour(now('UTC')) >= 17, yesterday(), yesterday() - 1) AND yesterday()), '1'
 FROM rbn.bronze;

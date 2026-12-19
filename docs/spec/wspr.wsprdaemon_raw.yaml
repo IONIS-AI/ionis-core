@@ -97,8 +97,8 @@ defects:
       detail: >-
         On (time, rx_sign, tx_sign, band) 1,342,155,116 rows are in excess, about a third of the table:
         a WsprDaemon site runs several receivers under one callsign, and each reports what it decodes.
-        Adding rx_id, the receiver, leaves none, and WsprDaemon's id (which includes rx_id) is unique
-        too. So no row is a repeat of another. The 8,487,909 recorded here before counted re-uploads on
+        Adding rx_id, the receiver, leaves none, and no two rows with the same time, receiver call and
+        transmitter share WsprDaemon's id (which includes rx_id). So no row is a repeat of another. The 8,487,909 recorded here before counted re-uploads on
         the callsign key, which is the wrong key
       curation: >-
         none in bronze: every row is one receiver's decode. Silver's identity for a spot is (time,
