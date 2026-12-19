@@ -117,7 +117,7 @@ defects:
         is what pskr.capture_ingest_log's contract lists
       fix: "none to the data: the row stands as logged, and bridge_event reads as standby_event"
   source:
-    - {id: SOURCE-1, title: locators that aren't Maidenhead-shaped, columns: [sl, rl], rows: 393038, measured: "to 2026-12-19 00:00, scripts/bronze-checks/: a non-empty locator that is not 2 to 10 characters of Maidenhead pairs (A-R, digits, A-X, digits, A-X, any case)", detail: "226,764 sender, 166,304 receiver, 30 rows both. The 358,659 recorded before was a narrower test", curation: "position NULL in silver; the spot is kept"}
+    - {id: SOURCE-1, title: locators that aren't Maidenhead-shaped, columns: [sl, rl], rows: 393038, measured: "to 2026-12-19 00:00, scripts/bronze-checks/: a non-empty locator that is not 4 to 10 characters of Maidenhead pairs (A-R and digits, then optionally A-X, digits, A-X, any case)", detail: "226,764 sender, 166,304 receiver, 30 rows both. The 358,659 recorded before was a narrower test", curation: "position NULL in silver; the spot is kept"}
     - {id: SOURCE-2, title: a report time sent as 0, columns: [t], rows: 1, curation: "use rx; flag"}
     - id: SOURCE-4
       title: the broker sent 3,708 messages twice

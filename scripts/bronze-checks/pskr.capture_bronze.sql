@@ -46,15 +46,22 @@ SELECT 'pskr.capture_bronze', 'report time t = 0', toString(countIf(toUnixTimest
 FROM pskr.capture_bronze WHERE event = '' AND rx < {horizon:DateTime};
 
 -- 8. Locators that aren't Maidenhead pairs (SOURCE-1), sender and receiver.
-SELECT 'pskr.capture_bronze', 'sender locators not Maidenhead', toString(countIf(sl != '' AND NOT match(sl, '^(?i)[A-R]{2}([0-9]{2}([A-X]{2}([0-9]{2}([A-X]{2})?)?)?)?$'))), '226764'
+SELECT 'pskr.capture_bronze', 'sender locators not Maidenhead', toString(countIf(sl != '' AND NOT match(sl, '^(?i)[A-R]{2}[0-9]{2}([A-X]{2}([0-9]{2}([A-X]{2})?)?)?$'))), '226764'
 FROM pskr.capture_bronze WHERE event = '' AND rx < {horizon:DateTime};
-SELECT 'pskr.capture_bronze', 'receiver locators not Maidenhead', toString(countIf(rl != '' AND NOT match(rl, '^(?i)[A-R]{2}([0-9]{2}([A-X]{2}([0-9]{2}([A-X]{2})?)?)?)?$'))), '166304'
+SELECT 'pskr.capture_bronze', 'receiver locators not Maidenhead', toString(countIf(rl != '' AND NOT match(rl, '^(?i)[A-R]{2}[0-9]{2}([A-X]{2}([0-9]{2}([A-X]{2})?)?)?$'))), '166304'
 FROM pskr.capture_bronze WHERE event = '' AND rx < {horizon:DateTime};
 
--- 9. Event reasons the log contract doesn't name (OURS-6: the legacy bridge_event).
+-- 8b. Every message has a receive time (whole table): the checks below select by it.
+SELECT 'pskr.capture_bronze', 'messages with no receive time (whole table)', toString(count()), '0'
+FROM pskr.capture_bronze WHERE event = '' AND rx IS NULL;
+
+-- 9. Event reasons the log contract doesn't name (OURS-6: the legacy bridge_event, on one load).
 SELECT 'pskr.capture_ingest_log', 'reject reasons outside the contract', arrayStringConcat(arraySort(groupUniqArrayArray(
          arrayFilter(k -> k NOT IN ('in_capture_already', 'standby_event', 'no_sq'), mapKeys(rejects)))), ','), 'bridge_event'
 FROM pskr.capture_ingest_log FINAL;
+SELECT 'pskr.capture_ingest_log', 'loads using bridge_event, and its count', arrayStringConcat(groupArray(format('{} {}', file_path, toString(rejects['bridge_event']))), '; '),
+       '../capture-m3-bridge/2026/12/10/capture-112022.jsonl.gz 13'
+FROM pskr.capture_ingest_log FINAL WHERE mapContains(rejects, 'bridge_event');
 
 -- 10. UTC hours with no message at all, from the first hour to the horizon.
 WITH assumeNotNull((SELECT toDateTime(toStartOfHour(assumeNotNull(min(rx)))) FROM pskr.capture_bronze)) AS first
