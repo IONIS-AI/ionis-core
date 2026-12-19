@@ -122,7 +122,7 @@ FROM (SELECT toDate(time) d, count() n FROM wspr.wsprdaemon_raw
 
 -- 11c. version as served (the version column): by the part before the first hyphen, WD_ kept
 --      distinct, and whether a -<build> follows; rows, first and last minute.
-SELECT 'wspr.wsprdaemon_raw', 'version forms: form rows first last', arrayStringConcat(arrayMap(x -> format('{} {} {} {}', x.2, toString(x.3), toString(x.1), toString(x.4)), arraySort(groupArray((first, form, n, last)))), ', '),
+SELECT 'wspr.wsprdaemon_raw', 'version forms: form rows first last', arrayStringConcat(arrayMap(x -> format('{} {} {} {}', toString(x.1), x.2, toString(x.3), toString(x.4)), arraySort(groupArray((first, form, n, last)))), ', '),
        '2025-01-09 05:12:00 3.2.3-<build> 37394096 2025-11-23 22:02:00, 2025-05-04 12:18:00 3.1.7 19764210 2025-11-23 22:02:00, 2025-05-04 12:34:00 3.3.2-<build> 244561854 2025-11-23 22:02:00, 2025-05-04 12:36:00 3.2.3 36733962 2025-11-23 22:02:00, 2025-05-04 12:40:00 3.0.3.4 2819389 2025-11-23 22:02:00, 2025-05-04 12:44:00 3.0.6 4681293 2025-11-23 21:56:00, 2025-05-04 12:48:00 3.3.1-<build> 2518419 2025-11-23 22:02:00, 2025-05-04 12:52:00 3.2.1 12090513 2025-11-23 22:02:00, 2025-05-04 13:06:00 3.1.5 3839647 2025-10-20 00:28:00, 2025-08-07 10:30:00 WD_3.3.2-<build> 206135350 2026-02-23 02:14:00, 2025-10-23 16:24:00 3.1.4 561 2025-10-23 17:20:00, 2026-05-18 23:04:00 4.0 31623764 2026-12-11 23:58:00'
 FROM (SELECT concat(splitByChar('-', assumeNotNull(version))[1], if(position(assumeNotNull(version), '-') > 0, '-<build>', '')) form,
              count() n, min(time) first, max(time) last
