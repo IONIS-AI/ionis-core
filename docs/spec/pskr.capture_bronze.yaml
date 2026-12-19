@@ -83,9 +83,28 @@ defects:
         it shares with this table were left out by sq, and its 13 connection events too, as its
         pskr.capture_ingest_log row records. The rest is a stated gap. For planned work, capture is to
         move to a standby machine whose network does not go through the capture host
+    - id: OURS-5
+      title: gaps in which PSK Reporter sent and the capture received nothing, 2026-09-27 to 12-17
+      columns: [sq]
+      rows: "a sequence range of 7,166,158; at the 99% density seen near OURS-4, about 7.1 million messages"
+      measured: "the capture files' own receive times and sq, by the bronze audit (C14-02, 2026-12-19), every gap of a minute or more between messages: 105, of which these are the ones where sq advanced"
+      detail: >-
+        2026-12-17 16:39:48 to 18:56:10, sq range 3,825,122: the broker stopped delivering on our
+        subscription while the connection stayed up (keepalive passing, no connection_lost), and the
+        capture wrote "silent" at 16:44:50 and waited until delivery came back by itself. 2026-11-15
+        16:31:45 to 17:30:27, 2,382,391. 2026-10-30 10:19:26 to 10:41:30, 507,329. 2026-10-23 20:26 to
+        21:57, four gaps, 207,931. Daily at 05:50 from 2026-09-27 to 10-14, 18 gaps of 1.5 to 5 minutes,
+        3,681 to 33,990 each, 243,385 in all; none since. The causes of all but 12-17 are not known:
+        the capture recorded no events before #78:A4 added them. No standby capture ran in any of
+        these windows (the standby runs only for planned work), so none can be filled
+      fix: >-
+        For 12-17's cause, pskr-capture restarts for a fresh client and subscription when the feed is
+        silent for 5 minutes with the connection up (ionis-apps 4.29.0). The gaps are stated, not
+        filled; silver reads a gap as no observation
   source:
     - {id: SOURCE-1, title: locators that aren't Maidenhead-shaped, columns: [sl, rl], rows: 358659, detail: "205,037 sender, 153,622 receiver", curation: "position NULL in silver; the spot is kept"}
     - {id: SOURCE-2, title: a report time sent as 0, columns: [t], rows: 1, curation: "use rx; flag"}
+    - {id: SOURCE-3, title: "PSK Reporter sent nothing", rows: 0, measured: "the capture files' receive times and sq, by the bronze audit (C14-02, 2026-12-19)", detail: "gaps of 10 minutes or more across which sq advanced by almost nothing, so the feed itself published nothing: 2026-10-02 16:17 to 16:32 (sq range 0), 10-11 15:44 to 16:00 (860), 10-17 16:02:03 to 19:43:16 (15; hours 17 and 18 empty), 11-11 16:03 to 16:22 (0), 11-18 13:31 to 14:32 (0), 11-23 15:56 to 16:46 (0)", curation: "none: no capture anywhere holds these minutes; silver reads them as no observation"}
 
 freshness: {expected_lag: "about an hour (files close hourly)", check: "the newest rx is under 2 hours old"}
 reconciliation:
