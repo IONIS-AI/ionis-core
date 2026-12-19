@@ -5,7 +5,7 @@
 #
 # Loads the static dxpedition catalog from a TSV file into dxpedition.catalog:
 # 346 operations from the GDXF Mega DXpeditions Honor Roll, one row per
-# callsign (393 rows), with entity, approximate grid, year, QSO count and
+# callsign (398 rows), with entity, approximate grid, year, QSO count and
 # operating window.
 #
 # The catalog is curated reference data — grids are entity-level approximations
@@ -17,7 +17,7 @@
 #   - dxpedition.catalog table exists (19-dxpedition_synthesis.sql)
 #   - dxpedition-catalog.tsv data file in ../data/ (RPM) or ../data/ (git)
 #
-# Expected result: 393 rows, 346 operations
+# Expected result: 398 rows, 346 operations
 #
 # Usage:
 #   bash populate_dxpedition_catalog.sh

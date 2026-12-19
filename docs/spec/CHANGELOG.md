@@ -13,19 +13,21 @@ wspr.wsprdaemon_raw `code` and `band` now depends on the row's day.
   WSPR-15; 6, 16 and 31 are FST4W-300, -900 and -1800) and `version` is filled; from 2025-05-04
   `band` holds MHz on some rows and metres on others, and `band_m` holds metres or 0. New
   SOURCE-11 to 14 (the renumbering, the band mix, decoder figures outside their ranges, a receiver
-  called 0). SOURCE-7 now reads each day's numbering: 102,730 rows off their grid, not the
+  called 0). SOURCE-7 now reads each day's numbering, and rejects code -1, which names no mode: 102,730 rows off their grid, not the
   1,011,410,044 the old numbering gives, which would have rejected a billion real spots. SOURCE-1
   to 5 counted on the whole table; the summary and freshness check no longer describe the minute
   0-9 extract.
 - wspr.wsprdaemon_noise (C14-06): SOURCE-4 (levels no receiver measures, -999.9 read as not
   measured), SOURCE-5 (odd-minute rows) and SOURCE-6 (locators not 4 or 6 characters), each with
   its curation; a freshness check. SOURCE-2 records 12-07 (2 rows fewer on wd30).
-- dxpedition.catalog (C14-01): OURS-1 and OURS-2 fixed in the catalogue file: one callsign per row,
-  393 rows for 346 operations, and E51M in 2014. `qsos` is the operation's total, repeated on each
-  of its calls.
+- dxpedition.catalog (C14-01): OURS-1 fixed in the catalogue file, one callsign per row, 398 rows
+  for 346 operations, the calls GDXF's operation pages list where its list has none or shorthand.
+  `qsos` is the operation's total, repeated on each of its calls. OURS-2 corrected and fixed: E51M
+  operated in 2012, as its year says; its window was two years late. OURS-4, new and fixed: every
+  window from GDXF was 6 or 7 hours late (UTC read as Mountain time), 332 rows.
 - Freshness rules set to when each source publishes and we fetch: rbn.bronze (C14-03) from 17:00
   UTC, after the 16:00 download and 16:30 load; solar.ssn_bronze (C14-04) the previous month, as
-  SIDC publishes the daily series monthly; solar.dscovr (C14-07) under 25 minutes, one 15-minute
+  SIDC publishes the daily series monthly, as a minimum date; solar.dscovr (C14-07) under 25 minutes, one 15-minute
   poll plus NOAA's lag.
 
 WsprDaemon's servers disagree (KI7MT/ki7mt-ai-lab-devel#78, C3). Patch: the cause of two defects
