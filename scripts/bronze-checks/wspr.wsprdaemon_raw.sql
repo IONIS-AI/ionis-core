@@ -97,6 +97,14 @@ SELECT 'wspr.wsprdaemon_raw', 'no band WsprDaemon names; band and band_m disagre
          toString(countIf(time >= '2025-05-04 00:00:00' AND band != band_m))), '2054418 287830516'
 FROM wspr.wsprdaemon_raw WHERE fetched_day < toDate({horizon:DateTime});
 
+-- 10b. band_m 9999 (SOURCE-4) by frequency group (intDiv(frequency, 10000): 1355 is 13.555 MHz,
+--      4068 is 40.68 MHz) and side of 2025-05-04: group, side, rows, first minute, rows with band 9999.
+SELECT 'wspr.wsprdaemon_raw', 'band_m 9999: group side rows first band-9999', arrayStringConcat(arrayMap(x -> format('{} {} {} {} {}', x.1, x.2, toString(x.3), toString(x.4), toString(x.5)), arraySort(groupArray((g, s, n, f, b9)))), ', '),
+       '13.555 before 700989 2022-05-10 18:40:00 700989, 13.555 from 1105863 2025-05-04 13:16:00 0, 40.68 before 512 2023-03-07 15:30:00 512, 40.68 from 241750 2025-05-14 15:48:00 0, other before 3395 2020-07-25 10:48:00 3395, other from 1 2026-02-03 10:38:00 0'
+FROM (SELECT multiIf(intDiv(frequency, 10000) = 1355, '13.555', intDiv(frequency, 10000) = 4068, '40.68', 'other') g,
+             if(time >= '2025-05-04 00:00:00', 'from', 'before') s, count() n, min(time) f, countIf(band = 9999) b9
+      FROM wspr.wsprdaemon_raw WHERE fetched_day < toDate({horizon:DateTime}) AND band_m = 9999 GROUP BY g, s);
+
 -- 11. Columns against their stated contract (SOURCE-19): wd_ingested_at not the epoch; an azimuth
 --     with a fraction.
 SELECT 'wspr.wsprdaemon_raw', 'wd_ingested_at not 1970-01-01; azimuth with a fraction', format('{} {}',
