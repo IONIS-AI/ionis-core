@@ -184,9 +184,13 @@ freshness:
     06:13:33 just before the 06:15 poll, which brought it to 204 s.)'
 reconciliation:
 - against: solar.dscovr_m1m_bronze and dscovr_f1m_bronze
-  how: 'where they overlap, minute by minute. Checked for March 2026 (29,094 minutes, NCEI quality 0, no
-    better alignment at ±2 minutes): speed r 0.914, median difference -5 km/s; proton density r 0.63,
-    median ratio this feed / NCEI 0.18 (NCEI about 5.5 times higher); Bz mean |difference| 1.9 nT. Not the
+  how: 'where they overlap, minute by minute. Checked for 2026-03-01 00:00 to 03-31 00:00 inclusive (29,094
+    minutes with a speed in both, NCEI overall_quality 0; the whole of 03-31 gives 30,352): speed r 0.914,
+    median difference -5 km/s; proton density r 0.63, median ratio this feed / NCEI 0.18 (NCEI about 5.5
+    times higher); Bz mean |difference| 1.82 nT on all of March in the magnetic table, 1.79 on the minutes
+    of quality 0 in all three tables. Shifting this feed +2 minutes moves Bz there only from r 0.809 to
+    0.826 and 1.79 to 1.71 nT (the final bronze re-audit, 2026-12-19), so the minutes are compared as
+    stamped. Not the
     same numbers, so neither replaces the other here; which density is right is D9 on #78, to be checked
     against an independent series (OMNI 1-min)'
 published:
