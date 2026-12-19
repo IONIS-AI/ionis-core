@@ -113,11 +113,11 @@ SELECT 'wspr.wsprdaemon_raw', 'late arrivals 2026-10-13 to 12-11: rows; 1970; re
          toString(countIf(toYear(wd_ingested_at) > 1970 AND dateDiff('second', time, wd_ingested_at) > 172800)),
          toString(countIf(toYear(wd_ingested_at) > 1970 AND dateDiff('second', time, wd_ingested_at) > 604800))),
        '158390071; 76759657; 81630414; 8182898 5241581 7737'
-FROM wspr.wsprdaemon_raw WHERE time >= '2026-10-13 00:00:00' AND time < '2026-12-12 00:00:00';
+FROM wspr.wsprdaemon_raw WHERE time >= '2026-10-13 00:00:00' AND time < '2026-12-12 00:00:00' AND fetched_day < toDate({horizon:DateTime});
 SELECT 'wspr.wsprdaemon_raw', 'over 7 days late, by date', arrayStringConcat(arrayMap(x -> format('{} {}', toString(x.1), toString(x.2)), arraySort(groupArray((d, n)))), ', '),
        '2026-10-25 19, 2026-11-04 81, 2026-11-08 4544, 2026-11-10 3072, 2026-11-15 21'
 FROM (SELECT toDate(time) d, count() n FROM wspr.wsprdaemon_raw
-      WHERE time >= '2026-10-13 00:00:00' AND time < '2026-12-12 00:00:00'
+      WHERE time >= '2026-10-13 00:00:00' AND time < '2026-12-12 00:00:00' AND fetched_day < toDate({horizon:DateTime})
         AND toYear(wd_ingested_at) > 1970 AND dateDiff('second', time, wd_ingested_at) > 604800 GROUP BY d);
 
 -- 11c. version as served (the version column): by the part before the first hyphen, WD_ kept
