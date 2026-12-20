@@ -1,0 +1,52 @@
+# Table spec: data_mgmt.source_daily. Format: docs/spec/README.md.
+
+table: data_mgmt.source_daily
+layer: meta
+status: active
+changed_in: 6.0.0
+summary: >-
+  One row per daily source and UTC day: rows, distinct transmitters and receivers, and one
+  source-specific figure, so a source that shifts (a receiver network halving overnight, an hour
+  missing) is seen even when every load succeeds. The morning health check compares each source's
+  latest settled day with the 28 days before it.
+
+derived_from:
+  tables: [wspr.bronze, wspr.wsprdaemon_raw, wspr.wsprdaemon_noise, pskr.capture_bronze, solar.dscovr, solar.goes_xrs_1m_bronze, solar.kp_bronze, solar.sfi_bronze]
+  reproducible: "yes, from those tables, for as far back as they reach"
+
+writer:
+  target: "data_mgmt.source_daily_refresh (ionis-core src/55-source_daily.sql)"
+  today:
+    - {program: data_mgmt.source_daily_refresh, repo: IONIS-AI/ionis-core, input: the source tables, scheduled: true}
+
+consumers:
+  - {name: lab health check, use: "daily shift alert: a source's rows or receivers against the median of its previous 28 days"}
+
+storage: {engine: "ReplacingMergeTree(computed_at)", partition_by: none, order_by: [source, day]}
+
+columns:
+  source: {type: LowCardinality(String), meaning: "the source table; wspr.bronze is split by where its rows came from", values: "wspr.bronze:wspr.live (its daily and re-fetched rows together), wspr.bronze:archive, wspr.bronze:bronze 2026-05 export, wspr.wsprdaemon_raw, wspr.wsprdaemon_noise, pskr.capture_bronze, solar.dscovr, solar.goes_xrs_1m_bronze, solar.kp_bronze, solar.sfi_bronze"}
+  day: {type: Date, unit: UTC, meaning: "the observation's day; for pskr.capture_bronze, the day it was received", values: "not in the future"}
+  rows: {type: UInt64, meaning: "observations that day; for pskr.capture_bronze messages only, not connection events", values: "0 or more"}
+  transmitters: {type: UInt64, meaning: "distinct transmitting callsigns, estimated with uniq() (within about 1%)", values: "0 where the source has no transmitter (wspr.wsprdaemon_noise, solar)"}
+  receivers: {type: UInt64, meaning: "distinct receiving stations, estimated with uniq(): reporter, rx_sign, site and receiver, or rc", values: "0 where the source has none (solar)"}
+  rows_min0_9: {type: UInt64, meaning: "WSPR sources: rows in minutes 0-9 of the hour, where WSPRnet's archive is depleted", values: "0 for sources other than WSPR and WsprDaemon"}
+  extra: {type: UInt64, meaning: "wspr.wsprdaemon_raw: distinct rx_id; pskr.capture_bronze: connection events", values: "0 for other sources"}
+  computed_at: {type: DateTime, unit: UTC, meaning: "when the row was computed; the newest wins", values: "not in the future"}
+
+defects:
+  ours: []
+  source: []
+
+freshness:
+  expected_lag: "under 25 hours: refreshed every night at 23:00 UTC"
+  settle: >-
+    Each refresh recomputes the last 14 days and appends; read with FINAL for the newest
+    computation of each day. A day's figures change while its source settles (see docs/spec/README.md,
+    Settling windows), so the shift alert reads a settled day: WSPR 4 days back, WsprDaemon its newest
+    day, the others yesterday.
+  check: "the newest computed_at is under 25 hours old"
+reconciliation:
+  - {against: the source tables, how: "for any day, rows equals a count of that source's rows for the day (pskr: messages with no event)"}
+published:
+  none_directly: Not published.

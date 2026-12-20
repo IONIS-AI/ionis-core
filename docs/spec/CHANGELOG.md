@@ -6,6 +6,11 @@ rule changes.
 
 ## Unreleased
 
+data_mgmt.source_daily and data_mgmt.source_daily_refresh, new. Minor: two new tables. One row per daily
+source and UTC day (rows, distinct transmitters and receivers, one source-specific figure), recomputed
+for the last 14 days every night at 23:00 UTC by a refreshable materialised view (src/55), so the
+health check can see a source shift that no load failure shows.
+
 Settling windows. Patch: wording. Each daily source's `freshness.settle` says how long its days
 can change and when silver treats them as final, and docs/spec/README.md gathers them in one table:
 WSPR 90 days, WsprDaemon 8, PSK Reporter and RBN final on arrival, solar indices versioned.

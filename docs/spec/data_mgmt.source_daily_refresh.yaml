@@ -1,0 +1,38 @@
+# Table spec: data_mgmt.source_daily_refresh. Format: docs/spec/README.md.
+
+table: data_mgmt.source_daily_refresh
+layer: meta
+status: active
+changed_in: 6.0.0
+summary: "The refreshable materialised view that writes data_mgmt.source_daily: every night at 23:00 UTC it recomputes the last 14 days of each daily source and appends them."
+
+derived_from:
+  tables: [wspr.bronze, wspr.wsprdaemon_raw, wspr.wsprdaemon_noise, pskr.capture_bronze, solar.dscovr, solar.goes_xrs_1m_bronze, solar.kp_bronze, solar.sfi_bronze]
+  reproducible: yes; it's a view
+
+writer:
+  target: "ionis-core src/55-source_daily.sql"
+  today:
+    - {program: 55-source_daily.sql, repo: IONIS-AI/ionis-core, input: the source tables, scheduled: false}
+
+consumers:
+  - {name: data_mgmt.source_daily, use: "its rows are appended there"}
+
+columns:
+  source: {type: String, meaning: as data_mgmt.source_daily, values: as data_mgmt.source_daily}
+  day: {type: Date, meaning: as data_mgmt.source_daily, values: as data_mgmt.source_daily}
+  rows: {type: UInt64, meaning: as data_mgmt.source_daily, values: as data_mgmt.source_daily}
+  transmitters: {type: UInt64, meaning: as data_mgmt.source_daily, values: as data_mgmt.source_daily}
+  receivers: {type: UInt64, meaning: as data_mgmt.source_daily, values: as data_mgmt.source_daily}
+  rows_min0_9: {type: UInt64, meaning: as data_mgmt.source_daily, values: as data_mgmt.source_daily}
+  extra: {type: UInt64, meaning: as data_mgmt.source_daily, values: as data_mgmt.source_daily}
+  computed_at: {type: DateTime, meaning: as data_mgmt.source_daily, values: as data_mgmt.source_daily}
+
+defects:
+  ours: []
+  source: []
+
+freshness: {expected_lag: "refreshes daily at 23:00 UTC; system.view_refreshes shows the last run", check: "system.view_refreshes: last_success_time under 25 hours old, no exception"}
+reconciliation: []
+published:
+  none_directly: Not published.

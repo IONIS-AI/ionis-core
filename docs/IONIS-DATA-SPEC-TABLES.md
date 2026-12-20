@@ -19,6 +19,8 @@ they hold no observations.
 | [`contest.ingest_log`](#contestingest_log) | meta | active |
 | [`contest.parse_rejects`](#contestparse_rejects) | meta | active |
 | [`contest.v_parse_rejects_by_reason`](#contestv_parse_rejects_by_reason) | meta | active |
+| [`data_mgmt.source_daily`](#data_mgmtsource_daily) | meta | active |
+| [`data_mgmt.source_daily_refresh`](#data_mgmtsource_daily_refresh) | meta | active |
 | [`dxpedition.catalog`](#dxpeditioncatalog) | bronze | active |
 | [`dxpedition.catalog_backup_20260926T154821Z`](#dxpeditioncatalog_backup_20260926T154821Z) | bronze | retired |
 | [`pskr.bronze`](#pskrbronze) | bronze | active |
@@ -574,6 +576,114 @@ ionis-core src/47-contest_parse_rejects.sql
 ### Reconciliation
 
 - Against **contest.parse_rejects:** lines summed equal its rows
+
+### Published
+
+Not published.
+
+## `data_mgmt.source_daily`
+
+**Layer:** meta · **Status:** active · **Changed in:** 6.0.0
+
+One row per daily source and UTC day: rows, distinct transmitters and receivers, and one source-specific figure, so a source that shifts (a receiver network halving overnight, an hour missing) is seen even when every load succeeds. The morning health check compares each source's latest settled day with the 28 days before it.
+
+### Derived from
+
+- Tables: `wspr.bronze`, `wspr.wsprdaemon_raw`, `wspr.wsprdaemon_noise`, `pskr.capture_bronze`, `solar.dscovr`, `solar.goes_xrs_1m_bronze`, `solar.kp_bronze`, `solar.sfi_bronze`
+
+**Reproducible:** yes, from those tables, for as far back as they reach
+
+### Writer
+
+data_mgmt.source_daily_refresh (ionis-core src/55-source_daily.sql)
+
+| Today | Repo | Input | Scheduled |
+|---|---|---|---|
+| `data_mgmt.source_daily_refresh` | IONIS-AI/ionis-core | the source tables | yes |
+
+### Consumers
+
+| Consumer | Use |
+|---|---|
+| lab health check | daily shift alert: a source's rows or receivers against the median of its previous 28 days |
+
+### Storage
+
+ReplacingMergeTree(computed_at), partitioned by `none`, ordered by `(source, day)`. 
+
+### Columns
+
+| Column | Type | Unit | Meaning | Values | Empty / zero means | Checked against source |
+|---|---|---|---|---|---|---|
+| `source` | LowCardinality(String) |  | the source table; wspr.bronze is split by where its rows came from | wspr.bronze:wspr.live (its daily and re-fetched rows together), wspr.bronze:archive, wspr.bronze:bronze 2026-05 export, wspr.wsprdaemon_raw, wspr.wsprdaemon_noise, pskr.capture_bronze, solar.dscovr, solar.goes_xrs_1m_bronze, solar.kp_bronze, solar.sfi_bronze |  |  |
+| `day` | Date | UTC | the observation's day; for pskr.capture_bronze, the day it was received | not in the future |  |  |
+| `rows` | UInt64 |  | observations that day; for pskr.capture_bronze messages only, not connection events | 0 or more |  |  |
+| `transmitters` | UInt64 |  | distinct transmitting callsigns, estimated with uniq() (within about 1%) | 0 where the source has no transmitter (wspr.wsprdaemon_noise, solar) |  |  |
+| `receivers` | UInt64 |  | distinct receiving stations, estimated with uniq(): reporter, rx_sign, site and receiver, or rc | 0 where the source has none (solar) |  |  |
+| `rows_min0_9` | UInt64 |  | WSPR sources: rows in minutes 0-9 of the hour, where WSPRnet's archive is depleted | 0 for sources other than WSPR and WsprDaemon |  |  |
+| `extra` | UInt64 |  | wspr.wsprdaemon_raw: distinct rx_id; pskr.capture_bronze: connection events | 0 for other sources |  |  |
+| `computed_at` | DateTime | UTC | when the row was computed; the newest wins | not in the future |  |  |
+
+### Freshness
+
+- **Expected lag:** under 25 hours: refreshed every night at 23:00 UTC
+- **Settle:** Each refresh recomputes the last 14 days and appends; read with FINAL for the newest computation of each day. A day's figures change while its source settles (see docs/spec/README.md, Settling windows), so the shift alert reads a settled day: WSPR 4 days back, WsprDaemon its newest day, the others yesterday.
+- **Check:** the newest computed_at is under 25 hours old
+
+### Reconciliation
+
+- Against **the source tables:** for any day, rows equals a count of that source's rows for the day (pskr: messages with no event)
+
+### Published
+
+Not published.
+
+## `data_mgmt.source_daily_refresh`
+
+**Layer:** meta · **Status:** active · **Changed in:** 6.0.0
+
+The refreshable materialised view that writes data_mgmt.source_daily: every night at 23:00 UTC it recomputes the last 14 days of each daily source and appends them.
+
+### Derived from
+
+- Tables: `wspr.bronze`, `wspr.wsprdaemon_raw`, `wspr.wsprdaemon_noise`, `pskr.capture_bronze`, `solar.dscovr`, `solar.goes_xrs_1m_bronze`, `solar.kp_bronze`, `solar.sfi_bronze`
+
+**Reproducible:** yes; it's a view
+
+### Writer
+
+ionis-core src/55-source_daily.sql
+
+| Today | Repo | Input | Scheduled |
+|---|---|---|---|
+| `55-source_daily.sql` | IONIS-AI/ionis-core | the source tables | no |
+
+### Consumers
+
+| Consumer | Use |
+|---|---|
+| data_mgmt.source_daily | its rows are appended there |
+
+### Columns
+
+| Column | Type | Unit | Meaning | Values | Empty / zero means | Checked against source |
+|---|---|---|---|---|---|---|
+| `source` | String |  | as data_mgmt.source_daily | as data_mgmt.source_daily |  |  |
+| `day` | Date |  | as data_mgmt.source_daily | as data_mgmt.source_daily |  |  |
+| `rows` | UInt64 |  | as data_mgmt.source_daily | as data_mgmt.source_daily |  |  |
+| `transmitters` | UInt64 |  | as data_mgmt.source_daily | as data_mgmt.source_daily |  |  |
+| `receivers` | UInt64 |  | as data_mgmt.source_daily | as data_mgmt.source_daily |  |  |
+| `rows_min0_9` | UInt64 |  | as data_mgmt.source_daily | as data_mgmt.source_daily |  |  |
+| `extra` | UInt64 |  | as data_mgmt.source_daily | as data_mgmt.source_daily |  |  |
+| `computed_at` | DateTime |  | as data_mgmt.source_daily | as data_mgmt.source_daily |  |  |
+
+### Freshness
+
+- **Expected lag:** refreshes daily at 23:00 UTC; system.view_refreshes shows the last run
+- **Check:** system.view_refreshes: last_success_time under 25 hours old, no exception
+
+### Reconciliation
+
 
 ### Published
 
