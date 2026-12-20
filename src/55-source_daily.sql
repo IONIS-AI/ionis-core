@@ -10,6 +10,11 @@
 -- the newest computation of each (source, day), so read it with FINAL. 14 days covers WsprDaemon,
 -- whose days are fetched when 8 days old. Each source is read through its sort key (time, or the
 -- capture's dated file names), so a refresh reads about two weeks of rows, never a whole table.
+-- The capture is grouped by the day each message was received, and an hourly file from 23:xx holds
+-- messages received after midnight, so it is read from files one day older than the window and
+-- trimmed by HAVING. Read from the window's first day only, that day missed them (2026-12-06:
+-- 1,446,843 of 42,031,777 messages), and since a day's last computation is the one made when it is
+-- the window's oldest, every capture day would have kept the low figure.
 --
 -- Distinct counts are uniq(), an estimate within about 1%, which is ample for a shift test.
 
@@ -55,8 +60,9 @@ UNION ALL
 SELECT 'pskr.capture_bronze', toDate(assumeNotNull(rx)), countIf(event = ''), uniqIf(sc, event = ''),
        uniqIf(rc, event = ''), toUInt64(0), countIf(event != ''), now()
 FROM pskr.capture_bronze
-WHERE file_path >= formatDateTime(today() - 14, '%Y/%m/%d') AND file_path < '3' AND rx IS NOT NULL
+WHERE file_path >= formatDateTime(today() - 15, '%Y/%m/%d') AND file_path < '3' AND rx IS NOT NULL
 GROUP BY toDate(assumeNotNull(rx))
+HAVING toDate(assumeNotNull(rx)) >= today() - 14
 UNION ALL
 SELECT 'solar.dscovr', toDate(date), count(), toUInt64(0), toUInt64(0), toUInt64(0), toUInt64(0), now()
 FROM solar.dscovr

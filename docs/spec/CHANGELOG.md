@@ -9,7 +9,10 @@ rule changes.
 data_mgmt.source_daily and data_mgmt.source_daily_refresh, new. Minor: two new tables. One row per daily
 source and UTC day (rows, distinct transmitters and receivers, one source-specific figure), recomputed
 for the last 14 days every night at 23:00 UTC by a refreshable materialised view (src/55), so the
-health check can see a source shift that no load failure shows.
+health check can see a source shift that no load failure shows. The capture is read from files one
+day older than the window, because an hourly file from 23:xx holds messages received after midnight;
+read from the window's first day only, that day missed them and kept the low figure. Standby and
+bridge capture files (../...) are not counted.
 
 Settling windows. Patch: wording. Each daily source's `freshness.settle` says how long its days
 can change and when silver treats them as final, and docs/spec/README.md gathers them in one table:
