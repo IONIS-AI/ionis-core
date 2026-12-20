@@ -633,6 +633,7 @@ ReplacingMergeTree(computed_at), partitioned by `none`, ordered by `(source, day
 ### Reconciliation
 
 - Against **the source tables:** for any day, rows equals a count of that source's rows for the day (pskr: messages with no event)
+- Against **pskr.capture_bronze:** the day is the day a message was received, read from capture files one day older than the window, because an hourly file from 23:xx holds messages received after midnight. Only the dated capture files (YYYY/MM/DD/...) are read; standby and bridge files (../...) are left out, so a direct count differs on a day that has one: on 2026-12-10, ../capture-m3-bridge/2026/12/10/capture-112022.jsonl.gz, 53,661 rows
 
 ### Published
 
