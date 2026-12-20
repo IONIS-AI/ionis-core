@@ -136,7 +136,14 @@ defects:
       curation: "bronze keeps both deliveries as received; silver counts a message once per sq"
     - {id: SOURCE-3, title: "PSK Reporter sent nothing, or next to nothing", rows: "at most 875 messages lost in all", measured: "the capture files' receive times and sq, by the bronze audit (C14-02, 2026-12-19)", detail: "gaps of 15 minutes to 3.7 hours across which sq advanced by 0 to 860, against tens of thousands a minute in normal running, so the feed itself published nothing (sq range 0) or at most that many messages, which no capture holds. So 5 of those gaps span no sq at all; besides them, 20 pauses of 1 to 4 minutes in which sq did not advance either, 25 in all (scripts/bronze-checks/ lists every gap): 2026-10-02 16:17 to 16:32 (sq range 0), 10-11 15:44 to 16:00 (860), 10-17 16:02:03 to 19:43:16 (15; hours 17 and 18 empty), 11-11 16:03 to 16:22 (0; two gaps, either side of a few messages at 16:06), 11-18 13:31 to 14:32 (0), 11-23 15:56 to 16:46 (0)", curation: "none: no capture holds these minutes; silver reads them as no observation"}
 
-freshness: {expected_lag: "about an hour (files close hourly)", check: "the newest rx is under 2 hours old"}
+freshness:
+  expected_lag: "about an hour (files close hourly)"
+  settle: >-
+    Final immediately. PSK Reporter is a live feed and keeps nothing upstream, so a missed period
+    cannot be fetched again. Gaps are recorded automatically from the feed's sequence numbers
+    (OURS-5, SOURCE-3), not investigated by hand; a standby capture can reduce them. Silver treats
+    every hour as final once received.
+  check: "the newest rx is under 2 hours old"
 reconciliation:
   - {against: the capture files, how: "every capture file equals the table line by line; a standby file (file_path ../...) is loaded only in part, so not this"}
   - {against: pskr.capture_ingest_log, how: "rows per file equal the logged count, for every file; for a standby file also rows_read = row_count + the sum of rejects, rows_read present"}

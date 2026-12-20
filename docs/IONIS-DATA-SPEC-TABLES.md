@@ -19,6 +19,8 @@ they hold no observations.
 | [`contest.ingest_log`](#contestingest_log) | meta | active |
 | [`contest.parse_rejects`](#contestparse_rejects) | meta | active |
 | [`contest.v_parse_rejects_by_reason`](#contestv_parse_rejects_by_reason) | meta | active |
+| [`data_mgmt.source_daily`](#data_mgmtsource_daily) | meta | active |
+| [`data_mgmt.source_daily_refresh`](#data_mgmtsource_daily_refresh) | meta | active |
 | [`dxpedition.catalog`](#dxpeditioncatalog) | bronze | active |
 | [`dxpedition.catalog_backup_20260926T154821Z`](#dxpeditioncatalog_backup_20260926T154821Z) | bronze | retired |
 | [`pskr.bronze`](#pskrbronze) | bronze | active |
@@ -579,6 +581,114 @@ ionis-core src/47-contest_parse_rejects.sql
 
 Not published.
 
+## `data_mgmt.source_daily`
+
+**Layer:** meta · **Status:** active · **Changed in:** 6.0.0
+
+One row per daily source and UTC day: rows, distinct transmitters and receivers, and one source-specific figure, so a source that shifts (a receiver network halving overnight, an hour missing) is seen even when every load succeeds. The morning health check compares each source's latest settled day with the 28 days before it.
+
+### Derived from
+
+- Tables: `wspr.bronze`, `wspr.wsprdaemon_raw`, `wspr.wsprdaemon_noise`, `pskr.capture_bronze`, `solar.dscovr`, `solar.goes_xrs_1m_bronze`, `solar.kp_bronze`, `solar.sfi_bronze`
+
+**Reproducible:** yes, from those tables, for as far back as they reach
+
+### Writer
+
+data_mgmt.source_daily_refresh (ionis-core src/55-source_daily.sql)
+
+| Today | Repo | Input | Scheduled |
+|---|---|---|---|
+| `data_mgmt.source_daily_refresh` | IONIS-AI/ionis-core | the source tables | yes |
+
+### Consumers
+
+| Consumer | Use |
+|---|---|
+| lab health check | daily shift alert: a source's rows or receivers against the median of its previous 28 days |
+
+### Storage
+
+ReplacingMergeTree(computed_at), partitioned by `none`, ordered by `(source, day)`. 
+
+### Columns
+
+| Column | Type | Unit | Meaning | Values | Empty / zero means | Checked against source |
+|---|---|---|---|---|---|---|
+| `source` | LowCardinality(String) |  | the source table; wspr.bronze is split by where its rows came from | wspr.bronze:wspr.live (its daily and re-fetched rows together), wspr.bronze:archive, wspr.bronze:bronze 2026-05 export, wspr.wsprdaemon_raw, wspr.wsprdaemon_noise, pskr.capture_bronze, solar.dscovr, solar.goes_xrs_1m_bronze, solar.kp_bronze, solar.sfi_bronze |  |  |
+| `day` | Date | UTC | the observation's day; for pskr.capture_bronze, the day it was received | not in the future |  |  |
+| `rows` | UInt64 |  | observations that day; for pskr.capture_bronze messages only, not connection events | 0 or more |  |  |
+| `transmitters` | UInt64 |  | distinct transmitting callsigns, estimated with uniq() (within about 1%) | 0 where the source has no transmitter (wspr.wsprdaemon_noise, solar) |  |  |
+| `receivers` | UInt64 |  | distinct receiving stations, estimated with uniq(): reporter, rx_sign, site and receiver, or rc | 0 where the source has none (solar) |  |  |
+| `rows_min0_9` | UInt64 |  | WSPR sources: rows in minutes 0-9 of the hour, where WSPRnet's archive is depleted | 0 for sources other than WSPR and WsprDaemon |  |  |
+| `extra` | UInt64 |  | wspr.wsprdaemon_raw: distinct rx_id; pskr.capture_bronze: connection events | 0 for other sources |  |  |
+| `computed_at` | DateTime | UTC | when the row was computed; the newest wins | not in the future |  |  |
+
+### Freshness
+
+- **Expected lag:** under 25 hours: refreshed every night at 23:00 UTC
+- **Settle:** Each refresh recomputes the last 14 days and appends; read with FINAL for the newest computation of each day. A day's figures change while its source settles (see docs/spec/README.md, Settling windows), so the shift alert reads a settled day: WSPR 4 days back, WsprDaemon its newest day, the others yesterday.
+- **Check:** the newest computed_at is under 25 hours old
+
+### Reconciliation
+
+- Against **the source tables:** for any day, rows equals a count of that source's rows for the day (pskr: messages with no event)
+
+### Published
+
+Not published.
+
+## `data_mgmt.source_daily_refresh`
+
+**Layer:** meta · **Status:** active · **Changed in:** 6.0.0
+
+The refreshable materialised view that writes data_mgmt.source_daily: every night at 23:00 UTC it recomputes the last 14 days of each daily source and appends them.
+
+### Derived from
+
+- Tables: `wspr.bronze`, `wspr.wsprdaemon_raw`, `wspr.wsprdaemon_noise`, `pskr.capture_bronze`, `solar.dscovr`, `solar.goes_xrs_1m_bronze`, `solar.kp_bronze`, `solar.sfi_bronze`
+
+**Reproducible:** yes; it's a view
+
+### Writer
+
+ionis-core src/55-source_daily.sql
+
+| Today | Repo | Input | Scheduled |
+|---|---|---|---|
+| `55-source_daily.sql` | IONIS-AI/ionis-core | the source tables | no |
+
+### Consumers
+
+| Consumer | Use |
+|---|---|
+| data_mgmt.source_daily | its rows are appended there |
+
+### Columns
+
+| Column | Type | Unit | Meaning | Values | Empty / zero means | Checked against source |
+|---|---|---|---|---|---|---|
+| `source` | String |  | as data_mgmt.source_daily | as data_mgmt.source_daily |  |  |
+| `day` | Date |  | as data_mgmt.source_daily | as data_mgmt.source_daily |  |  |
+| `rows` | UInt64 |  | as data_mgmt.source_daily | as data_mgmt.source_daily |  |  |
+| `transmitters` | UInt64 |  | as data_mgmt.source_daily | as data_mgmt.source_daily |  |  |
+| `receivers` | UInt64 |  | as data_mgmt.source_daily | as data_mgmt.source_daily |  |  |
+| `rows_min0_9` | UInt64 |  | as data_mgmt.source_daily | as data_mgmt.source_daily |  |  |
+| `extra` | UInt64 |  | as data_mgmt.source_daily | as data_mgmt.source_daily |  |  |
+| `computed_at` | DateTime |  | as data_mgmt.source_daily | as data_mgmt.source_daily |  |  |
+
+### Freshness
+
+- **Expected lag:** refreshes daily at 23:00 UTC; system.view_refreshes shows the last run
+- **Check:** system.view_refreshes: last_success_time under 25 hours old, no exception
+
+### Reconciliation
+
+
+### Published
+
+Not published.
+
 ## `dxpedition.catalog`
 
 **Layer:** bronze · **Status:** active · **Changed in:** 6.0.0
@@ -871,6 +981,7 @@ MergeTree, partitioned by `toYYYYMM(rx)`, ordered by `(file_path, line_no)`.
 ### Freshness
 
 - **Expected lag:** about an hour (files close hourly)
+- **Settle:** Final immediately. PSK Reporter is a live feed and keeps nothing upstream, so a missed period cannot be fetched again. Gaps are recorded automatically from the feed's sequence numbers (OURS-5, SOURCE-3), not investigated by hand; a standby capture can reduce them. Silver treats every hour as final once received.
 - **Check:** the newest rx is under 2 hours old
 
 ### Reconciliation
@@ -1234,6 +1345,7 @@ MergeTree, partitioned by `toYYYYMM(timestamp)`, ordered by `(timestamp, band, d
 ### Freshness
 
 - **Expected lag:** 1 day: RBN publishes each day's file the next day; rbn-download fetches it at 16:00 UTC and rbn-ingest loads it at 16:30
+- **Settle:** Final on load (window 0). Measured 2026-12-16: 31 days fetched again (one per year 2009-2025, and 2026-12-01 to 12-14) were identical by content to what was loaded, no line added or removed. Rechecked for 2026-12-01 to 12-14 on 2026-12-23.
 - **Check:** from 17:00 UTC the newest spot is from yesterday; before then, from yesterday or the day before (the bronze audit, C14-03, checked at 06:00 against the after-16:30 rule)
 
 ### Reconciliation
@@ -2171,6 +2283,7 @@ MergeTree, partitioned by `none`, ordered by `(source_file, line_no)`.
 ### Freshness
 
 - **Expected lag:** 1 day
+- **Settle:** Never final in place: GFZ revises values (provisional, then definitive). Every version is kept in solar.kp_versions with when it was first seen; silver reads the value as it was known at time t.
 - **Check:** the newest interval is within a day
 
 ### Reconciliation
@@ -2363,6 +2476,7 @@ MergeTree, partitioned by `none`, ordered by `(source_file, line_no)`.
 ### Freshness
 
 - **Expected lag:** 1 day
+- **Settle:** Never final in place: DRAO can correct a measurement. Every version is kept in solar.sfi_versions with when it was first seen; silver reads the value as it was known at time t.
 - **Check:** the newest reading is from yesterday or today
 
 ### Reconciliation
@@ -2488,6 +2602,7 @@ MergeTree, partitioned by `none`, ordered by `(source_file, line_no)`.
 ### Freshness
 
 - **Expected lag:** up to a month and a half: SIDC publishes the daily series once a month, through the end of the previous month (the file fetched 2026-12-19 ends 2026-11-30). solar-ssn-refresh fetches daily, so a new month is loaded the day after SIDC publishes it
+- **Settle:** Never final in place: SIDC revises the daily series. Every version is kept in solar.ssn_versions with when it was first seen; silver reads the value as it was known at time t.
 - **Check:** from the 15th of a month the newest day is no earlier than the last day of the previous month; before the 15th, no earlier than the last day of the month before that. The 15th is our margin, not SIDC's date: its December 2026 update was in the file by the 11th. (The bronze audit, C14-04, read it against the old 3-day target.)
 
 ### Reconciliation
@@ -3634,7 +3749,7 @@ MergeTree, partitioned by `toYYYYMM(timestamp, 'UTC')`, ordered by `(timestamp, 
 ### Freshness
 
 - **Expected lag:** under 48 hours
-- **Settle:** Each scheduled run fetches again every UTC date from 2 days before its own date through that date (a run on 2026-12-13 fetches 12-11..12-13), whatever an earlier fetch matched: a count match validates a fetch, it does not end the refreshes. The day before that window goes to the late check: for 30 days it compares each existing day file's line count with wspr.live's current count, logs every short day, and fetches it again (OURS-12). A day still short after that (a failed refetch, or one past the 7-a-run cap), and a day with no file at all (the late check looks only at existing files), needs a refetch by hand.
+- **Settle:** Each scheduled run fetches again the newest 3 UTC days (wspr-live-download -settle-days 3), whatever an earlier fetch matched. It also counts wspr.live's rows for the 90 days before that (-verify-days 90) and fetches again any day that has grown since its file, at most 7 a night, the furthest behind first (-verify-max 7). Days grow after fetch: usually a tail of 0.4% or less, but catch-ups of +16% (2026-12-01) and +42% (2026-12-10), delayed upstream between WSPRnet and wspr.live (WsprDaemon received 12-10's spots a median 203 s after the spot). Silver treats a day as final 90 days after it; days inside that window are rebuilt in silver as they change.
 - **Check:** the newest spot is under 48 hours old
 
 ### Reconciliation
@@ -3770,6 +3885,7 @@ MergeTree, partitioned by `toYYYYMM(time)`, ordered by `(time, site, receiver, b
 ### Freshness
 
 - **Expected lag:** 8 days: a day is fetched once it is 8 days old (SOURCE-1)
+- **Settle:** As wspr.wsprdaemon_raw: fetched once at 8 days old and final; -verify (by hand) and -refetch -consensus correct later differences (SOURCE-2). Silver treats a day as final once loaded.
 - **Check:** the newest fetched_day is 8 or 9 days ago
 
 ### Reconciliation
@@ -3894,6 +4010,7 @@ MergeTree, partitioned by `toYYYYMM(time)`, ordered by `(time, rx_sign, tx_sign)
 ### Freshness
 
 - **Expected lag:** 8 days: a day is fetched once it is 8 days old (SOURCE-8)
+- **Settle:** A day is fetched once, when it is 8 days old (wsprdaemon-download -settle-days 8), and then treated as final. Later differences on WsprDaemon's servers are found by -verify (report only, run by hand) and corrected by -refetch -consensus, which keeps the copy two of the three servers agree on (SOURCE-10). Silver treats a day as final once loaded.
 - **Check:** the newest fetched_day is 8 or 9 days ago
 
 ### Reconciliation

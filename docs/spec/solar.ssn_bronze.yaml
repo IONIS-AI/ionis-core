@@ -86,12 +86,11 @@ defects:
   ours: []
   source: []
 freshness:
-  expected_lag: 'up to a month and a half: SIDC publishes the daily series once a month, through the
-    end of the previous month (the file fetched 2026-12-19 ends 2026-11-30). solar-ssn-refresh fetches
-    daily, so a new month is loaded the day after SIDC publishes it'
-  check: 'from the 15th of a month the newest day is no earlier than the last day of the previous
-    month; before the 15th, no earlier than the last day of the month before that. The 15th is our margin, not SIDC''s date: its December 2026 update
-    was in the file by the 11th. (The bronze audit, C14-04, read it against the old 3-day target.)'
+  expected_lag: "up to a month and a half: SIDC publishes the daily series once a month, through the end of the previous month (the file fetched 2026-12-19 ends 2026-11-30). solar-ssn-refresh fetches daily, so a new month is loaded the day after SIDC publishes it"
+  settle: >-
+    Never final in place: SIDC revises the daily series. Every version is kept in solar.ssn_versions
+    with when it was first seen; silver reads the value as it was known at time t.
+  check: "from the 15th of a month the newest day is no earlier than the last day of the previous month; before the 15th, no earlier than the last day of the month before that. The 15th is our margin, not SIDC's date: its December 2026 update was in the file by the 11th. (The bronze audit, C14-04, read it against the old 3-day target.)"
 reconciliation:
 - against: the SIDC file
   how: every line loaded, and every value equals its raw line

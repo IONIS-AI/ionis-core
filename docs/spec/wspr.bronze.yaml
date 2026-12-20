@@ -539,17 +539,16 @@ defects:
         and band), so genuine rare openings survive
 
 freshness:
-  expected_lag: under 48 hours
+  expected_lag: "under 48 hours"
   settle: >-
-    Each scheduled run fetches again every UTC date from 2 days before its own date through
-    that date (a run on 2026-12-13 fetches 12-11..12-13), whatever an earlier fetch matched: a
-    count match validates a fetch, it does not end the refreshes. The day before that window
-    goes to the late check: for 30 days it compares each existing day file's line count with
-    wspr.live's current count, logs every short day, and fetches it again (OURS-12). A day still
-    short after that (a failed refetch, or one past the 7-a-run cap), and a day with no file at
-    all (the late check looks only at existing files), needs a refetch by hand.
-  check: the newest spot is under 48 hours old
-
+    Each scheduled run fetches again the newest 3 UTC days (wspr-live-download -settle-days 3),
+    whatever an earlier fetch matched. It also counts wspr.live's rows for the 90 days before that
+    (-verify-days 90) and fetches again any day that has grown since its file, at most 7 a night,
+    the furthest behind first (-verify-max 7). Days grow after fetch: usually a tail of 0.4% or
+    less, but catch-ups of +16% (2026-12-01) and +42% (2026-12-10), delayed upstream between WSPRnet
+    and wspr.live (WsprDaemon received 12-10's spots a median 203 s after the spot). Silver treats a
+    day as final 90 days after it; days inside that window are rebuilt in silver as they change.
+  check: "the newest spot is under 48 hours old"
 reconciliation:
   - against: the reload's inputs
     how: >-
