@@ -3,7 +3,7 @@
 table: wspr.wsprdaemon_noise
 layer: bronze
 status: active
-changed_in: 4.2.0
+changed_in: 6.0.0
 summary: >-
   WsprDaemon's noise table as wsprdaemon.org serves it: the noise each receiver measured on each band
   every two minutes, in WsprDaemon's units, one row per receiver and band. The input for silver's

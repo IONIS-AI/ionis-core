@@ -4,7 +4,7 @@ Versions follow the rule in [README.md](README.md#versions): patch for wording o
 a new table, column, defect or planned target, major when an existing column's meaning or a layer
 rule changes.
 
-## Unreleased
+## 6.0.0 (2026-12)
 
 Editorial, no change to any table: references to the lab's private tracker, repositories,
 hosts and team members removed from table summaries and defect text.
@@ -121,7 +121,7 @@ solar.dscovr OURS-1. Patch: counts and wording.
   first. The NCEI archive is no longer to be written into this table.
 - density and temperature name OURS-1 as the other columns do.
 - Reconciliation against the NCEI archive is checked (March 2026): proton density differs about 5.5
-  times; a combined series and the right density are D9.
+  times; a combined series and the right density are an open item.
 
 ## 5.2.0 (2026-12)
 

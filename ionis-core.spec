@@ -1,5 +1,5 @@
 Name:           ionis-core
-Version:        4.14.0
+Version:        4.15.0
 Release:        1%{?dist}
 Summary:        Core database schemas for the IONIS propagation analysis system
 
@@ -112,6 +112,20 @@ echo "------------------------------------------------------------"
 %{_datadir}/%{name}/pg/*.sql
 
 %changelog
+* Sun Dec 20 2026 KI7MT <ki7mt@yahoo.com> - 4.15.0-1
+- IONIS Data Spec 6.0.0, from the independent bronze acceptance audit, which all 24 bronze tables
+  passed on 2026-12-19. Major: wspr.wsprdaemon_raw `code` and `band` are read by the row's day
+  (WsprDaemon's 2025 format). Its identity key includes rx_id. Every anomaly the audit found is
+  recorded as SOURCE or OURS with its silver rule, and freshness rules follow each source's
+  publishing schedule. 16 tables changed; see docs/spec/CHANGELOG.md.
+- data/dxpedition-catalog.tsv: GDXF operation windows in UTC (they were 6-7 hours late), one
+  callsign per row, 398 rows for 346 operations; populate_dxpedition_catalog.sh checks operations.
+- scripts/bronze-checks/: 75 read-only checks that rerun the audit's tests for the five tables
+  that needed fixes (run from a checkout; not packaged).
+- verify_*_ingest.sh and verify_schema_complete.sh default CH_HOST to localhost, like the
+  populate scripts.
+- README current; the data dictionary marked superseded by the spec; internal references removed
+  from comments and docs.
 * Tue Dec 15 2026 KI7MT <ki7mt@yahoo.com> - 4.14.0-1
 - IONIS Data Spec 5.2.0: solar as-of history. src/54 adds solar.kp_versions, sfi_versions,
   ssn_versions, kp_noaa_versions, hp30_versions (append-only, one row per change, first_seen =
