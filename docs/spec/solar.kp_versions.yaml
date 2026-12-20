@@ -3,7 +3,7 @@
 table: solar.kp_versions
 layer: bronze
 status: active
-changed_in: 5.2.0
+changed_in: 6.0.0
 summary: 'Every version of GFZ''s Kp and ap for each 3-hour interval, with when we first saw it: provisional,
   then definitive. The value as of time t is the latest version first seen at or before t.'
 derived_from:

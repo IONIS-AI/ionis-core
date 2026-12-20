@@ -3,7 +3,7 @@
 table: wspr.wsprdaemon_raw
 layer: bronze
 status: active
-changed_in: 4.4.0
+changed_in: 6.0.0
 summary: >-
   WsprDaemon's spots table as wsprdaemon.org serves it: every column, WsprDaemon's units, one row
   per receiver. Kept separate from wspr.bronze and tagged with its source, never merged into it.

@@ -1,6 +1,6 @@
 # IONIS data spec: tables
 
-**IONIS Data Spec 5.2.0.** Changes are listed in [docs/spec/CHANGELOG.md](spec/CHANGELOG.md).
+**IONIS Data Spec 6.0.0.** Changes are listed in [docs/spec/CHANGELOG.md](spec/CHANGELOG.md).
 
 Generated from `docs/spec/*.yaml` by `docs/spec/specgen.py`. Don't edit this page; edit the YAML.
 The design behind it is in [IONIS-DATA-SPEC.md](IONIS-DATA-SPEC.md).
@@ -581,7 +581,7 @@ Not published.
 
 ## `dxpedition.catalog`
 
-**Layer:** bronze · **Status:** active · **Changed in:** 1.0.0
+**Layer:** bronze · **Status:** active · **Changed in:** 6.0.0
 
 The DXpedition catalogue: 346 operations to rare DXCC entities, one row per callsign (398 rows), with entity, grid and operating window, compiled from the GDXF (German DX Foundation) list. It tells the RBN and contest builds which spots are DXpeditions and where they operated.
 
@@ -709,7 +709,7 @@ Not published.
 
 ## `pskr.bronze`
 
-**Layer:** bronze · **Status:** active · **Changed in:** 1.1.0
+**Layer:** bronze · **Status:** active · **Changed in:** 6.0.0
 
 PSK Reporter spots recorded by our former collector from 2026-02-10 to 2026-09-26, HF only, 8 of the feed's 13 fields. About 7.25 billion rows. Frozen on 2026-09-26, when pskr.capture_bronze replaced it. Its grids were damaged on the way in and can't be recovered (OURS-1).
 
@@ -787,7 +787,7 @@ Not published under the spec's rule. Today ham-stats.com counts this table for i
 
 ## `pskr.capture_bronze`
 
-**Layer:** bronze · **Status:** active · **Changed in:** 4.1.0
+**Layer:** bronze · **Status:** active · **Changed in:** 6.0.0
 
 Every line pskr-capture recorded from the PSK Reporter MQTT feed since 2026-09-26, one row per line, every payload field as sent, all bands, plus the capture's own event lines (connects, drops). About 2.6 billion rows and growing by about 34 million a day (2026-12). The table equals the capture files line by line, and the files are the feed's bytes. A standby capture's files (file_path ../...) add only the messages the capture lacked, around planned work on the capture host.
 
@@ -1046,7 +1046,7 @@ MergeTree, partitioned by `none`, ordered by `(band, hour, tx_grid_4, rx_grid_4)
 
 ## `pskr.capture_ingest_log`
 
-**Layer:** meta · **Status:** active · **Changed in:** 3.1.0
+**Layer:** meta · **Status:** active · **Changed in:** 6.0.0
 
 The load log for pskr.capture_bronze, one row per capture file, so a file isn't loaded twice.
 
@@ -1156,7 +1156,7 @@ Not published.
 
 ## `rbn.bronze`
 
-**Layer:** bronze · **Status:** active · **Changed in:** 2.0.0
+**Layer:** bronze · **Status:** active · **Changed in:** 6.0.0
 
 Every Reverse Beacon Network spot, one row per line of RBN's daily archive files, as RBN sent it: CW, RTTY and PSK signals decoded by skimmers worldwide, with the SNR each skimmer measured. 2,386,083,444 rows to 2026-12-17 (2026-12-19), 2009-02-21 to yesterday.
 
@@ -1642,7 +1642,7 @@ Not published.
 
 ## `solar.dscovr`
 
-**Layer:** bronze · **Status:** active · **Changed in:** 1.1.0
+**Layer:** bronze · **Status:** active · **Changed in:** 6.0.0
 
 NOAA SWPC's real-time solar wind, one row per minute: the interplanetary magnetic field and the plasma speed, density and temperature, from whichever spacecraft at L1 is active (DSCOVR, ACE or SOLAR-1). About 340,000 rows. Published as the DSCOVR dataset (v1.0).
 
@@ -2002,7 +2002,7 @@ Not published itself.
 
 ## `solar.hp30_bronze`
 
-**Layer:** bronze · **Status:** active · **Changed in:** 5.1.0
+**Layer:** bronze · **Status:** active · **Changed in:** 6.0.0
 
 Every line of GFZ's Hp30 and ap30 file: the half-hourly, open-ended member of the Hpo geomagnetic index family, since 1985. About 735,000 rows. Rebuilt as an exact copy of the file each run. Gives storm history finer than Kp's 3 hours (HamSCI review). CC BY 4.0: credit Geomagnetic Observatory Niemegk, GFZ; cite Yamazaki et al. (2024), doi:10.22541/essoar.171838396.68563140/v1, and Matzka et al. (2024), Geomagnetic Hpo index V. 3.0, GFZ Data Services, doi:10.5880/Hpo.0003.
 
@@ -2059,7 +2059,7 @@ Not published itself.
 
 ## `solar.hp30_versions`
 
-**Layer:** bronze · **Status:** active · **Changed in:** 5.2.0
+**Layer:** bronze · **Status:** active · **Changed in:** 6.0.0
 
 Every version of GFZ's Hp30 and ap30 for each 30-minute interval, with when we first saw it. GFZ's D flag is reserved, so revisions are visible only here.
 
@@ -2183,7 +2183,7 @@ Not published itself.
 
 ## `solar.kp_noaa_versions`
 
-**Layer:** bronze · **Status:** active · **Changed in:** 5.2.0
+**Layer:** bronze · **Status:** active · **Changed in:** 6.0.0
 
 Every version of NOAA SWPC's estimated planetary Kp, with when we first saw it: the nowcast a forecaster actually had, settling over the following hours. GFZ (kp_versions) is the source of record; this is the as-of view HamSCI's review asked for.
 
@@ -2245,7 +2245,7 @@ Not published itself.
 
 ## `solar.kp_versions`
 
-**Layer:** bronze · **Status:** active · **Changed in:** 5.2.0
+**Layer:** bronze · **Status:** active · **Changed in:** 6.0.0
 
 Every version of GFZ's Kp and ap for each 3-hour interval, with when we first saw it: provisional, then definitive. The value as of time t is the latest version first seen at or before t.
 
@@ -2375,7 +2375,7 @@ Not published itself; the flux reaches the public through solar.silver and the s
 
 ## `solar.sfi_versions`
 
-**Layer:** bronze · **Status:** active · **Changed in:** 5.2.0
+**Layer:** bronze · **Status:** active · **Changed in:** 6.0.0
 
 Every version of each Penticton 10.7 cm flux measurement, with when we first saw it. Penticton has no definitive flag; a correction is a new version. A measurement is (observed_at, julian, carrington): Penticton has published two readings in one rounded hour 49 times, and 13 with the same julian too. The value as of time t is the latest version first seen at or before t.
 
@@ -2439,7 +2439,7 @@ Not published itself.
 
 ## `solar.ssn_bronze`
 
-**Layer:** bronze · **Status:** active · **Changed in:** 1.0.0
+**Layer:** bronze · **Status:** active · **Changed in:** 6.0.0
 
 Every line of SIDC's (Royal Observatory of Belgium) daily total sunspot number file since 1818, with its uncertainty, observation count and definitive flag. About 76,000 rows. Rebuilt as an exact copy each run.
 
@@ -2500,7 +2500,7 @@ Not published itself.
 
 ## `solar.ssn_versions`
 
-**Layer:** bronze · **Status:** active · **Changed in:** 5.2.0
+**Layer:** bronze · **Status:** active · **Changed in:** 6.0.0
 
 Every version of SIDC's daily sunspot number, with when we first saw it: provisional, then definitive. The value as of time t is the latest version first seen at or before t.
 
@@ -2712,7 +2712,7 @@ ReplacingMergeTree, partitioned by `none`, ordered by `(grid_4, hour, month, sfi
 
 ## `solar.ingest_log`
 
-**Layer:** meta · **Status:** active · **Changed in:** 5.2.0
+**Layer:** meta · **Status:** active · **Changed in:** 6.0.0
 
 The load log for the DSCOVR archive and GOES X-ray tables, one row per file loaded, and for the solar *_versions loaders, one row per kept raw copy processed (5.1.0), even when it adds no version.
 
@@ -3707,7 +3707,7 @@ Not published.
 
 ## `wspr.wsprdaemon_noise`
 
-**Layer:** bronze · **Status:** active · **Changed in:** 4.2.0
+**Layer:** bronze · **Status:** active · **Changed in:** 6.0.0
 
 WsprDaemon's noise table as wsprdaemon.org serves it: the noise each receiver measured on each band every two minutes, in WsprDaemon's units, one row per receiver and band. The input for silver's opportunity rows (a receiver listening and a transmitter active, but no decode). Whole UTC days from 2020-06-01: 1,389,130,372 rows from 2,385 daily files (2026-12-19).
 
@@ -3783,7 +3783,7 @@ Not published.
 
 ## `wspr.wsprdaemon_raw`
 
-**Layer:** bronze · **Status:** active · **Changed in:** 4.4.0
+**Layer:** bronze · **Status:** active · **Changed in:** 6.0.0
 
 WsprDaemon's spots table as wsprdaemon.org serves it: every column, WsprDaemon's units, one row per receiver. Kept separate from wspr.bronze and tagged with its source, never merged into it. Whole UTC days from 2020-03-29: 4,189,449,825 rows from 2,449 daily files (2026-12-19). WsprDaemon changed its format in 2025: from 2025-01-09 code is its own mode number and version is filled, and from 2025-05-04 band mixes metres and MHz (SOURCE-11, SOURCE-12).
 

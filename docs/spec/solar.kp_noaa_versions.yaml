@@ -3,7 +3,7 @@
 table: solar.kp_noaa_versions
 layer: bronze
 status: active
-changed_in: 5.2.0
+changed_in: 6.0.0
 summary: 'Every version of NOAA SWPC''s estimated planetary Kp, with when we first saw it: the nowcast a forecaster
   actually had, settling over the following hours. GFZ (kp_versions) is the source of record; this is the as-of
   view HamSCI''s review asked for.'

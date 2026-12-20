@@ -3,7 +3,7 @@
 table: solar.sfi_versions
 layer: bronze
 status: active
-changed_in: 5.2.0
+changed_in: 6.0.0
 summary: 'Every version of each Penticton 10.7 cm flux measurement, with when we first saw it. Penticton has
   no definitive flag; a correction is a new version. A measurement is (observed_at, julian, carrington): Penticton
   has published two readings in one rounded hour 49 times, and 13 with the same julian too. The value as of
