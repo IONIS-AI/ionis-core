@@ -633,6 +633,7 @@ ReplacingMergeTree(computed_at), partitioned by `none`, ordered by `(source, day
 ### Reconciliation
 
 - Against **the source tables:** for any day, rows equals a count of that source's rows for the day (pskr: messages with no event)
+- Against **solar.dscovr:** counted with FINAL, one row per minute: the table is ReplacingMergeTree, and before a merge it holds re-fetched minutes twice (2026-12-19: 1,771 rows, 1,440 with FINAL), so a direct count must use FINAL too
 - Against **pskr.capture_bronze:** the day is the day a message was received, read from capture files one day older than the window, because an hourly file from 23:xx holds messages received after midnight. Only the dated capture files (YYYY/MM/DD/...) are read; standby and bridge files (../...) are left out, so a direct count differs on a day that has one: on 2026-12-10, ../capture-m3-bridge/2026/12/10/capture-112022.jsonl.gz, 53,661 rows
 
 ### Published

@@ -15,6 +15,9 @@
 -- trimmed by HAVING. Read from the window's first day only, that day missed them (2026-12-06:
 -- 1,446,843 of 42,031,777 messages), and since a day's last computation is the one made when it is
 -- the window's oldest, every capture day would have kept the low figure.
+-- solar.dscovr is the one ReplacingMergeTree source (one row per minute, re-fetched rows replace
+-- older ones on merge), so it is counted with FINAL: before a merge, 2026-12-19 held 1,771 rows for
+-- its 1,440 minutes. The other sources are plain MergeTree.
 --
 -- Distinct counts are uniq(), an estimate within about 1%, which is ample for a shift test.
 
@@ -65,7 +68,7 @@ GROUP BY toDate(assumeNotNull(rx))
 HAVING toDate(assumeNotNull(rx)) >= today() - 14
 UNION ALL
 SELECT 'solar.dscovr', toDate(date), count(), toUInt64(0), toUInt64(0), toUInt64(0), toUInt64(0), now()
-FROM solar.dscovr
+FROM solar.dscovr FINAL
 WHERE date >= today() - 14
 GROUP BY toDate(date)
 UNION ALL

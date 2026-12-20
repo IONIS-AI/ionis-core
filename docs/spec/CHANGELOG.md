@@ -12,7 +12,9 @@ for the last 14 days every night at 23:00 UTC by a refreshable materialised view
 health check can see a source shift that no load failure shows. The capture is read from files one
 day older than the window, because an hourly file from 23:xx holds messages received after midnight;
 read from the window's first day only, that day missed them and kept the low figure. Standby and
-bridge capture files (../...) are not counted.
+bridge capture files (../...) are not counted. solar.dscovr, the one ReplacingMergeTree source, is
+counted with FINAL, one row per minute; without it a day counted re-fetched minutes twice until a
+merge.
 
 Settling windows. Patch: wording. Each daily source's `freshness.settle` says how long its days
 can change and when silver treats them as final, and docs/spec/README.md gathers them in one table:
