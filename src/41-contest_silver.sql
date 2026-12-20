@@ -4,7 +4,7 @@
 -- Engine.......: MergeTree
 -- Population...: scripts/populate_contest_silver.sh, after every contest reload
 --
--- TWO SOURCES OF TRUTH, AND THIS IS NEITHER OF THEM (Judge, 2026-09-22):
+-- TWO SOURCES OF TRUTH, AND THIS IS NEITHER OF THEM (KI7MT, 2026-09-22):
 --
 --   archive side   /mnt/contest-logs/_v2   what the publishers actually served
 --   data side      contest.bronze          a faithful ingest of those files
@@ -23,7 +23,7 @@
 -- for. The parser dropping everything after the first END-OF-LOG in a multi-log file
 -- is a bronze ingest bug, and silver has no business knowing about it.
 --
--- Judge's definition, and it is exactly right for contest data. Hams work dupes on
+-- KI7MT's definition, and it is exactly right for contest data. Hams work dupes on
 -- purpose -- if the first exchange was busted it is faster to work the station again
 -- than argue about it -- so a repeat contact is real data and often the interesting
 -- kind: same two stations, same band and mode, DIFFERENT TIME. Those differ in

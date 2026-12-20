@@ -15,14 +15,14 @@
 #
 # Usage:
 #   scripts/verify_dscovr_ingest.sh
-#   CH_HOST=10.60.1.1 SRC=/mnt/solar-data/raw/dscovr scripts/verify_dscovr_ingest.sh
+#   CH_HOST=<clickhouse-host> SRC=/mnt/solar-data/raw/dscovr scripts/verify_dscovr_ingest.sh
 #
 # Exit 0 if every product and year balances, 1 otherwise -- so it can gate a release.
 
 set -uo pipefail
 
 [ -r /usr/bin/ionis-env ] && . /usr/bin/ionis-env
-CH_HOST="${CH_HOST:-${IONIS_CH_HOST:-10.60.1.1}}"
+CH_HOST="${CH_HOST:-${IONIS_CH_HOST:-localhost}}"
 CH_HOST="${CH_HOST%%:*}"
 SRC="${SRC:-${IONIS_SOLAR_DATA_DIR:-/mnt/solar-data/raw}/dscovr}"
 ch() { clickhouse-client --host "$CH_HOST" -q "$1" 2>/dev/null; }

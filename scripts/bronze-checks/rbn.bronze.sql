@@ -1,4 +1,4 @@
--- rbn.bronze: the bronze acceptance checks (#78:C14), read-only. Format: see run.sh.
+-- rbn.bronze: the December 2026 bronze acceptance checks, read-only. Format: see run.sh.
 
 -- 1. Rows per UTC day equal the logged rows of the file holding that day: the file named for it,
 --    except 20090224.zip, which holds 20090223.csv (SOURCE-7). 'none' when every day agrees.

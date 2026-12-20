@@ -9,11 +9,11 @@
 # 2. COVERAGE: Kp is eight 3-hour intervals a day. Days in the file's span with any
 #    other count of lines are listed. Reported, not failed.
 #
-# Usage: CH_HOST=10.60.1.1 SRC=/mnt/solar-data/raw TABLE=solar.kp_bronze scripts/verify_kp_ingest.sh
+# Usage: CH_HOST=<clickhouse-host> SRC=/mnt/solar-data/raw TABLE=solar.kp_bronze scripts/verify_kp_ingest.sh
 # Exit 0 if section 1 balances, 1 otherwise.
 set -uo pipefail
 [ -r /usr/bin/ionis-env ] && . /usr/bin/ionis-env
-CH_HOST="${CH_HOST:-${IONIS_CH_HOST:-10.60.1.1}}"; CH_HOST="${CH_HOST%%:*}"
+CH_HOST="${CH_HOST:-${IONIS_CH_HOST:-localhost}}"; CH_HOST="${CH_HOST%%:*}"
 SRC="${SRC:-${IONIS_SOLAR_DATA_DIR:-/mnt/solar-data/raw}}"
 TABLE="${TABLE:-solar.kp_bronze}"
 FILE="$SRC/gfz_kp_ap_since_1932.txt"

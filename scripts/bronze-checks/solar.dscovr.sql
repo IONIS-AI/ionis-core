@@ -1,4 +1,4 @@
--- solar.dscovr: the bronze acceptance checks (#78:C14), read-only, on FINAL. Format: see run.sh.
+-- solar.dscovr: the December 2026 bronze acceptance checks, read-only, on FINAL. Format: see run.sh.
 -- NOAA revises the feed's last 24 hours and each poll replaces them, so the horizon (run.sh) is a
 -- day before the audit.
 

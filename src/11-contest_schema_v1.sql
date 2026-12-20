@@ -1,6 +1,6 @@
 -- 11-contest_schema_v1.sql — contest.bronze: every QSO: line upstream served
 --
--- BRONZE GETS EVERYTHING (Judge, 2026-09-23). Ingest is packaging. The archive at
+-- BRONZE GETS EVERYTHING (KI7MT, 2026-09-23). Ingest is packaging. The archive at
 -- /mnt/contest-logs/_v2 is upstream's tarball -- the same bytes their sites serve,
 -- kept local so they need not be downloaded again -- and it is never edited. Every
 -- QSO: line in it becomes exactly one row here, good, bad or otherwise:
@@ -25,7 +25,7 @@
 -- removing duplicates -- the same QSO in both stations' logs, a log a publisher
 -- serves under two years -- is silver's job.
 --
--- GRID LOCATORS (Watson, 2026-09-26). bronze stores QSO lines only; a log's GRID-LOCATOR:
+-- GRID LOCATORS (2026-09-26). bronze stores QSO lines only; a log's GRID-LOCATOR:
 -- header is read by contest-ingest solely for the optional -enrich write to
 -- wspr.callsign_grid, and there it accepts 4- or 6-character grids after upper-casing
 -- (so case is never a reason to drop one). An 8- or 10-character header grid is not

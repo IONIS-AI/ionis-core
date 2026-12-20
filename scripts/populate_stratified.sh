@@ -2,7 +2,7 @@
 set -e
 
 # Site configuration and shared defaults. Sourced rather than redeclared: this line
-# used to be CH_HOST="${CH_HOST:-192.168.1.90}" in each of sixteen scripts, so one
+# used to be CH_HOST="${CH_HOST:-<lab address>}" in each of sixteen scripts, so one
 # host's address was the shipped default sixteen times over and a site had sixteen
 # places to change it. ionis-env reads /etc/ionis-core/ionis-core.conf first, so a
 # site sets it once. An explicit CH_HOST in the environment still wins.
@@ -35,17 +35,17 @@ echo ""
 for bi in "${!BANDS[@]}"; do
     band=${BANDS[$bi]}
     bname=${BAND_NAMES[$bi]}
-    
+
     for qi in "${!Q_NUMS[@]}"; do
         qnum=${Q_NUMS[$qi]}
         qlabel=${Q_LABELS[$qi]}
         qcond=${Q_CONDITIONS[$qi]}
-        
+
         slot=$(( bi * 5 + qi + 1 ))
         printf "[%2d/50] Band %d (%s) %s ... " "$slot" "$band" "$bname" "$qlabel"
-        
+
         T0=$(date +%s%N)
-        
+
         clickhouse-client --host "$CH_HOST" --query "
             INSERT INTO wspr.gold_stratified
             SELECT s.snr, s.distance, s.band,
@@ -69,7 +69,7 @@ for bi in "${!BANDS[@]}"; do
             LIMIT 200000
             SETTINGS max_execution_time=600, max_memory_usage=40000000000
         "
-        
+
         T1=$(date +%s%N)
         ELAPSED=$(( (T1 - T0) / 1000000 ))
         TOTAL=$(( TOTAL + 200000 ))

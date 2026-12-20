@@ -5,7 +5,7 @@
 -- Population...: the five *_versions tables: solar-versions (ionis-apps), hourly and as the
 --                backfill from the kept copies. solar.hp30_bronze: solar-hp30-ingest, daily
 --
--- WHY (KI7MT/ki7mt-ai-lab-devel#78:B6). A daily index published for a day is not what a
+-- WHY. A daily index published for a day is not what a
 -- forecaster had on that day: GFZ's Kp is provisional and later definitive, SIDC revises
 -- its sunspot numbers, Penticton corrects flux, and NOAA's planetary Kp is an estimate
 -- that settles over the following hours. The *_bronze tables hold only the latest copy of

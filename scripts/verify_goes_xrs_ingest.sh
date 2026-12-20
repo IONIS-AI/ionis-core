@@ -17,14 +17,14 @@
 #
 # Usage:
 #   scripts/verify_goes_xrs_ingest.sh
-#   CH_HOST=10.60.1.1 SRC=/mnt/solar-data/raw/goes-xrs TABLE=solar.goes_xrs_1m_bronze scripts/verify_goes_xrs_ingest.sh
+#   CH_HOST=<clickhouse-host> SRC=/mnt/solar-data/raw/goes-xrs TABLE=solar.goes_xrs_1m_bronze scripts/verify_goes_xrs_ingest.sh
 #
 # Exit 0 if every satellite and year balances, 1 otherwise.
 
 set -uo pipefail
 
 [ -r /usr/bin/ionis-env ] && . /usr/bin/ionis-env
-CH_HOST="${CH_HOST:-${IONIS_CH_HOST:-10.60.1.1}}"
+CH_HOST="${CH_HOST:-${IONIS_CH_HOST:-localhost}}"
 CH_HOST="${CH_HOST%%:*}"
 SRC="${SRC:-${IONIS_SOLAR_DATA_DIR:-/mnt/solar-data/raw}/goes-xrs}"
 TABLE="${TABLE:-solar.goes_xrs_1m_bronze}"

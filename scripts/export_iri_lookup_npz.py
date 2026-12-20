@@ -29,7 +29,7 @@
 # Usage:
 #   python3 export_iri_lookup_npz.py
 #   python3 export_iri_lookup_npz.py --output /path/to/iri_lookup.npz
-#   CH_HOST=10.60.1.1 python3 export_iri_lookup_npz.py
+#   CH_HOST=<clickhouse-host> python3 export_iri_lookup_npz.py
 #
 # ==============================================================================
 

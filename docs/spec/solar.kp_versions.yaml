@@ -5,8 +5,7 @@ layer: bronze
 status: active
 changed_in: 5.2.0
 summary: 'Every version of GFZ''s Kp and ap for each 3-hour interval, with when we first saw it: provisional,
-  then definitive. The value as of time t is the latest version first seen at or before t (KI7MT/ki7mt-ai-lab-devel#78,
-  B6).'
+  then definitive. The value as of time t is the latest version first seen at or before t.'
 derived_from:
   sources:
   - name: GFZ Potsdam Kp and ap since 1932

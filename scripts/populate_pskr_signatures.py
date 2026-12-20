@@ -21,7 +21,7 @@ Prerequisites:
 
 Usage:
     python populate_pskr_signatures.py
-    CH_HOST=10.60.1.1 python populate_pskr_signatures.py
+    CH_HOST=<clickhouse-host> python populate_pskr_signatures.py
 """
 
 import os

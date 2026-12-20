@@ -21,12 +21,12 @@
 # Databases owned by other repositories are declared below rather than ignored silently.
 # "Not ours" is a claim, and it belongs in the source where it can be argued with.
 #
-#   usage:  scripts/verify_schema_complete.sh [--host 10.60.1.1]
+#   usage:  scripts/verify_schema_complete.sh [--host <clickhouse-host>]
 #   exit:   0 clean · 1 orphans or ghosts found · 2 could not reach ClickHouse
 set -euo pipefail
 
 # Site configuration and shared defaults. Sourced rather than redeclared: this line
-# used to be CH_HOST="${CH_HOST:-192.168.1.90}" in each of sixteen scripts, so one
+# used to be CH_HOST="${CH_HOST:-<lab address>}" in each of sixteen scripts, so one
 # host's address was the shipped default sixteen times over and a site had sixteen
 # places to change it. ionis-env reads /etc/ionis-core/ionis-core.conf first, so a
 # site sets it once. An explicit CH_HOST in the environment still wins.
@@ -40,7 +40,7 @@ SRC="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)/src"
 # unexplained exclusion list is how a real orphan hides in plain sight.
 FOREIGN=(
   'akb'       # fiducial-mesh/core/python/akb/schema/ddl/
-  'messages'  # ki7mt-ai-lab-devel/shared-context/agent-message-queue.sql
+  'messages'  # the lab's message queue, not IONIS data
   'system' 'INFORMATION_SCHEMA' 'information_schema' 'default'
 )
 

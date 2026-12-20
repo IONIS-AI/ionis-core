@@ -9,7 +9,7 @@
 --   - IONIS band code (Int32) computed from the exact frequency in Hz
 --   - Frequency in Hz (UInt64). RBN sends kHz with a tenth (7032.9); Hz keeps it.
 --     Spec 2.0.0. Before it, whole kHz (UInt32) with the tenth dropped; an existing
---     table moves by fleet-ops rbn-reload.yml (reload from the daily files, then swap)
+--     table moves by a reload playbook (reload from the daily files, then swap)
 --   - String for callsigns — RBN calls vary (KM3T-3, W3LPL, BH4RXP)
 --   - 'spot_type' = CSV 'mode' column (CQ/BEACON/DX/NCDXF B) — renamed for clarity
 --   - 'tx_mode' = actual modulation (CW/RTTY/PSK31) — absent in 2009-2010 files

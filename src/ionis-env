@@ -11,7 +11,7 @@
 #   2. /etc/ionis-core/ionis-core.conf, if it exists
 #   3. Built-in defaults
 #
-# HOST-NEUTRALITY (KI7MT/fleet-ops#183, applied here 2026-09-22). The defaults below
+# HOST-NEUTRALITY (applied here 2026-09-22). The defaults below
 # are ONE host's, and this package is published on COPR. A site sets its own in
 # /etc/ionis-core/ionis-core.conf; the package ships that file EMPTY of assignments,
 # so absent or untouched, behaviour is exactly what it was before.
@@ -24,7 +24,7 @@
 #
 # or, for a single run:
 #
-#   CH_HOST=10.60.1.1 bash populate_callsign_grid.sh
+#   CH_HOST=<clickhouse-host> bash populate_callsign_grid.sh
 #
 # ==============================================================================
 
@@ -37,7 +37,7 @@ VERSION="@VERSION@"
 # right there, where the conf is the only way to configure the job. It is wrong here,
 # because every populate script's header documents the one-off form
 #
-#     CH_HOST=10.60.1.1 bash populate_callsign_grid.sh
+#     CH_HOST=<clickhouse-host> bash populate_callsign_grid.sh
 #
 # and a plain CH_HOST=... in the conf would silently beat it. A documented override
 # that does not override is worse than no override.
