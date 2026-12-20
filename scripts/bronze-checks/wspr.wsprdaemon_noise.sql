@@ -1,4 +1,4 @@
--- wspr.wsprdaemon_noise: the bronze acceptance checks (#78:C14), read-only. Format: see run.sh.
+-- wspr.wsprdaemon_noise: the December 2026 bronze acceptance checks, read-only. Format: see run.sh.
 -- Every count is over whole days fetched before the horizon (run.sh).
 
 -- 1. Each logged file holds exactly its logged rows, none rejected; and the table holds no other.

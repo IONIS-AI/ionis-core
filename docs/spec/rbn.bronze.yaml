@@ -53,7 +53,7 @@ defects:
         RBN sends 0.1 kHz (7032.9); the loader truncates to whole kHz on purpose, recorded only in
         a code comment. 67% of spots lose a tenth. band is unaffected. Anything matching RBN spots to
         contest QSO frequencies loses the skimmer's real resolution. Recoverable from the raw files.
-      fix: "frequency in Hz, UInt64 (2.0.0). An existing table is reloaded from the daily files and swapped in (fleet-ops rbn-reload.yml)"
+      fix: "frequency in Hz, UInt64 (2.0.0). An existing table is reloaded from the daily files and swapped in (a reload playbook)"
     - id: OURS-2
       title: 2026-01-01 to 02-18 loaded more than once
       rows: 58078732

@@ -6,13 +6,13 @@
 
 Sep 26, 2026 · @Greg
 
-**Decided, under review.** Design record for the lab's reference-data tier: ADIF enumerations as controlled vocabulary in PostgreSQL, extended by IONIS-AI dimensions, consumed by ClickHouse as dictionaries. Decided unless marked Open. Everything here stands as the design; the few items still open are marked as such, each carrying a recommendation and an owner rather than a question. Patton's adversarial review ran against revisions 16–21 and all 15 of its findings are closed, along with two more it raised during the pass.
+**Decided, under review.** Design record for the lab's reference-data tier: ADIF enumerations as controlled vocabulary in PostgreSQL, extended by IONIS-AI dimensions, consumed by ClickHouse as dictionaries. Decided unless marked Open. Everything here stands as the design; the few items still open are marked as such, each carrying a recommendation and an owner rather than a question. An adversarial review ran against revisions 16–21 and all 15 of its findings are closed, along with two more it raised during the pass.
 
 **The root cause is one thing, not six.** This week produced a grid regex that erased 6.75 billion grid pairs, a solar merge that turned absent readings into fake zeros, a timestamp rounding that collapsed 49 real observations, a success message that reported what it sent rather than what landed, contest headers dropped on ingest, and a DXpedition catalog with grids \~100 km from the island. They were fixed one at a time.
 
 None of them would have existed against a specification. With nothing to build to, every ingester invented its own definition — of what a grid is, of how a missing value differs from a zero, of what a timestamp means, of what "inserted" asserts. The defects are not six failures sharing a shape. They are one failure with six manifestations.
 
-Judge, 2026-09-26: *"Had we put this spec into place 7 months ago, we would not have lost 7 B rows of data."* PSKR collection began 2026-02-10; the erasure ran for the whole seven months.
+KI7MT, 2026-09-26: *"Had we put this spec into place 7 months ago, we would not have lost 7 B rows of data."* PSKR collection began 2026-02-10; the erasure ran for the whole seven months.
 
 So the corrective action is not a better regex or a coordinate column. It is the spec itself — ADIF 3.1.7 plus an IONIS-AI extension covering every field the lab downloads, ingests and stores — and this document is the design record for where it lives.
 
@@ -60,7 +60,7 @@ That framing is what makes a whole class of columns **correct rather than defect
 | Ours to define | 210 | 139 distinct names: **37 radio, 102 solar** |
 | **Total** | **641** | 271 + 146 + 14 + 210 |
 
-Recounted from Bob's `classified.tsv`, where the status codes are mutually exclusive, one per column: I 181, H 90, N 210, M 86, A 39, S 21, C 14. `classified-v2.tsv` is now 644 rows — M rises to 89 on the three added `SWL` rows — and reconciles the same way.
+Recounted from the census `classified.tsv`, where the status codes are mutually exclusive, one per column: I 181, H 90, N 210, M 86, A 39, S 21, C 14. `classified-v2.tsv` is now 644 rows — M rises to 89 on the three added `SWL` rows — and reconciles the same way.
 
 **The IONIS-AI extension is mostly a solar specification.** ADIF covers SFI, K-index and A-index and nothing else — no DSCOVR, no GOES X-ray, no SSN, no IRI. Nobody would have predicted that from the framing of this as a radio-data problem.
 
@@ -357,7 +357,7 @@ Those counts total **824,553** — **309 logs short** of the 824,862 on disk. Th
 
 **The 309-log gap is an open item, not a rounding remark.** A version survey that silently loses 309 files is the same class of defect as everything else in this record — a count reported without a reconciliation. Cause unknown: possibly unreadable or absent headers, possibly files the survey's own walk skipped. It needs explaining before the Cabrillo profile is written, because the profile's coverage claim rests on this survey.
 
-**Reconciled by Bob, 2026-09-26. The gap was in the survey, not the corpus.** **824,715** logs carry a `START-OF-LOG` line and **147** do not have one at line start — some indented, some beginning on another header such as `CONTEST:` (`ja1chy.log`). 824,715 + 147 = **824,862**, exactly the corpus. The earlier 824,553 came from listing only the top 8 version strings out of **45 distinct** ones, so 162 logs were hidden in the tail rather than missing from disk. No files were skipped and none are unreadable.
+**Reconciled 2026-09-26. The gap was in the survey, not the corpus.** **824,715** logs carry a `START-OF-LOG` line and **147** do not have one at line start — some indented, some beginning on another header such as `CONTEST:` (`ja1chy.log`). 824,715 + 147 = **824,862**, exactly the corpus. The earlier 824,553 came from listing only the top 8 version strings out of **45 distinct** ones, so 162 logs were hidden in the tail rather than missing from disk. No files were skipped and none are unreadable.
 
 Cabrillo 2.x and 3.0 differ in header fields and in the QSO line for some contests — a plausible source of several of the seven parser defects already fixed.
 
@@ -376,13 +376,13 @@ Nothing goes into `ionis` until the base data is reconciled. Grid validation aga
 | Never witnessed | 19 | Next pass: contest logs, which see SSB where RBN cannot |
 | Resolved so far | 1 | `E51M` — dates carried year 2014; 5,075 RBN spots prove 2012, zero in 2014 |
 
-Two method lessons worth keeping. **RBN flags need filtering before any one counts as a finding** — 9 of 10 were artifacts of reused callsigns or coverage gaps, which is Bob's caution proved in data. And **RBN cannot witness SSB at all**, nor anything before 2009-02-21, so absence is only suspicious for an operation that should have been machine-decodable.
+Two method lessons worth keeping. **RBN flags need filtering before any one counts as a finding** — 9 of 10 were artifacts of reused callsigns or coverage gaps, which is an earlier caution proved in data. And **RBN cannot witness SSB at all**, nor anything before 2009-02-21, so absence is only suspicious for an operation that should have been machine-decodable.
 
 The `E51M` correction is to `ionis-core/data/dxpedition-catalog.tsv`, not to ClickHouse: the TSV is the source of record and installs to `/usr/share/ionis-core/data/`, so a ClickHouse-only fix is undone by the next reinstall. It is held pending one-at-a-time reconciliation of the remaining lines rather than applied alone. Applied 2026-12-19 with the bronze audit's catalogue fixes (C14-01): one callsign per row, and every GDXF window moved to UTC; see `dxpedition.catalog` OURS-1, OURS-2 and OURS-4.
 
 ## The rest of ADIF's resource zip — for every consumer, not only us
 
-Judge, 2026-09-27: *"We have to think like a Ham Operator, or an Application hitting the local API to get information from the Spec for whatever reason. Enums are #1, but the other files are worth adding to both the tables and API. We aren't the only consumers."* (ionis-core#40.)
+KI7MT, 2026-09-27: *"We have to think like a Ham Operator, or an Application hitting the local API to get information from the Spec for whatever reason. Enums are #1, but the other files are worth adding to both the tables and API. We aren't the only consumers."* (ionis-core#40.)
 
 So the question for each artefact is not *does IONIS-AI need it*, but **would a ham, a logger or an application want it** — and each one gets **a table and an API**.
 
@@ -401,7 +401,7 @@ Per version, **175 files, about 10.8 MB uncompressed** (zip 1.8 MB):
 
 `Entities_<v>.xml` carries **340 `dxccEntity`** elements (exactly `all.json`'s non-deleted entities; the only one `all.json` adds is `0`, "none"), each with `continent` (one of ADIF's 7), a single CQ and a single ITU zone, and `startDate` on 54. It also carries 1,963 `pas` and 33 `sas` elements; their zones are already in ADIF's normative `Primary_Administrative_Subdivision` enumeration, and the only new attribute is `callTemplate` — a **synthetic** callsign pattern the generator fills in, not reference data. The file differs between versions (same size, different SHA-256).
 
-**Not loaded as rows: its values are seeds, not facts** (Watson's review, #41, 2026-09-28). The
+**Not loaded as rows: its values are seeds, not facts** (review, #41, 2026-09-28). The
 file's purpose is to let the generator synthesise one plausible QSO per entity, so each entity gets
 exactly one value of each attribute, whatever the reality:
 
@@ -496,11 +496,11 @@ Four numbers were in circulation for one quantity — 3,745, 3,733, 3,345 and \~
 
 An earlier revision of this record instructed the opposite: *"read the 26 per-enumeration files, not the combined ones, and assert the total."* That instruction would have written **our own derived table into the `adif` schema as though ADIF published it** — breaking the rule stated at the top of this document, that `adif` holds the spec exactly as published and is never edited by us. The schema meant to be the authority would have carried an invention of ours, indistinguishable from spec.
 
-I also filed `adif-mcp#8` asserting the combined files had *omitted* `Country`. The premise was inverted: nothing was missing. Bob established the truth by checking adif.org's published zips rather than reasoning from our own repackaging — which is the method this document argues for, applied to a claim of mine that had already passed two reviews.
+I also filed `adif-mcp#8` asserting the combined files had *omitted* `Country`. The premise was inverted: nothing was missing. We established the truth by checking adif.org's published zips rather than reasoning from our own repackaging — which is the method this document argues for, applied to a claim of mine that had already passed two reviews.
 
 ## No declaration source is authoritative
 
-This emerged from two grid checks going opposite ways, and it changes what the evidence columns are for. Judge has parked the grid reconciliation itself for research; the structural conclusion stands now.
+This emerged from two grid checks going opposite ways, and it changes what the evidence columns are for. KI7MT has parked the grid reconciliation itself for research; the structural conclusion stands now.
 
 | Entry | Catalog | QRZ | The station's own reports | Verdict |
 | --- | --- | --- | --- | --- |
@@ -532,11 +532,11 @@ Compare every declared grid with what the station **itself reported** in our own
 
 **Where that rule collides with the PSKR recovery.** Filling the missing end of 2,805,821,017 PSKR rows from a callsign lookup *is* substitution — the recovery and the rule cannot both be taken at face value. The resolution is per-row provenance, not an exception: a recovered grid is written to a distinct column with its own source and date, never into the field that claims PSKR observed it, and any consumer computing an independent cross-check must be able to exclude derived rows in a single predicate. If the recovery cannot be marked that way per row, it does not proceed.
 
-**Judge's decision, 2026-09-26: a separate table, joined on demand. Bronze is never touched, and the ingester is adjusted accordingly.** That settles it in the strongest direction available — `pskr.bronze` keeps saying only what PSKR reported, and a consumer who wants recovered grids opts in by joining. Nothing can accidentally read a derived grid as an observed one, because it is not in the row.
+**KI7MT's decision, 2026-09-26: a separate table, joined on demand. Bronze is never touched, and the ingester is adjusted accordingly.** That settles it in the strongest direction available — `pskr.bronze` keeps saying only what PSKR reported, and a consumer who wants recovered grids opts in by joining. Nothing can accidentally read a derived grid as an observed one, because it is not in the row.
 
 Four things the recovery table must answer before it is built:
 
-1. **No join key is needed — the recovery is a lookup, not a row-to-row join.** An earlier draft of this section called for a spot ID at ingest so the recovery table could join back to `pskr.bronze`. That was my framing error, and Patton caught what it led to: a spot ID added at ingest never reaches the 2.8 billion historical rows the recovery exists for, and giving them IDs means rewriting stored rows — which the decision above forbids.
+1. **No join key is needed — the recovery is a lookup, not a row-to-row join.** An earlier draft of this section called for a spot ID at ingest so the recovery table could join back to `pskr.bronze`. That was my framing error, and a review caught what it led to: a spot ID added at ingest never reaches the 2.8 billion historical rows the recovery exists for, and giving them IDs means rewriting stored rows — which the decision above forbids.
 
    What the recovery actually asks is *"what grid was this callsign at this moment"*, which is a dimension lookup — the same pattern this record already specifies for DXE. Measured over seven days of `pskr.bronze`: **67,361** distinct callsigns need a TX grid, and of the callsigns that do report one, **75,099 of 76,145 — 98.6% — report exactly one**, with 934 reporting two and 112 reporting three or more.
 
@@ -547,7 +547,7 @@ Four things the recovery table must answer before it is built:
 
 ## Future-proofing grids — one contract, both paths
 
-Judge, 2026-09-26: *"We need to future proof PSKR and DXE's against bad grids, however that can be done."*
+KI7MT, 2026-09-26: *"We need to future proof PSKR and DXE's against bad grids, however that can be done."*
 
 PSKR and DXE fail on grids in opposite directions, which is why one contract is the right answer rather than two fixes. **PSKR is high-volume machine ingest that destroyed well-formed grids** because a regex was stricter than the standard. **DXE is low-volume curated data that preserved malformed facts** because a human typed a grid nobody could check. A gate that only validates syntax catches the first and misses the second; a gate that only checks geography catches the second and misses the first.
 
@@ -589,7 +589,7 @@ The asymmetry is the point. For PSKR the contract is **one validator called at i
 
 ## Decisions taken here, and the tasks they leave
 
-Each item below was an open question in the first draft. Every one now carries a decision and an owner. **Nothing in this section is waiting on Judge** — they are engineering calls that belong to whoever owns the surface, or they are tasks with a name against them.
+Each item below was an open question in the first draft. Every one now carries a decision and an owner. **Nothing in this section is waiting on KI7MT** — they are engineering calls that belong to whoever owns the surface, or they are tasks with a name against them.
 
 ### Where the source of truth lives, in git terms
 
@@ -597,25 +597,25 @@ The TSV is currently the SOT and it is version-controlled. Moving to PG-1 moves 
 
 The working proposal was "Postgres is the working master, and every change dumps back to a file in git." That **creates two masters**, and a proposal with two masters is not yet a decision. It needs three answers: which side wins when they drift, what detects the drift, and on what cadence. The foreign-key and versioning proposals above all assume this resolved.
 
-**Decided: PostgreSQL is the master. Git holds a read-only export, not a second copy of the truth.** Every change dumps to a file in git, and CI diffs a fresh dump against the committed file and fails on any drift. That resolves the two-masters objection rather than living with it — git is the audit trail and the rebuild path, and it has no authority to disagree. When the dump and the file differ, the dump is right and the failing CI job is the detector. Owner: Watson to specify the export and the CI check; Bob to wire it.
+**Decided: PostgreSQL is the master. Git holds a read-only export, not a second copy of the truth.** Every change dumps to a file in git, and CI diffs a fresh dump against the committed file and fails on any drift. That resolves the two-masters objection rather than living with it — git is the audit trail and the rebuild path, and it has no authority to disagree. When the dump and the file differ, the dump is right and the failing CI job is the detector. Owner: the IONIS team, to specify the export and the CI check; Bob to wire it.
 
 ### Which ADIF version a lookup selects, and whether rows re-pin
 
 From the versioning section: two coexisting versions means every ClickHouse join must name one, and every `ionis` row is pinned to one. The questions were whether a lab-wide current pointer exists, is re-pinning triggered by a release or by a migration, and what happens to a row referencing a value 3.1.8 retires.
 
-**Decided: one lab-wide current-version pointer. Rows pin at write, and re-pin only by explicit migration.** A ClickHouse join reads the pointer rather than naming a version per query, so there is one place to change and one answer at any moment. A row keeps the `adif_version` it was written against; nothing re-pins silently. A release that retires a value some `ionis` row references does not cascade — it raises a migration, which is a reviewed change with a diff, exactly as the versioning section argues. Owner: Watson to specify; Bob to implement the pointer.
+**Decided: one lab-wide current-version pointer. Rows pin at write, and re-pin only by explicit migration.** A ClickHouse join reads the pointer rather than naming a version per query, so there is one place to change and one answer at any moment. A row keeps the `adif_version` it was written against; nothing re-pins silently. A release that retires a value some `ionis` row references does not cascade — it raises a migration, which is a reviewed change with a diff, exactly as the versioning section argues. Owner: the IONIS team, to specify; Bob to implement the pointer.
 
 ### Who writes
 
-Consumers read. But validated grids and reconciled dates must be written by a human or by Watson, which means either an authenticated write path in the API or direct PG access for the editor. Read-only API plus editor-writes-to-PG is simpler and keeps the API surface small.
+Consumers read. But validated grids and reconciled dates must be written by a person or an agent, which means either an authenticated write path in the API or direct PG access for the editor. Read-only API plus editor-writes-to-PG is simpler and keeps the API surface small.
 
-**Decided: read-only API, and the editor writes directly to PG.** It keeps the API surface small and puts no write path on the internet-facing side. Owner: Watson to specify the editor's write path; Bob to provision its PG role.
+**Decided: read-only API, and the editor writes directly to PG.** It keeps the API surface small and puts no write path on the internet-facing side. Owner: the IONIS team, to specify the editor's write path; Bob to provision its PG role.
 
 ### The IONIS-AI spec document
 
 Our own document defining which fields we add, which ADIF value each builds on, and which ADIF version it tracks. It belongs in `ionis-core` beside the DDL, and it is the artifact that makes *"ADIF 3.1.7 + IONIS-AI extension"* a claim someone can check rather than a label.
 
-**Not a decision — a task. Owner: Watson.** This document is the design record; the spec is the separate normative artifact it argues for, and writing it is scheduled work, not a question.
+**Not a decision — a task. Owner: the IONIS team.** This document is the design record; the spec is the separate normative artifact it argues for, and writing it is scheduled work, not a question.
 
 ### WSPR frequency precision
 
@@ -627,26 +627,26 @@ Our own document defining which fields we add, which ADIF value each builds on, 
 
 The sharper consequence: **239,246,047 rows store frequency `0`**, because every band below 1 MHz truncates to zero. 630 m and 2200 m do not merely lose precision, they lose their frequency entirely — and `0` is indistinguishable from a missing reading, which is the sentinel defect this record bans. Recovering it requires a reload from the raw archive; nothing in the stored column can be repaired in place.
 
-**Done 2026-09-26 — Watson ran it.** One raw archive file settled it: the source carries full decimal MHz, so the truncation is ours. The follow-on is no longer a check but a reload, and it belongs to the WSPR bronze work rather than to this record.
+**Done 2026-09-26.** One raw archive file settled it: the source carries full decimal MHz, so the truncation is ours. The follow-on is no longer a check but a reload, and it belongs to the WSPR bronze work rather than to this record.
 
 ### The 309-log Cabrillo survey gap
 
 Carried from the Cabrillo section: 824,553 counted against 824,862 on disk. Needs a cause, not a reconciliation by rounding.
 
-**Closed 2026-09-26.** Bob reconciled it to the log: 824,715 with a `START-OF-LOG` line plus 147 without one at line start equals 824,862. The shortfall was a truncated version listing — 45 distinct version strings exist and only the top 8 were shown — not lost files.
+**Closed 2026-09-26.** We reconciled it to the log: 824,715 with a `START-OF-LOG` line plus 147 without one at line start equals 824,862. The shortfall was a truncated version listing — 45 distinct version strings exist and only the top 8 were shown — not lost files.
 
-**Not a decision — a task. Owner: Bob.** The survey walk is his, so the answer is whether the 309 are unreadable headers or files the walk skipped. The Cabrillo profile does not cite these counts until it is known.
+**Not a decision — a task. Owner: the IONIS team.** The survey walk is ours, so the answer is whether the 309 are unreadable headers or files the walk skipped. The Cabrillo profile does not cite these counts until it is known.
 
 ### Open tasks, with owners
 
-No item in this table needs a decision. Each has a name against it and closes on work, not on a call from Judge.
+No item in this table needs a decision. Each has a name against it and closes on work, not on a call from KI7MT.
 
 | Task | Owner | State |
 | --- | --- | --- |
-| WSPR raw-archive precision check | Watson | **Done 2026-09-26.** Archive carries decimal MHz; truncation is ours. Leaves a *reload*, owned by the WSPR bronze work |
-| 309-log Cabrillo survey gap | Bob | **Done 2026-09-26.** 824,715 + 147 = 824,862; 45 version strings, 8 listed |
-| New census status code for the three `SWL` rows | Bob | Open — `classified-v2.tsv` must stop coding a correct-ADIF-field-we-lack as `M`, the mutated defect list |
-| The IONIS-AI spec document | Watson | Open — the normative spec in `ionis-core` beside the DDL, with requirement IDs this record can cite |
+| WSPR raw-archive precision check | IONIS team | **Done 2026-09-26.** Archive carries decimal MHz; truncation is ours. Leaves a *reload*, owned by the WSPR bronze work |
+| 309-log Cabrillo survey gap | IONIS team | **Done 2026-09-26.** 824,715 + 147 = 824,862; 45 version strings, 8 listed |
+| New census status code for the three `SWL` rows | IONIS team | Open — `classified-v2.tsv` must stop coding a correct-ADIF-field-we-lack as `M`, the mutated defect list |
+| The IONIS-AI spec document | IONIS team | Open — the normative spec in `ionis-core` beside the DDL, with requirement IDs this record can cite |
 | Existing invalid grids | — | Nothing to do. They were blanked, not flagged, so there is no flag to backfill from. **The history is lossy and stays lossy** |
 
 One thing deliberately absent from that table: the shared grid validator, the spot ID at ingest and the `entity_bounds` dimension are **build work**, not design decisions. This record specifies them; it does not carry their status. They are tracked as:
@@ -659,20 +659,20 @@ One thing deliberately absent from that table: the shared grid validator, the sp
 
 ## Record provenance
 
-Participants: Judge, Bob, Watson. Adversarial review: Patton, 15 findings tagged P1–P3, raised against the previous HTML version of this record and carried here as anchored comments.
+Participants: KI7MT and the IONIS team. Adversarial review: 15 findings tagged P1–P3, raised against the previous HTML version of this record and carried here as anchored comments.
 
 Catalog backups taken before any reconciliation: `dxpedition-catalog.20260926T154821Z.tsv` and `dxpedition.catalog_backup_20260926T154821Z`.
 
 ## Work order and open items
 
-Order (Judge, 2026-09-26): this spec, then the PG-1 database initialised from it, then the remaining source work. Status is tracked in GitHub, IONIS-AI/ionis-apps#42 and its children. This section replaces the retired Bronze Work Queue page.
+Order (KI7MT, 2026-09-26): this spec, then the PG-1 database initialised from it, then the remaining source work. Status is tracked in GitHub, IONIS-AI/ionis-apps#42 and its children. This section replaces the retired Bronze Work Queue page.
 
 | Item | Status | Tracked in |
 | --- | --- | --- |
 | ADIF tier on PG-1: `adif` schema, 3.1.6 and 3.1.7 loaded, current version 3.1.7 | Built and tested; awaiting review, database onboarding and load | ionis-core#33 |
 | The rest of ADIF's zip: `release_file`, `test_qso`; the `ionis` derived views; their API | Specified (this record); loader, views and API to build | ionis-core#40 |
 | `ionis-db-init` creates and validates schemas from this spec, ClickHouse and PostgreSQL | Requirement; not yet written into this record | this record |
-| PSKR P8 conformance check (Watson) | Not run | ionis-apps#37 |
+| PSKR P8 conformance check | Not run | ionis-apps#37 |
 | RBN archive-to-bronze audit, then keep every record | After spec and database init | ionis-apps#38 |
 | Contest download: scheduled or manual | After spec and database init | ionis-apps#40 |
 

@@ -5,7 +5,7 @@ layer: bronze
 status: active
 changed_in: 5.2.0
 summary: Every version of GFZ's Hp30 and ap30 for each 30-minute interval, with when we first saw it. GFZ's
-  D flag is reserved, so revisions are visible only here (#78, B6).
+  D flag is reserved, so revisions are visible only here.
 derived_from:
   sources:
   - name: GFZ Hp30 and ap30 complete series

@@ -7,7 +7,7 @@ changed_in: 5.2.0
 summary: 'Every version of each Penticton 10.7 cm flux measurement, with when we first saw it. Penticton has
   no definitive flag; a correction is a new version. A measurement is (observed_at, julian, carrington): Penticton
   has published two readings in one rounded hour 49 times, and 13 with the same julian too. The value as of
-  time t is the latest version first seen at or before t (#78, B6).'
+  time t is the latest version first seen at or before t.'
 derived_from:
   sources:
   - name: Penticton 10.7 cm flux table

@@ -6,13 +6,16 @@ rule changes.
 
 ## Unreleased
 
-The last bronze re-audit (#78, C14, 2026-12-19): wspr.wsprdaemon_raw SOURCE-4 gave 2025-05-04 as the
+Editorial, no change to any table: references to the lab's private tracker, repositories,
+hosts and team members removed from table summaries and defect text.
+
+The last bronze re-audit (2026-12-19): wspr.wsprdaemon_raw SOURCE-4 gave 2025-05-04 as the
 start of both band_m 9999 groups. 13.555 MHz starts 2022-05-10 and 40.68 MHz 2023-03-07; 704,896 of
 the 2,052,510 rows are before 2025-05-04. A check in scripts/bronze-checks/ counts them by group and
 side of that date. rbn.bronze SOURCE-1 notes the short and letters-only calls the silver rule also
 catches.
 
-The final bronze re-audit (#78, C14, 2026-12-19): three counts and descriptions corrected, each with
+The final bronze re-audit (2026-12-19): three counts and descriptions corrected, each with
 a check in scripts/bronze-checks/.
 - rbn.bronze SOURCE-1 (C14-R1): the junk station calls come from 44 skimmers, not one; 85,222 padded
   calls from 26 of them, and 1,443 with other characters and no space.
@@ -25,7 +28,7 @@ a check in scripts/bronze-checks/.
   longitudes), wspr.wsprdaemon_noise SOURCE-3 (the three servers of the 2024-10 fetch), and
   solar.dscovr's NCEI comparison (its window, and the Bz figures at +2 minutes).
 
-The bronze re-audit (#78, C14, 2026-12-19): every anomaly it found in the five failing tables is
+The bronze re-audit (2026-12-19): every anomaly it found in the five failing tables is
 recorded or given a silver rule, and scripts/bronze-checks/ reruns its checks against these figures.
 Every count is measured on 2026-12-19 on the data before each table's horizon in run.sh.
 - pskr.capture_bronze: OURS-5 now holds all 77 gaps in which the feed's sequence advanced and the
@@ -47,7 +50,7 @@ Every count is measured on 2026-12-19 on the data before each table's horizon in
   -1,000. SOURCE-7 to -9, new: the 47 empty days and 1,242 empty hours, unnamed band labels, overload
   counts a billion or more. SOURCE-6 adds 21,206 locators of the right length that aren't Maidenhead.
 
-The bronze acceptance audit (KI7MT/ki7mt-ai-lab-devel#78, C14). Major: the meaning of
+The bronze acceptance audit. Major: the meaning of
 wspr.wsprdaemon_raw `code` and `band` now depends on the row's day.
 - wspr.wsprdaemon_raw (C14-05): WsprDaemon changed its format in 2025, and the contract described
   only the old one. From 2025-01-09 `code` is WsprDaemon's own mode number (2 is WSPR-2, not
@@ -76,7 +79,7 @@ wspr.wsprdaemon_raw `code` and `band` now depends on the row's day.
   SIDC publishes the daily series monthly, as a minimum date; solar.dscovr (C14-07) under 25 minutes, one 15-minute
   poll plus NOAA's lag.
 
-WsprDaemon's servers disagree (KI7MT/ki7mt-ai-lab-devel#78, C3). Patch: the cause of two defects
+WsprDaemon's servers disagree. Patch: the cause of two defects
 corrected.
 - wspr.wsprdaemon_raw SOURCE-10 and wspr.wsprdaemon_noise SOURCE-2 were read as WsprDaemon removing
   rows after we fetched. Counting every day on all three servers shows otherwise: for 2026-04-19 to
@@ -88,7 +91,7 @@ corrected.
   kept in raw history/. June's server-more days, where all three agree on a copy lacking a few of
   our rows, go the same way (raw SOURCE-8, noise SOURCE-1).
 
-WsprDaemon against its servers (KI7MT/ki7mt-ai-lab-devel#78, C3). Minor: three new defects.
+WsprDaemon against its servers. Minor: three new defects.
 - wspr.wsprdaemon_raw SOURCE-10, new: 13 days WsprDaemon now holds 613,910 fewer spots of than it
   served us (12 days of May 2026 and 12-07), each day's counts listed; our files are kept.
 - wspr.wsprdaemon_noise SOURCE-2, new: 9 days it now holds 114,120 fewer noise rows of (late April
@@ -97,14 +100,14 @@ WsprDaemon against its servers (KI7MT/ki7mt-ai-lab-devel#78, C3). Minor: three n
   (-verify) and the days the server holds more of fetched again (-refetch, ionis-apps 4.27.0),
   not "no second fetch".
 
-pskr standby captures (KI7MT/ki7mt-ai-lab-devel#78, C13). Minor: new values.
+pskr standby captures. Minor: new values.
 - pskr.capture_bronze and pskr.capture_ingest_log `file_path` may name a standby capture's file,
   `../<standby folder>/...`; from those only the messages the table lacked are loaded, and the load
   log's `rejects` says why each other line was not (`in_capture_already`, `standby_event`, `no_sq`).
 - `scripts/verify_pskr_capture_ingest.sh` checks standby files against their load-log rows (section
   1b) instead of line for line, which they cannot meet; capture files are checked as before.
 
-pskr gaps counted (KI7MT/ki7mt-ai-lab-devel#78, C5 and C9). Minor: two new defects.
+pskr gaps counted. Minor: two new defects.
 - pskr.bronze OURS-3 (2026-02-25) measured from its files and counted over a stated window: about
   13.06 million spots never recorded, not 10 million.
 - pskr.bronze OURS-6, new: 2026-05-07 18:28 to 05-08 01:33, the collector stalled; about 10.17 million
@@ -112,7 +115,7 @@ pskr gaps counted (KI7MT/ki7mt-ai-lab-devel#78, C5 and C9). Minor: two new defec
 - pskr.capture_bronze OURS-4, new: 2026-12-10, 93 s received by no capture (about 38,100 messages; sq
   is 99.1% dense, so a range is not a count); the 53,661 a second capture received are loaded, from a read-only file named with its SHA-256.
 
-solar.dscovr OURS-1 (KI7MT/ki7mt-ai-lab-devel#78, C6). Patch: counts and wording.
+solar.dscovr OURS-1. Patch: counts and wording.
 - OURS-1 measured again (12,510 rows written before 4.4.0, per column), its cause stated, and its fix
   changed: NULL restored by ionis-apps `dscovr-ingest -null-false-zeros`, the rows as they were kept
   first. The NCEI archive is no longer to be written into this table.
@@ -122,7 +125,7 @@ solar.dscovr OURS-1 (KI7MT/ki7mt-ai-lab-devel#78, C6). Patch: counts and wording
 
 ## 5.2.0 (2026-12)
 
-The writer of the versions tables, as the ionis-apps change built it (KI7MT/ki7mt-ai-lab-devel#78,
+The writer of the versions tables, as the ionis-apps change built it (
 B6). Minor: a new planned target (one hourly writer in place of five per-feed ones).
 - The writer of all five versions tables is ionis-apps `solar-versions`, one program reading the
   kept copies in fetch order (hourly at :50; the backfill is the same program), not the bronze
@@ -137,7 +140,7 @@ B6). Minor: a new planned target (one hourly writer in place of five per-feed on
 
 ## 5.1.0 (2026-12)
 
-Solar values as of when we first saw them (KI7MT/ki7mt-ai-lab-devel#78, B6). A daily index joined
+Solar values as of when we first saw them. A daily index joined
 by date leaks later revisions into training rows (HamSCI's review of the V28 plan); these tables keep
 every version with its first-seen fetch time. Minor: new tables.
 - New solar.kp_versions, solar.sfi_versions, solar.ssn_versions, solar.hp30_versions and
@@ -164,7 +167,7 @@ every version with its first-seen fetch time. Minor: new tables.
 
 ## 5.0.0 (2026-12)
 
-wspr.bronze is the table wspr-reload builds (KI7MT/ki7mt-ai-lab-devel#78), swapped in for the
+wspr.bronze is the table wspr-reload builds swapped in for the
 old one. Major: frequency's meaning changes from whole MHz to Hz.
 - wspr.bronze: 19 columns. `frequency` is Hz; new `frequency_precision` ('Hz', or 'MHz' for
   the 26,501 rows from the 2026-05 export) and `source` (the input the row came from);
@@ -273,7 +276,7 @@ From comparing a fresh wspr.live refetch (508 days: 2025-01-01..2026-05-21, 2026
 
 ## 4.1.0 (2026-12)
 
-From a Codex review:
+From an independent review:
 - wspr.wsprdaemon_raw **SOURCE-7 (new):** 23 spots start off their mode's transmission grid (15
   WSPR-2 and 4 FST4W-120 on odd minutes, 4 FST4W-300 at :01 or :03); reject from silver.
 - wspr.wsprdaemon_raw `time`: a whole minute within the file's UTC day, on the mode's grid (even
@@ -314,7 +317,7 @@ time, with WsprDaemon's value kept as `wd_ingested_at`. Nothing read the table y
   empty until the WsprDaemon downloader keeps its files.
 - **New wspr.wsprdaemon_ingest_log:** one row per file, with reconciliation from the file's own
   Parquet footer (rows_read = row_count, nothing rejected).
-An existing table moves by fleet-ops `wsprdaemon-reload.yml`: the files are reloaded beside the live
+An existing table moves by a reload playbook (`wsprdaemon-reload.yml`): the files are reloaded beside the live
 table, compared day by day, then swapped in.
 
 ## 3.1.0 (2026-12)
@@ -327,7 +330,7 @@ table, compared day by day, then swapped in.
   is corrected to 106,991,392.
 - pskr.capture_ingest_log records reconciliation for every load: one row per line, so rows_read =
   row_count with no rejects.
-An existing table moves by fleet-ops `pskr-capture-reload.yml`: the capture files are reloaded beside
+An existing table moves by a reload playbook (`pskr-capture-reload.yml`): the capture files are reloaded beside
 the live tables, compared file by file, then swapped in.
 
 ## 3.0.0 (2026-12)
@@ -352,7 +355,7 @@ integer in every row, has to change.
   did not; src/51 adds it to an existing table.
 - contest.log_metadata `contest` is upper-cased, and empty when the log has no CONTEST header.
 - contest.bronze: an empty `patches` names no change; whitespace between fields is not kept.
-An existing database moves by fleet-ops `contest-reload.yml`: the archive is reloaded beside the live
+An existing database moves by a reload playbook (`contest-reload.yml`): the archive is reloaded beside the live
 tables, compared file by file, then swapped in.
 
 ## 2.0.0 (2026-12)
@@ -360,7 +363,7 @@ tables, compared file by file, then swapped in.
 **Major: rbn.bronze changes two columns' meaning.**
 - `frequency` UInt32 whole kHz → **UInt64 Hz**, so RBN's tenth of a kHz is kept (OURS-1).
 - `speed` UInt16 → **Int16**, so a negative speed is kept as sent instead of 0 (OURS-3).
-src/10 creates the new layout. An existing table moves by fleet-ops `rbn-reload.yml`: every daily
+src/10 creates the new layout. An existing table moves by a reload playbook (`rbn-reload.yml`): every daily
 file is reloaded into a table beside it, compared day by day, then swapped in. Readers of
 rbn.bronze.frequency that expect kHz divide by 1000 (populate_dxpedition_paths.sh does, by the
 column's type).

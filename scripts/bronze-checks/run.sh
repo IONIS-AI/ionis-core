@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# The bronze acceptance checks (#78:C14), read-only, one SQL file per table.
+# The December 2026 bronze acceptance checks, read-only, one SQL file per table.
 #
 #   scripts/bronze-checks/run.sh [table ...]        all tables when none is named
 #

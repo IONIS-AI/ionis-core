@@ -856,7 +856,7 @@ MergeTree, partitioned by `toYYYYMM(rx)`, ordered by `(file_path, line_no)`.
 | OURS-2 | a negative t_tx wraps to 2106 | 1 | the feed sent -15; an unsigned DateTime wrapped it | a time DateTime can't hold is NULL with the value in extra, never wrapped (3.1.0); the row is reloaded so |
 | OURS-3 | ingested_at has no column comment |  |  | added in src/50 (3.1.0); the reload builds the table from it |
 | OURS-4 | a 93-second gap on 2026-12-10, counted by sq |  | The capture host was restarted for an OS update. Its capture stopped at 11:22:57.36 (last sq 75780272665) and resumed at 11:26:37.37 (first sq 75780365218). The feed's sq is not dense: either side of the gap 99.1% of numbers carry a message, so a range is not a count. A second capture on another machine, started beforehand, received 53,661 messages in sq 75780272666 to 75780326771 (11:23:01 to 11:25:04), kept raw apart from the capture files; its other 78,915 are all in this table. Its network went through the restarted host, so it dropped too: sq 75780326772 to 75780365217 (11:25:04.31 to 11:26:37.34, 93 s, a range 38,446 wide) were received by neither, about 38,100 messages at that density | The second capture's 53,661 messages are loaded (2026-12-16) from its file, sha256 c649d4fbf58f393ac4daa0dabe143434a09f13564920722d05738ed6e264e817, kept read-only in a raw folder beside the capture root, which their file_path names; the 78,915 it shares with this table were left out by sq, and its 13 connection events too, as its pskr.capture_ingest_log row records. The rest is a stated gap. For planned work, capture is to move to a standby machine whose network does not go through the capture host |
-| OURS-5 | gaps in which PSK Reporter sent and the capture received nothing, 2026-09-27 to 12-17 | a sequence range of 7,482,487 across 77 gaps; at the 99% density seen near OURS-4, about 7.4 million messages | 2026-12-17 16:39:48 to 18:56:10, sq range 3,825,122: the broker stopped delivering on our subscription while the connection stayed up (keepalive passing, no connection_lost), and the capture wrote "silent" at 16:44:50 and waited until delivery came back by itself. 2026-11-15 16:31:45 to 17:30:27, 2,382,391. 2026-10-30 10:19:26 to 10:41:30, 507,329. 2026-10-23 20:26 to 21:57, four gaps, 207,931. Daily at 05:50 from 2026-09-27 to 10-14, 18 gaps of 1.5 to 5 minutes, 3,681 to 33,990 each, 243,385 in all; none since. And 52 shorter gaps of 1 to 2 minutes, 2 to 71,348 each, 316,329 in all, most of them between 20 and 31 minutes past an hour, from 09-28 to 12-02 (date, last and next receipt UTC, sq range): 09-28 20:20-20:21 (570); 09-30 00:24-00:25 (86); 09-30 13:23-13:24 (3); 09-30 16:50-16:52 (2015); 09-30 19:30-19:31 (1010); 09-30 21:27-21:28 (7754); 10-01 18:22-18:23 (348); 10-02 14:22-14:23 (108); 10-03 11:27-11:29 (2004); 10-03 12:27-12:29 (2049); 10-03 21:22-21:24 (2186); 10-03 22:27-22:28 (2004); 10-03 23:20-23:22 (29); 10-04 00:28-00:30 (353); 10-04 11:24-11:26 (759); 10-04 11:41-11:43 (663); 10-04 12:28-12:29 (1007); 10-04 13:29-13:30 (2011); 10-04 14:26-14:28 (524); 10-04 15:27-15:28 (1115); 10-04 16:31-16:32 (1004); 10-04 18:31-18:32 (3044); 10-04 19:22-19:23 (96); 10-04 20:27-20:28 (2053); 10-06 02:48-02:49 (20071); 10-07 05:25-05:26 (3603); 10-09 17:21-17:23 (17); 10-09 20:50-20:51 (1128); 10-10 09:29-09:30 (17); 10-10 21:20-21:21 (60); 10-11 13:22-13:24 (160); 10-11 17:23-17:24 (821); 10-11 20:23-20:24 (9); 10-11 21:22-21:23 (1283); 10-11 22:20-22:21 (65); 10-12 11:31-11:32 (1021); 10-13 18:22-18:23 (590); 10-13 19:22-19:23 (127); 10-13 20:20-20:22 (2); 10-13 23:20-23:22 (23); 10-14 04:16-04:17 (12946); 10-14 13:32-13:34 (4888); 10-14 17:23-17:25 (1024); 10-14 22:19-22:21 (46); 10-16 23:17-23:20 (6622); 10-19 19:11-19:13 (71348); 10-25 16:21-16:23 (23346); 10-29 09:21-09:23 (50664); 11-04 00:30-00:32 (10191); 11-13 01:39-01:42 (50340); 11-27 22:27-22:30 (1037); 12-02 04:20-04:22 (22085). The causes of all but 12-17 are not known: the capture recorded no events before #78:A4 added them. No standby capture ran in any of these windows (the standby runs only for planned work), so none can be filled | For 12-17's cause, pskr-capture restarts for a fresh client and subscription when the feed is silent for 5 minutes with the connection up (ionis-apps 4.29.0). The gaps are stated, not filled; silver reads a gap as no observation |
+| OURS-5 | gaps in which PSK Reporter sent and the capture received nothing, 2026-09-27 to 12-17 | a sequence range of 7,482,487 across 77 gaps; at the 99% density seen near OURS-4, about 7.4 million messages | 2026-12-17 16:39:48 to 18:56:10, sq range 3,825,122: the broker stopped delivering on our subscription while the connection stayed up (keepalive passing, no connection_lost), and the capture wrote "silent" at 16:44:50 and waited until delivery came back by itself. 2026-11-15 16:31:45 to 17:30:27, 2,382,391. 2026-10-30 10:19:26 to 10:41:30, 507,329. 2026-10-23 20:26 to 21:57, four gaps, 207,931. Daily at 05:50 from 2026-09-27 to 10-14, 18 gaps of 1.5 to 5 minutes, 3,681 to 33,990 each, 243,385 in all; none since. And 52 shorter gaps of 1 to 2 minutes, 2 to 71,348 each, 316,329 in all, most of them between 20 and 31 minutes past an hour, from 09-28 to 12-02 (date, last and next receipt UTC, sq range): 09-28 20:20-20:21 (570); 09-30 00:24-00:25 (86); 09-30 13:23-13:24 (3); 09-30 16:50-16:52 (2015); 09-30 19:30-19:31 (1010); 09-30 21:27-21:28 (7754); 10-01 18:22-18:23 (348); 10-02 14:22-14:23 (108); 10-03 11:27-11:29 (2004); 10-03 12:27-12:29 (2049); 10-03 21:22-21:24 (2186); 10-03 22:27-22:28 (2004); 10-03 23:20-23:22 (29); 10-04 00:28-00:30 (353); 10-04 11:24-11:26 (759); 10-04 11:41-11:43 (663); 10-04 12:28-12:29 (1007); 10-04 13:29-13:30 (2011); 10-04 14:26-14:28 (524); 10-04 15:27-15:28 (1115); 10-04 16:31-16:32 (1004); 10-04 18:31-18:32 (3044); 10-04 19:22-19:23 (96); 10-04 20:27-20:28 (2053); 10-06 02:48-02:49 (20071); 10-07 05:25-05:26 (3603); 10-09 17:21-17:23 (17); 10-09 20:50-20:51 (1128); 10-10 09:29-09:30 (17); 10-10 21:20-21:21 (60); 10-11 13:22-13:24 (160); 10-11 17:23-17:24 (821); 10-11 20:23-20:24 (9); 10-11 21:22-21:23 (1283); 10-11 22:20-22:21 (65); 10-12 11:31-11:32 (1021); 10-13 18:22-18:23 (590); 10-13 19:22-19:23 (127); 10-13 20:20-20:22 (2); 10-13 23:20-23:22 (23); 10-14 04:16-04:17 (12946); 10-14 13:32-13:34 (4888); 10-14 17:23-17:25 (1024); 10-14 22:19-22:21 (46); 10-16 23:17-23:20 (6622); 10-19 19:11-19:13 (71348); 10-25 16:21-16:23 (23346); 10-29 09:21-09:23 (50664); 11-04 00:30-00:32 (10191); 11-13 01:39-01:42 (50340); 11-27 22:27-22:30 (1037); 12-02 04:20-04:22 (22085). The causes of all but 12-17 are not known: the capture recorded no events before they were added on 2026-12-17. No standby capture ran in any of these windows (the standby runs only for planned work), so none can be filled | For 12-17's cause, pskr-capture restarts for a fresh client and subscription when the feed is silent for 5 minutes with the connection up (ionis-apps 4.29.0). The gaps are stated, not filled; silver reads a gap as no observation |
 | OURS-6 | a standby load logged its connection events as bridge_event | 1 | The 2026-12-16 load of the 12-10 standby file (OURS-4) recorded its 13 connection events under the reject reason bridge_event; the loader has since named them standby_event, which is what pskr.capture_ingest_log's contract lists | none to the data: the row stands as logged, and bridge_event reads as standby_event |
 
 ### Defects: source (garbage in, handled by curation)
@@ -1209,7 +1209,7 @@ MergeTree, partitioned by `toYYYYMM(timestamp)`, ordered by `(timestamp, band, d
 
 | Id | Defect | Rows | Detail | Fix |
 |---|---|--:|---|---|
-| OURS-1 | frequency drops RBN's tenth of a kHz | 1,586,796,704 | RBN sends 0.1 kHz (7032.9); the loader truncates to whole kHz on purpose, recorded only in a code comment. 67% of spots lose a tenth. band is unaffected. Anything matching RBN spots to contest QSO frequencies loses the skimmer's real resolution. Recoverable from the raw files. | frequency in Hz, UInt64 (2.0.0). An existing table is reloaded from the daily files and swapped in (fleet-ops rbn-reload.yml) |
+| OURS-1 | frequency drops RBN's tenth of a kHz | 1,586,796,704 | RBN sends 0.1 kHz (7032.9); the loader truncates to whole kHz on purpose, recorded only in a code comment. 67% of spots lose a tenth. band is unaffected. Anything matching RBN spots to contest QSO frequencies loses the skimmer's real resolution. Recoverable from the raw files. | frequency in Hz, UInt64 (2.0.0). An existing table is reloaded from the daily files and swapped in (a reload playbook) |
 | OURS-2 | 2026-01-01 to 02-18 loaded more than once | 58,078,732 | 2026-01-01 to 02-12 is held three times, 02-13 to 02-18 twice. The load log keeps one row per file and each reload replaced the previous record, so the log can't show it happened. | the reload holds each day once. rbn-ingest now refuses a file whose time range the table already holds without a log record: the old --full meant to drop the day first but looked for rbndata-YYYYMMDD.zip, which RBN files are not called, so it never dropped anything |
 | OURS-3 | a negative speed is stored as 0 |  | the source value is lost | speed Int16, kept as sent (2.0.0), with the reload |
 | OURS-4 | the DDL calls the truncated frequency "RBN native" |  | RBN's native form has tenths | corrected in src/10 (2.0.0) |
@@ -1692,9 +1692,9 @@ ReplacingMergeTree(updated_at), partitioned by `none`, ordered by `(date, time)`
 
 | Id | Defect | Rows | Detail | Fix |
 |---|---|--:|---|---|
-| OURS-1 | 0 stored for missing before 2026-09-24 | 12,510 | dscovr-ingest 4.3.2 and earlier wrote the feed's null as 0 into a column that couldn't hold NULL; 4.4.0 (installed 2026-09-24 05:24:57 UTC) stores NULL. Rows written before then (measured 2026-12-16), 2026-02-14 to 2026-09-23: speed 7,046, density 6,430 and temperature 7,631 zeros; Bt 4,947 zeros, each with all three components 0. A Bz of 0 with Bt above 0 is a reading, not this | dscovr-ingest -null-false-zeros (ionis-apps, #78:C6) restores NULL where the feed sent null: each plasma 0, and Bt with its components where all four are 0. The rows as they were are kept first in the raw folder's history/ (Parquet, SHA-256). The NCEI archive is not written into this table: it stays in solar.dscovr_f1m_bronze and solar.dscovr_m1m_bronze, and differs from this feed (see reconciliation); a combined series is D9 on #78 |
+| OURS-1 | 0 stored for missing before 2026-09-24 | 12,510 | dscovr-ingest 4.3.2 and earlier wrote the feed's null as 0 into a column that couldn't hold NULL; 4.4.0 (installed 2026-09-24 05:24:57 UTC) stores NULL. Rows written before then (measured 2026-12-16), 2026-02-14 to 2026-09-23: speed 7,046, density 6,430 and temperature 7,631 zeros; Bt 4,947 zeros, each with all three components 0. A Bz of 0 with Bt above 0 is a reading, not this | dscovr-ingest -null-false-zeros (ionis-apps) restores NULL where the feed sent null: each plasma 0, and Bt with its components where all four are 0. The rows as they were are kept first in the raw folder's history/ (Parquet, SHA-256). The NCEI archive is not written into this table: it stays in solar.dscovr_f1m_bronze and solar.dscovr_m1m_bronze, and differs from this feed (see reconciliation); a combined series is an open item |
 | OURS-2 | 66 days with no solar wind |  | 2026-07-01 to 2026-09-04: the old feed's last row is 2026-06-30, the new feed's first 2026-09-05, and the NCEI archive ends 2026-06-29; no table holds them | fill from NCEI when it publishes them; until then a stated gap |
-| OURS-3 | the feed's responses weren't kept before 2026-12-11 |  | nothing to rebuild a row before then from | applied: dscovr-ingest keeps each response as received before parsing it, from 2026-12-11 00:00 (the raw layer, #78 package A) |
+| OURS-3 | the feed's responses weren't kept before 2026-12-11 |  | nothing to rebuild a row before then from | applied: dscovr-ingest keeps each response as received before parsing it, from 2026-12-11 00:00 (the raw layer) |
 | OURS-4 | published from bronze: the v1.0 dscovr dataset (SourceForge) and ham-stats.com's solar-wind panel |  | published figures come only from gold tables, without station identifiers (the spec's privacy rule) | publish from solar.silver; v1.0 stays as published |
 
 ### Defects: source (garbage in, handled by curation)
@@ -1714,7 +1714,7 @@ ReplacingMergeTree(updated_at), partitioned by `none`, ordered by `(date, time)`
 
 ### Reconciliation
 
-- Against **solar.dscovr_m1m_bronze and dscovr_f1m_bronze:** where they overlap, minute by minute. Checked for 2026-03-01 00:00 to 03-31 00:00 inclusive (29,094 minutes with a speed in both, NCEI overall_quality 0; the whole of 03-31 gives 30,352): speed r 0.914, median difference -5 km/s; proton density r 0.63, median ratio this feed / NCEI 0.18 (NCEI about 5.5 times higher); Bz mean \|difference\| 1.82 nT on all of March in the magnetic table, 1.79 on the minutes this feed holds where both NCEI tables (m1m and f1m) have overall_quality 0. Shifting this feed +2 minutes moves Bz there only from r 0.809 to 0.826 and 1.79 to 1.71 nT (the final bronze re-audit, 2026-12-19), so the minutes are compared as stamped. Not the same numbers, so neither replaces the other here; which density is right is D9 on #78, to be checked against an independent series (OMNI 1-min)
+- Against **solar.dscovr_m1m_bronze and dscovr_f1m_bronze:** where they overlap, minute by minute. Checked for 2026-03-01 00:00 to 03-31 00:00 inclusive (29,094 minutes with a speed in both, NCEI overall_quality 0; the whole of 03-31 gives 30,352): speed r 0.914, median difference -5 km/s; proton density r 0.63, median ratio this feed / NCEI 0.18 (NCEI about 5.5 times higher); Bz mean \|difference\| 1.82 nT on all of March in the magnetic table, 1.79 on the minutes this feed holds where both NCEI tables (m1m and f1m) have overall_quality 0. Shifting this feed +2 minutes moves Bz there only from r 0.809 to 0.826 and 1.79 to 1.71 nT (the final bronze re-audit, 2026-12-19), so the minutes are compared as stamped. Not the same numbers, so neither replaces the other here; which density is right is an open item, to be checked against an independent series (OMNI 1-min)
 
 ### Published
 
@@ -2004,7 +2004,7 @@ Not published itself.
 
 **Layer:** bronze · **Status:** active · **Changed in:** 5.1.0
 
-Every line of GFZ's Hp30 and ap30 file: the half-hourly, open-ended member of the Hpo geomagnetic index family, since 1985. About 735,000 rows. Rebuilt as an exact copy of the file each run. Gives storm history finer than Kp's 3 hours (HamSCI review, #78 B6). CC BY 4.0: credit Geomagnetic Observatory Niemegk, GFZ; cite Yamazaki et al. (2024), doi:10.22541/essoar.171838396.68563140/v1, and Matzka et al. (2024), Geomagnetic Hpo index V. 3.0, GFZ Data Services, doi:10.5880/Hpo.0003.
+Every line of GFZ's Hp30 and ap30 file: the half-hourly, open-ended member of the Hpo geomagnetic index family, since 1985. About 735,000 rows. Rebuilt as an exact copy of the file each run. Gives storm history finer than Kp's 3 hours (HamSCI review). CC BY 4.0: credit Geomagnetic Observatory Niemegk, GFZ; cite Yamazaki et al. (2024), doi:10.22541/essoar.171838396.68563140/v1, and Matzka et al. (2024), Geomagnetic Hpo index V. 3.0, GFZ Data Services, doi:10.5880/Hpo.0003.
 
 ### Derived from
 
@@ -2061,7 +2061,7 @@ Not published itself.
 
 **Layer:** bronze · **Status:** active · **Changed in:** 5.2.0
 
-Every version of GFZ's Hp30 and ap30 for each 30-minute interval, with when we first saw it. GFZ's D flag is reserved, so revisions are visible only here (#78, B6).
+Every version of GFZ's Hp30 and ap30 for each 30-minute interval, with when we first saw it. GFZ's D flag is reserved, so revisions are visible only here.
 
 ### Derived from
 
@@ -2185,7 +2185,7 @@ Not published itself.
 
 **Layer:** bronze · **Status:** active · **Changed in:** 5.2.0
 
-Every version of NOAA SWPC's estimated planetary Kp, with when we first saw it: the nowcast a forecaster actually had, settling over the following hours. GFZ (kp_versions) is the source of record; this is the as-of view HamSCI's review asked for (#78, B6).
+Every version of NOAA SWPC's estimated planetary Kp, with when we first saw it: the nowcast a forecaster actually had, settling over the following hours. GFZ (kp_versions) is the source of record; this is the as-of view HamSCI's review asked for.
 
 ### Derived from
 
@@ -2247,7 +2247,7 @@ Not published itself.
 
 **Layer:** bronze · **Status:** active · **Changed in:** 5.2.0
 
-Every version of GFZ's Kp and ap for each 3-hour interval, with when we first saw it: provisional, then definitive. The value as of time t is the latest version first seen at or before t (KI7MT/ki7mt-ai-lab-devel#78, B6).
+Every version of GFZ's Kp and ap for each 3-hour interval, with when we first saw it: provisional, then definitive. The value as of time t is the latest version first seen at or before t.
 
 ### Derived from
 
@@ -2377,7 +2377,7 @@ Not published itself; the flux reaches the public through solar.silver and the s
 
 **Layer:** bronze · **Status:** active · **Changed in:** 5.2.0
 
-Every version of each Penticton 10.7 cm flux measurement, with when we first saw it. Penticton has no definitive flag; a correction is a new version. A measurement is (observed_at, julian, carrington): Penticton has published two readings in one rounded hour 49 times, and 13 with the same julian too. The value as of time t is the latest version first seen at or before t (#78, B6).
+Every version of each Penticton 10.7 cm flux measurement, with when we first saw it. Penticton has no definitive flag; a correction is a new version. A measurement is (observed_at, julian, carrington): Penticton has published two readings in one rounded hour 49 times, and 13 with the same julian too. The value as of time t is the latest version first seen at or before t.
 
 ### Derived from
 
@@ -2502,7 +2502,7 @@ Not published itself.
 
 **Layer:** bronze · **Status:** active · **Changed in:** 5.2.0
 
-Every version of SIDC's daily sunspot number, with when we first saw it: provisional, then definitive. The value as of time t is the latest version first seen at or before t (#78, B6).
+Every version of SIDC's daily sunspot number, with when we first saw it: provisional, then definitive. The value as of time t is the latest version first seen at or before t.
 
 ### Derived from
 
@@ -2714,7 +2714,7 @@ ReplacingMergeTree, partitioned by `none`, ordered by `(grid_4, hour, month, sfi
 
 **Layer:** meta · **Status:** active · **Changed in:** 5.2.0
 
-The load log for the DSCOVR archive and GOES X-ray tables, one row per file loaded, and for the solar *_versions loaders, one row per kept raw copy processed (5.1.0,
+The load log for the DSCOVR archive and GOES X-ray tables, one row per file loaded, and for the solar *_versions loaders, one row per kept raw copy processed (5.1.0), even when it adds no version.
 
 ### Derived from
 

@@ -11,12 +11,12 @@
 #    as ranges. Penticton has quiet days; they are reported, never folded into a zero.
 #    Reported, not failed.
 #
-# Usage: CH_HOST=10.60.1.1 SRC=/mnt/solar-data/raw TABLE=solar.sfi_bronze scripts/verify_sfi_ingest.sh
+# Usage: CH_HOST=<clickhouse-host> SRC=/mnt/solar-data/raw TABLE=solar.sfi_bronze scripts/verify_sfi_ingest.sh
 # Exit 0 if section 1 balances, 1 otherwise.
 
 set -uo pipefail
 [ -r /usr/bin/ionis-env ] && . /usr/bin/ionis-env
-CH_HOST="${CH_HOST:-${IONIS_CH_HOST:-10.60.1.1}}"; CH_HOST="${CH_HOST%%:*}"
+CH_HOST="${CH_HOST:-${IONIS_CH_HOST:-localhost}}"; CH_HOST="${CH_HOST%%:*}"
 SRC="${SRC:-${IONIS_SOLAR_DATA_DIR:-/mnt/solar-data/raw}}"
 TABLE="${TABLE:-solar.sfi_bronze}"
 FILE="$SRC/penticton_fluxtable.txt"

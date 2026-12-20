@@ -15,7 +15,7 @@
 -- wspr.wsprdaemon_noise is WsprDaemon's `noise` table, the same way: band as WsprDaemon names it (text:
 -- metres, plus '60eu', '80eu' and time-station channels such as 'WWV_10'), levels in dBm in 1 Hz.
 -- An existing wspr.wsprdaemon_raw (the earlier layout, with id and WsprDaemon's ingested_at) moves by
--- the fleet-ops reload, which builds this layout beside it from the same files.
+-- the reload, which builds this layout beside it from the same files.
 -- ============================================================================
 
 CREATE TABLE IF NOT EXISTS wspr.wsprdaemon_raw (

@@ -13,7 +13,7 @@
 #
 # Usage:
 #   bash populate_solar_silver.sh
-#   CH_HOST=10.60.1.1 bash populate_solar_silver.sh
+#   CH_HOST=<clickhouse-host> bash populate_solar_silver.sh
 # =============================================================================
 set -e
 

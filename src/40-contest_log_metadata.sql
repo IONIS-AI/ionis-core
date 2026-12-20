@@ -4,7 +4,7 @@
 -- Engine.......: MergeTree
 -- Population...: ionis-apps contest-ingest, in the same pass as contest.bronze
 --
--- MOVED HERE FROM ionis-devel/contests/contest_log_metadata.sql on 2026-09-22.
+-- MOVED HERE FROM a research repository on 2026-09-22.
 -- The table is real and carries 496K rows, but its DDL lived in a repository that
 -- nothing applies, so a clean schema rebuild produced a database without it -- and
 -- every ionis-hamstats logger query (logger_by_contest, logger_by_mode,

@@ -1,6 +1,6 @@
 -- 49-solar_goes_xrs_bronze.sql — GOES X-ray (XRS) 1-minute averages, NOAA NCEI archive
 --
--- ONE SOURCE, ONE DOWNLOAD, ONE INGEST (Judge, 2026-09-25). Replaces solar.xray_bronze,
+-- ONE SOURCE, ONE DOWNLOAD, ONE INGEST (KI7MT, 2026-09-25). Replaces solar.xray_bronze,
 -- which polled SWPC's 7-day window and so never held more than a week of history.
 --
 -- SOURCE. NCEI product xrsf-l2-avg1m_science, one netCDF-4 file per satellite per day:

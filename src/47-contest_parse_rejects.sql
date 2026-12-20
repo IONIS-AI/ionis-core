@@ -1,6 +1,6 @@
 -- 47-contest_parse_rejects.sql — the QSO lines the parser could not read
 --
--- A VIEW OVER BRONZE, NOT A TABLE (Judge, 2026-09-23). Until then this was a side
+-- A VIEW OVER BRONZE, NOT A TABLE (KI7MT, 2026-09-23). Until then this was a side
 -- table: the ingester skipped a line it could not read and wrote a capped sample of
 -- it here, with the uncapped count in ingest_log.skipped_rows. Now bronze takes every
 -- QSO: line, and an unreadable one lands there with parse_error set and raw_line

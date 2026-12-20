@@ -6,7 +6,7 @@ status: active
 changed_in: 5.1.0
 summary: 'Every line of GFZ''s Hp30 and ap30 file: the half-hourly, open-ended member of the Hpo geomagnetic
   index family, since 1985. About 735,000 rows. Rebuilt as an exact copy of the file each run. Gives storm
-  history finer than Kp''s 3 hours (HamSCI review, #78 B6). CC BY 4.0: credit Geomagnetic Observatory Niemegk,
+  history finer than Kp''s 3 hours (HamSCI review). CC BY 4.0: credit Geomagnetic Observatory Niemegk,
   GFZ; cite Yamazaki et al. (2024), doi:10.22541/essoar.171838396.68563140/v1, and Matzka et al. (2024), Geomagnetic
   Hpo index V. 3.0, GFZ Data Services, doi:10.5880/Hpo.0003.'
 derived_from:

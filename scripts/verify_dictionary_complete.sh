@@ -8,7 +8,7 @@
 # does not say what the table IS, where it came from, or who reads it. A table can be
 # perfectly well-formed and still be a mystery.
 #
-# The standard, set by Judge on 2026-09-23: for any table, the answer should be
+# The standard, set by KI7MT on 2026-09-23: for any table, the answer should be
 #
 #     this is what it is, this is how it got here, this is what it is used for
 #
@@ -26,7 +26,7 @@
 #
 # Usage:
 #   scripts/verify_dictionary_complete.sh
-#   CH_HOST=10.60.1.1 scripts/verify_dictionary_complete.sh
+#   CH_HOST=<clickhouse-host> scripts/verify_dictionary_complete.sh
 #
 # Exit 0 if every live table is described, 1 otherwise.
 

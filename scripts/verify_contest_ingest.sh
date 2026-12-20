@@ -15,7 +15,7 @@
 #
 #     archive QSO: lines  ==  bronze rows
 #
-# Bronze takes every QSO: line upstream served, good, bad or otherwise (Judge,
+# Bronze takes every QSO: line upstream served, good, bad or otherwise (KI7MT,
 # 2026-09-23). A line that parses lands with its columns filled; one that does not
 # lands with parse_error set and raw_line holding its content; one dated outside its
 # directory's year lands as sent, tagged off-declared-year. There is no quarantine
@@ -35,13 +35,13 @@
 # Usage:
 #   scripts/verify_contest_ingest.sh                 # all contests
 #   scripts/verify_contest_ingest.sh cq-ww           # one series
-#   CH_HOST=10.60.1.1 SRC=/mnt/contest-logs/_v2 scripts/verify_contest_ingest.sh
+#   CH_HOST=<clickhouse-host> SRC=/mnt/contest-logs/_v2 scripts/verify_contest_ingest.sh
 #
 # Exit 0 if every contest balances, 1 otherwise -- so it can gate a release.
 
 set -uo pipefail
 
-CH_HOST="${CH_HOST:-10.60.1.1}"
+CH_HOST="${CH_HOST:-localhost}"
 SRC="${SRC:-/mnt/contest-logs/_v2}"
 FILTER="${1:-}"
 ch() { clickhouse-client --host "$CH_HOST" -q "$1" 2>/dev/null; }

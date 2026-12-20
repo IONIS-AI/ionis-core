@@ -16,7 +16,7 @@
 #
 # Usage:
 #   bash populate_contest_silver.sh
-#   CH_HOST=10.60.1.1 bash populate_contest_silver.sh
+#   CH_HOST=<clickhouse-host> bash populate_contest_silver.sh
 # =============================================================================
 set -e
 

@@ -10,7 +10,7 @@ table documented as holding 4.4 billion rows that held none, a view that silentl
 "all WSPR spots" means, and five tables in the live database with no DDL in any repository.
 A downstream product is only as honest as the lineage behind it.
 
-Verified against `10.60.1.1:9000` on 2026-09-22. Row counts move; lineage does not.
+Verified against the lab's ClickHouse on 2026-09-22. Row counts move; lineage does not.
 
 ## How to read this
 
@@ -25,7 +25,7 @@ Verified against `10.60.1.1:9000` on 2026-09-22. Row counts move; lineage does n
 
 ## 0. Two sources of truth, and the layers between them
 
-**Judge, 2026-09-22.** This is the default shape for every table unless a specific use case
+**KI7MT, 2026-09-22.** This is the default shape for every table unless a specific use case
 does not fit it.
 
 | | |
@@ -40,7 +40,7 @@ Everything else is derived and rebuildable:
   malformed file is a *fact about the publisher*, and bronze is where facts about sources live.
   Clean at ingest and the evidence is gone.
 
-  **Bronze gets everything — ingest is packaging** (Judge, 2026-09-23). The archive is
+  **Bronze gets everything — ingest is packaging** (KI7MT, 2026-09-23). The archive is
   upstream's tarball: the same bytes their site or API serves, kept locally so they need not
   be downloaded again, and never edited. We are pushing *their* upstream into *our* system, so
   ingest does whatever it takes to take in **all** of what they send — good, bad or otherwise —
@@ -217,7 +217,7 @@ a design, not the build.
 | `solar.iri_lookup` | 319.46M | Pre-computed IRI ionospheric model output, keyed by grid/hour/month/SFI | `populate_iri_lookup.py` | `34-solar_iri_lookup.sql` |
 | `wspr.balloon_callsigns_v2` | 1.50K | Balloon/airborne callsigns excluded from terrestrial training | `populate_balloon_callsigns.sh` | `21-balloon_callsigns_v2.sql` |
 | `dxpedition.catalog` | 346 | DXpedition callsigns and date windows | `populate_dxpedition_catalog.sh` | `19-dxpedition_synthesis.sql` |
-| `contest.log_metadata` | 495.98K | Per-log station metadata (logger software, category, operator class) | `ingest_log_metadata.py` (ionis-devel) | `40-contest_log_metadata.sql` |
+| `contest.log_metadata` | 495.98K | Per-log station metadata (logger software, category, operator class) | `ingest_log_metadata.py` (research code) | `40-contest_log_metadata.sql` |
 | `validation.mode_thresholds` | 30 | SNR thresholds per mode; decides FT8/CW/RTTY/SSB viability | seeded by its own DDL | `27-mode_thresholds.sql` |
 | `wspr.live_conditions` | 1.21K | Current SFI/Kp/Ap/X-ray snapshot for dashboards and MCP | `solar-live-update.sh` | `25-live_conditions.sql` |
 
@@ -328,7 +328,7 @@ complete. All five are now resolved.
 | `wspr.bronze_uniform` | created by hand 2026-09-05 during the backfill work | DDL added — `38-wspr_bronze_uniform.sql`. §5 explains why it matters. |
 | `validation.sfi_audit_runs` | created 2026-02-23 during the SFI clamp work | DDL added — `39-validation_sfi_audit.sql`; 7 rows of audit history preserved |
 | `validation.tst900_results` | created 2026-02-23, same work | DDL added — `39-validation_sfi_audit.sql`; 43 gate results preserved |
-| `contest.log_metadata` | DDL lived in `ionis-devel/contests/`, which nothing applies | moved to `40-contest_log_metadata.sql`; the old path is now a pointer |
+| `contest.log_metadata` | DDL lived in a research repository, which nothing applies | moved to `40-contest_log_metadata.sql`; the old path is now a pointer |
 | `wspr.dup_fix` | scratch table from the 2026-09-05 duplicate cleanup, 0 rows | **dropped** — the cleanup is finished |
 
 `scripts/verify_schema_complete.sh` now makes this mechanical. It diffs `system.tables` against

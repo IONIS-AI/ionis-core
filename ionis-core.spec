@@ -13,7 +13,7 @@ BuildArch:      noarch
 Obsoletes:      ki7mt-ai-lab-core < 3.0.0
 Provides:       ki7mt-ai-lab-core = %{version}-%{release}
 
-# 26: the release src/54-solar_asof_versions.sql (Date32, DateTime64(3) keys) was proven on (#78:B6).
+# 26: the release src/54-solar_asof_versions.sql (Date32, DateTime64(3) keys) was proven on.
 Requires:       clickhouse-server >= 26.0
 Requires:       clickhouse-client >= 26.0
 
@@ -182,7 +182,7 @@ echo "------------------------------------------------------------"
   audit clean and end with the same shape, and the generator on main must fail (control).
 
 * Sat Sep 26 2026 KI7MT <ki7mt@yahoo.com> - 4.6.0-1
-- ADIF reference tier for PG-1 (the one `ionis` database; Judge 2026-09-26). New
+- ADIF reference tier for PG-1 (the one `ionis` database; KI7MT 2026-09-26). New
   scripts/adif_tier.py generates the `adif` schema and each version's load from ADIF's
   published all.json, refusing any file whose SHA-256 differs from adif.org's (pins in
   data/adif_upstream_sha256.json, same values as adif-mcp 1.1.2). Tables: adif.release,
@@ -210,7 +210,7 @@ echo "------------------------------------------------------------"
 * Sat Sep 26 2026 KI7MT <ki7mt@yahoo.com> - 4.5.2-1
 - verify_kp_ingest.sh, verify_ssn_ingest.sh, verify_sfi_ingest.sh: balance by count, sum
   and XOR of line numbers (file side by gawk, table side by SQL), replacing the comm(1)
-  set-diff -- one idiom across every line audit, no sort order to get wrong (Watson).
+  set-diff -- one idiom across every line audit, no sort order to get wrong.
   Each re-verified live (exit 0) and against an in-place equal-count swap (exit 1).
 - 11-contest_schema_v1.sql: document that the GRID-LOCATOR header (enrichment only, not
   in bronze) accepts 4/6-character grids, case-insensitively.
@@ -261,9 +261,9 @@ echo "------------------------------------------------------------"
 * Wed Sep 23 2026 KI7MT <ki7mt@yahoo.com> - 4.1.1-1
 - Retire solar.v_daily_indices and 03-solar_silver.sql. It read the dropped
   solar.bronze and failed UNKNOWN_TABLE; the globbed DDL would have recreated it on
-  every schema apply (Watson; IONIS-AI/ionis-apps#34).
+  every schema apply (IONIS-AI/ionis-apps#34).
 * Wed Sep 23 2026 KI7MT <ki7mt@yahoo.com> - 4.1.0-1
-- contest.bronze gets every QSO: line upstream served (Judge: ingest is packaging).
+- contest.bronze gets every QSO: line upstream served (KI7MT: ingest is packaging).
   Adds file_path, line_no, declared_year, raw_line, patches and parse_error;
   timestamp, frequency and band become Nullable; archive order (source, file_path,
   line_no), partitioned by declared_year. Requires ionis-apps >= 4.3.0.
@@ -342,9 +342,9 @@ echo "------------------------------------------------------------"
   max_partitions_per_insert_block at yearly grain.
 
 * Tue Sep 22 2026 KI7MT <ki7mt@yahoo.com> - 4.0.3-1
-- Host-neutrality, the fleet-zfs-backup pattern (KI7MT/fleet-ops#183) applied here.
-  Sixteen populate scripts each carried CH_HOST="${CH_HOST:-192.168.1.90}" and
-  populate_stratified.sh carried CH_HOST="192.168.1.90" with no override at all --
+- Host-neutrality, the fleet-zfs-backup pattern applied here.
+  Sixteen populate scripts each carried CH_HOST="${CH_HOST:-<lab address>}" and
+  populate_stratified.sh carried CH_HOST="<lab address>" with no override at all --
   one host's address shipped seventeen times in a package published on COPR, and
   seventeen files to edit to change it
 - Scripts now source /usr/bin/ionis-env, which was already shipped for this and
@@ -354,15 +354,15 @@ echo "------------------------------------------------------------"
   assignments: absent or untouched, behaviour is what it was
 - Precedence is explicit environment, then conf, then default. zfs-backup lets its
   conf win outright, which is right there and wrong here: every script's header
-  documents `CH_HOST=10.60.1.1 bash populate_*.sh`, and a plain assignment in the
+  documents `CH_HOST=<clickhouse-host> bash populate_*.sh`, and a plain assignment in the
   conf would silently beat it
-- Defaults leave /mnt/ai-stack (Judge: that dataset is AI stack ops): WSPR_DATA_DIR
+- Defaults leave /mnt/ai-stack (KI7MT: that dataset is AI stack ops): WSPR_DATA_DIR
   /mnt/wspr-data, SOLAR_DATA_DIR /mnt/solar-data, CLICKHOUSE_DATA_DIR
   /var/lib/clickhouse -- which is where ClickHouse actually is on this host
 - populate_training_runs.sh's fallback named /mnt/ai-stack/ionis-ai/... , a
   workspace root that stopped existing when the repos moved. Dead for months while
   looking like a working alternative; now $IONIS_TRAINING_DIR
-- derive_dxpedition_windows.py had http://192.168.1.90:8123/ hardcoded with no
+- derive_dxpedition_windows.py had http://<lab address>:8123/ hardcoded with no
   override; export_iri_lookup_npz.py defaulted its output to the same dead path
 
 * Wed Sep 09 2026 Greg Beam <ki7mt@yahoo.com> - 4.0.2-1

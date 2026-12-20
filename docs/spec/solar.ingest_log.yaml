@@ -5,7 +5,7 @@ layer: meta
 status: active
 changed_in: 5.2.0
 summary: The load log for the DSCOVR archive and GOES X-ray tables, one row per file loaded, and for the
-  solar *_versions loaders, one row per kept raw copy processed (5.1.0, #78 B6), even when it adds no version.
+  solar *_versions loaders, one row per kept raw copy processed (5.1.0), even when it adds no version.
 derived_from:
   tables: []
   reproducible: no; it records loads as they happen

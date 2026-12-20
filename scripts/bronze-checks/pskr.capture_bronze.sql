@@ -1,4 +1,4 @@
--- pskr.capture_bronze: the bronze acceptance checks (#78:C14), read-only.
+-- pskr.capture_bronze: the December 2026 bronze acceptance checks, read-only.
 -- Each query returns: table, check, value, expected. expected is what the spec records; an empty
 -- expected is a register to read, not a pass/fail. Counts stop at the horizon (run.sh).
 

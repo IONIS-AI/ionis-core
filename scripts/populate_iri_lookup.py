@@ -22,7 +22,7 @@
 # Usage:
 #   python3 populate_iri_lookup.py
 #   python3 populate_iri_lookup.py --workers 16
-#   CH_HOST=10.60.1.1 python3 populate_iri_lookup.py
+#   CH_HOST=<clickhouse-host> python3 populate_iri_lookup.py
 #
 # ==============================================================================
 

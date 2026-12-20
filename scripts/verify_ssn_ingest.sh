@@ -8,11 +8,11 @@
 #    than one, are listed. Reported, not failed. (Unobserved days are lines with -1 and
 #    are rows with NULL ssn -- they are not gaps.)
 #
-# Usage: CH_HOST=10.60.1.1 SRC=/mnt/solar-data/raw TABLE=solar.ssn_bronze scripts/verify_ssn_ingest.sh
+# Usage: CH_HOST=<clickhouse-host> SRC=/mnt/solar-data/raw TABLE=solar.ssn_bronze scripts/verify_ssn_ingest.sh
 # Exit 0 if section 1 balances, 1 otherwise.
 set -uo pipefail
 [ -r /usr/bin/ionis-env ] && . /usr/bin/ionis-env
-CH_HOST="${CH_HOST:-${IONIS_CH_HOST:-10.60.1.1}}"; CH_HOST="${CH_HOST%%:*}"
+CH_HOST="${CH_HOST:-${IONIS_CH_HOST:-localhost}}"; CH_HOST="${CH_HOST%%:*}"
 SRC="${SRC:-${IONIS_SOLAR_DATA_DIR:-/mnt/solar-data/raw}}"
 TABLE="${TABLE:-solar.ssn_bronze}"
 FILE="$SRC/sidc_ssn_daily.csv"

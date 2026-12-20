@@ -53,7 +53,7 @@ NEXT = "3199"                                  # the synthetic version's directo
 # first run after the merge, which is how this line came to be).
 CONTROL_REF = "v4.6.0"
 # Docker Desktop on the M3, docker or podman on Linux: the same commands work on each. Hard-coding
-# one engine made this runnable only where it was written (Watson, ionis-core#42).
+# one engine made this runnable only where it was written (ionis-core#42).
 ENGINE = os.environ.get("ENGINE") or ("docker" if shutil.which("docker") else "podman")
 
 

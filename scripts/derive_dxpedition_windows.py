@@ -19,7 +19,7 @@ gap of more than two calendar days does.
 
 Then select the run carrying the MOST SPOTS — not the longest one.
 
-That distinction is Hopper's finding on ionis-core#2 and it is the whole
+That distinction is a review finding on ionis-core#2 and it is the whole
 correctness of this script. Selecting by length lets a long low-level tail
 displace the operation: with a 10,000/day peak the threshold is 200, so twenty
 days of 201 spots/day outrank fourteen days of 10,000. An operation is where the
@@ -96,7 +96,7 @@ def self_test():
 
     fails = 0
 
-    # Hopper's counterexample, ionis-core#2. The tail is LONGER; the operation is
+    # The counterexample from ionis-core#2. The tail is LONGER; the operation is
     # DENSER. Selecting by length picks the tail and the window is wrong by weeks.
     tail = series(D(2026, 1, 1), 20, 201)
     op = series(D(2026, 3, 1), 14, 10000)

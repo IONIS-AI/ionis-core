@@ -5,7 +5,7 @@ layer: bronze
 status: active
 changed_in: 5.2.0
 summary: 'Every version of SIDC''s daily sunspot number, with when we first saw it: provisional, then definitive.
-  The value as of time t is the latest version first seen at or before t (#78, B6).'
+  The value as of time t is the latest version first seen at or before t.'
 derived_from:
   sources:
   - name: SIDC daily total sunspot number
