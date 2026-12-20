@@ -871,6 +871,7 @@ MergeTree, partitioned by `toYYYYMM(rx)`, ordered by `(file_path, line_no)`.
 ### Freshness
 
 - **Expected lag:** about an hour (files close hourly)
+- **Settle:** Final immediately. PSK Reporter is a live feed and keeps nothing upstream, so a missed period cannot be fetched again. Gaps are recorded automatically from the feed's sequence numbers (OURS-5, SOURCE-3), not investigated by hand; a standby capture can reduce them. Silver treats every hour as final once received.
 - **Check:** the newest rx is under 2 hours old
 
 ### Reconciliation
@@ -1234,6 +1235,7 @@ MergeTree, partitioned by `toYYYYMM(timestamp)`, ordered by `(timestamp, band, d
 ### Freshness
 
 - **Expected lag:** 1 day: RBN publishes each day's file the next day; rbn-download fetches it at 16:00 UTC and rbn-ingest loads it at 16:30
+- **Settle:** Final on load (window 0). Measured 2026-12-16: 31 days fetched again (one per year 2009-2025, and 2026-12-01 to 12-14) were identical by content to what was loaded, no line added or removed. Rechecked for 2026-12-01 to 12-14 on 2026-12-23.
 - **Check:** from 17:00 UTC the newest spot is from yesterday; before then, from yesterday or the day before (the bronze audit, C14-03, checked at 06:00 against the after-16:30 rule)
 
 ### Reconciliation
@@ -2171,6 +2173,7 @@ MergeTree, partitioned by `none`, ordered by `(source_file, line_no)`.
 ### Freshness
 
 - **Expected lag:** 1 day
+- **Settle:** Never final in place: GFZ revises values (provisional, then definitive). Every version is kept in solar.kp_versions with when it was first seen; silver reads the value as it was known at time t.
 - **Check:** the newest interval is within a day
 
 ### Reconciliation
@@ -2363,6 +2366,7 @@ MergeTree, partitioned by `none`, ordered by `(source_file, line_no)`.
 ### Freshness
 
 - **Expected lag:** 1 day
+- **Settle:** Never final in place: DRAO can correct a measurement. Every version is kept in solar.sfi_versions with when it was first seen; silver reads the value as it was known at time t.
 - **Check:** the newest reading is from yesterday or today
 
 ### Reconciliation
@@ -2488,6 +2492,7 @@ MergeTree, partitioned by `none`, ordered by `(source_file, line_no)`.
 ### Freshness
 
 - **Expected lag:** up to a month and a half: SIDC publishes the daily series once a month, through the end of the previous month (the file fetched 2026-12-19 ends 2026-11-30). solar-ssn-refresh fetches daily, so a new month is loaded the day after SIDC publishes it
+- **Settle:** Never final in place: SIDC revises the daily series. Every version is kept in solar.ssn_versions with when it was first seen; silver reads the value as it was known at time t.
 - **Check:** from the 15th of a month the newest day is no earlier than the last day of the previous month; before the 15th, no earlier than the last day of the month before that. The 15th is our margin, not SIDC's date: its December 2026 update was in the file by the 11th. (The bronze audit, C14-04, read it against the old 3-day target.)
 
 ### Reconciliation
@@ -3634,7 +3639,7 @@ MergeTree, partitioned by `toYYYYMM(timestamp, 'UTC')`, ordered by `(timestamp, 
 ### Freshness
 
 - **Expected lag:** under 48 hours
-- **Settle:** Each scheduled run fetches again every UTC date from 2 days before its own date through that date (a run on 2026-12-13 fetches 12-11..12-13), whatever an earlier fetch matched: a count match validates a fetch, it does not end the refreshes. The day before that window goes to the late check: for 30 days it compares each existing day file's line count with wspr.live's current count, logs every short day, and fetches it again (OURS-12). A day still short after that (a failed refetch, or one past the 7-a-run cap), and a day with no file at all (the late check looks only at existing files), needs a refetch by hand.
+- **Settle:** Each scheduled run fetches again the newest 3 UTC days (wspr-live-download -settle-days 3), whatever an earlier fetch matched. It also counts wspr.live's rows for the 90 days before that (-verify-days 90) and fetches again any day that has grown since its file, at most 7 a night, the furthest behind first (-verify-max 7). Days grow after fetch: usually a tail of 0.4% or less, but catch-ups of +16% (2026-12-01) and +42% (2026-12-10), delayed upstream between WSPRnet and wspr.live (WsprDaemon received 12-10's spots a median 203 s after the spot). Silver treats a day as final 90 days after it; days inside that window are rebuilt in silver as they change.
 - **Check:** the newest spot is under 48 hours old
 
 ### Reconciliation
@@ -3770,6 +3775,7 @@ MergeTree, partitioned by `toYYYYMM(time)`, ordered by `(time, site, receiver, b
 ### Freshness
 
 - **Expected lag:** 8 days: a day is fetched once it is 8 days old (SOURCE-1)
+- **Settle:** As wspr.wsprdaemon_raw: fetched once at 8 days old and final; -verify (by hand) and -refetch -consensus correct later differences (SOURCE-2). Silver treats a day as final once loaded.
 - **Check:** the newest fetched_day is 8 or 9 days ago
 
 ### Reconciliation
@@ -3894,6 +3900,7 @@ MergeTree, partitioned by `toYYYYMM(time)`, ordered by `(time, rx_sign, tx_sign)
 ### Freshness
 
 - **Expected lag:** 8 days: a day is fetched once it is 8 days old (SOURCE-8)
+- **Settle:** A day is fetched once, when it is 8 days old (wsprdaemon-download -settle-days 8), and then treated as final. Later differences on WsprDaemon's servers are found by -verify (report only, run by hand) and corrected by -refetch -consensus, which keeps the copy two of the three servers agree on (SOURCE-10). Silver treats a day as final once loaded.
 - **Check:** the newest fetched_day is 8 or 9 days ago
 
 ### Reconciliation

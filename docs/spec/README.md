@@ -44,6 +44,23 @@ plain `DateTime`), it is read in the server's zone, and the server runs in UTC.
 never by host, address, port, credential path, database user or person. The lab's own checks, and
 where the data is stored, live in the lab's private records.
 
+## Settling windows
+
+How long a day can still change at its source, and so when silver treats it as final. Each
+table's `freshness.settle` gives the detail and how the downloader keeps up with it (decided by
+KI7MT, 2026-12-16).
+
+| Source | Window | Why |
+|---|---|---|
+| WSPR (`wspr.bronze`, from wspr.live) | 90 days | days grow after fetch, by up to 42% in a catch-up; re-counted nightly for 90 days |
+| WsprDaemon (`wspr.wsprdaemon_raw`, `_noise`) | 8 days | fetched once a day is 8 days old; `-verify` and two-of-three consensus correct later differences |
+| PSK Reporter (`pskr.capture_bronze`) | none: final immediately | a live feed that keeps nothing upstream; gaps are recorded, not recovered |
+| RBN (`rbn.bronze`) | none: final on load | re-fetched days were identical by content (31 of 31, 2026-12-16) |
+| Solar indices (`solar.kp_bronze`, `sfi_bronze`, `ssn_bronze`) | never final in place | every version is kept with when it was first seen; silver reads the value as known at the time |
+
+Occasional sources (contest logs, the NCEI DSCOVR archive) are checked for completeness before
+each build rather than on a window.
+
 ## Versions
 
 The spec follows semantic versioning:

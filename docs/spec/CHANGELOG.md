@@ -4,6 +4,14 @@ Versions follow the rule in [README.md](README.md#versions): patch for wording o
 a new table, column, defect or planned target, major when an existing column's meaning or a layer
 rule changes.
 
+## Unreleased
+
+Settling windows. Patch: wording. Each daily source's `freshness.settle` says how long its days
+can change and when silver treats them as final, and docs/spec/README.md gathers them in one table:
+WSPR 90 days, WsprDaemon 8, PSK Reporter and RBN final on arrival, solar indices versioned.
+wspr.bronze's rule now matches the downloader (newest 3 days fetched again each night; 90 days
+re-counted, at most 7 grown days fetched a night), not 2 and 30.
+
 ## 6.0.0 (2026-12)
 
 Editorial, no change to any table: references to the lab's private tracker, repositories,

@@ -101,8 +101,12 @@ defects:
     detail: 'as published, e.g. 2019-09-17 23 UT: 66.8 and 1645.2'
     curation: both kept; the daily median handles them
 freshness:
-  expected_lag: 1 day
-  check: the newest reading is from yesterday or today
+  expected_lag: "1 day"
+  settle: >-
+    Never final in place: DRAO can correct a measurement. Every version is kept in
+    solar.sfi_versions with when it was first seen; silver reads the value as it was known at time
+    t.
+  check: "the newest reading is from yesterday or today"
 reconciliation:
 - against: the DRAO file
   how: every line loaded, and every parsed value equals its raw line

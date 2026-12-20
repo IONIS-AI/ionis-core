@@ -72,7 +72,12 @@ defects:
     - {id: SOURCE-8, title: "band labels WsprDaemon names no band with", columns: [band], rows: 78929, measured: "fetched days to 2026-12-11, the bronze re-audit (N1) and scripts/bronze-checks/", detail: "'0' 10,205 rows, '1' 39,014, '2' 25,953, '8_1' 754, '8_2' 754 and '40680400Hz' 2,249", curation: "40680400Hz is 40.6804 MHz, 8 m, and silver reads it so; the others are an unknown band, with no opportunity rows"}
     - {id: SOURCE-9, title: "overload counts too large for two minutes", columns: [ov], rows: 317280, measured: "fetched days to 2026-12-11, the bronze re-audit (N4) and scripts/bronze-checks/", detail: "a billion or more on 317,280 rows; 59 hold 2,147,483,647, the largest Int32, which looks like a counter that saturated. None is negative", curation: "kept as served; silver reads an ov of a billion or more as unknown, not a count"}
 
-freshness: {expected_lag: "8 days: a day is fetched once it is 8 days old (SOURCE-1)", check: "the newest fetched_day is 8 or 9 days ago"}
+freshness:
+  expected_lag: "8 days: a day is fetched once it is 8 days old (SOURCE-1)"
+  settle: >-
+    As wspr.wsprdaemon_raw: fetched once at 8 days old and final; -verify (by hand) and -refetch
+    -consensus correct later differences (SOURCE-2). Silver treats a day as final once loaded.
+  check: "the newest fetched_day is 8 or 9 days ago"
 reconciliation:
   - {against: the daily files, how: "wspr.wsprdaemon_ingest_log: each file's footer row count = rows loaded from it, none rejected"}
   - {against: wspr.wsprdaemon_ingest_log, how: "row counts per file_path sum to the table's rows"}

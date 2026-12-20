@@ -148,7 +148,14 @@ defects:
         more on 677,087 (up to 2,147,483,646). jitter and proxy_upload are all in range
       curation: "kept as served; silver uses none of these figures, and a value out of range is unknown wherever one is read"
 
-freshness: {expected_lag: "8 days: a day is fetched once it is 8 days old (SOURCE-8)", check: "the newest fetched_day is 8 or 9 days ago"}
+freshness:
+  expected_lag: "8 days: a day is fetched once it is 8 days old (SOURCE-8)"
+  settle: >-
+    A day is fetched once, when it is 8 days old (wsprdaemon-download -settle-days 8), and then
+    treated as final. Later differences on WsprDaemon's servers are found by -verify (report only,
+    run by hand) and corrected by -refetch -consensus, which keeps the copy two of the three servers
+    agree on (SOURCE-10). Silver treats a day as final once loaded.
+  check: "the newest fetched_day is 8 or 9 days ago"
 reconciliation:
   - {against: the daily files, how: "wspr.wsprdaemon_ingest_log: each file's footer row count = rows loaded from it, none rejected"}
   - {against: wspr.wsprdaemon_ingest_log, how: "row counts per file_path sum to the table's rows"}
