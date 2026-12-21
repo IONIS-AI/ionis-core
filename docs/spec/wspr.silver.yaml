@@ -118,7 +118,7 @@ rules:
       'MHz' (the 26,501 rows held only in bronze's 2026-05 export): silver never invents a
       frequency. band is computed from frequency_hz by the band function bronze uses, except on an
       'MHz' row, which keeps the export's band code and never has one derived from its frequency.
-      frequency_precision is carried. This settles wspr.bronze's open NULL-Hz proposal (Hopper must-fix 6)
+      frequency_precision is carried. This settles wspr.bronze's open NULL-Hz proposal (D12 review, must-fix 6)
     test: "fixtures: an 'MHz' row of 14,000,000 with band code 20 m gives frequency_hz NULL and band 20 m; the 42 'MHz' rows with frequency 0 and band 100 or 101 are kept with NULL Hz; an 'Hz' row of 14,097,100 keeps it and its band"
     status: settled
   - id: RULE-3
@@ -132,7 +132,7 @@ rules:
       here for WSPRnet, separately from WsprDaemon's codes). mode_ambiguous is true for code 1 before
       2023-01-16 UTC, when WSPRnet also sent FST4W-120 and -900 as 1. Only mode WSPR-2 with
       mode_ambiguous false is confirmed WSPR-2; WSPR-15, FST4W, unknown and ambiguous rows never enter
-      a confirmed WSPR-2 trial (Hopper must-fix 7)
+      a confirmed WSPR-2 trial (D12 review, must-fix 7)
     test: "fixtures: code 1 at 2023-01-15 23:58 is WSPR-2 and ambiguous, at 2023-01-16 00:00 not ambiguous; code -1 and 0 are unknown and kept; code 8 is FST4W-1800"
     status: settled
   - id: RULE-4
@@ -183,7 +183,7 @@ rules:
       a station). Also rejected: every callsign on the balloon list as of the frozen version the build
       names (wspr.balloon_callsigns_v2), by its own dates: a velocity_day entry on its flag_date only (UTC), a type2_telemetry entry on
       every day. The list is never regenerated from this
-      silver build (Hopper must-fix 4); its own spec says how a new version is made
+      silver build (D12 review, must-fix 4); its own spec says how a new version is made
     test: "fixtures: 'Q12ABC' and '0A1BCD' rejected; '1A0KM' kept; '1X2ABC' rejected; with a synthetic frozen list, a velocity_day callsign rejected on its flag_date and kept the day after, a type2_telemetry callsign rejected on any day"
     credit: "wspr.rocks (Phil VK7JJ)"
     status: settled
@@ -213,7 +213,7 @@ rules:
       Rejected when RULE-2's band is outside every amateur band (code below 100). An 'Hz' row with
       frequency 0 (SOURCE-20: 178,614) and a wrapped negative frequency bronze still holds (OURS-4)
       are rejected this way. An 'MHz' row is judged by the export's band code, never its frequency, so
-      the 42 coarse zeros on 2200 m and 630 m are kept (Hopper must-fix 6)
+      the 42 coarse zeros on 2200 m and 630 m are kept (D12 review, must-fix 6)
     test: "fixtures: 'Hz' frequency 0 rejected; frequency near 2^64 rejected; 'MHz' frequency 0 with band 101 kept; 'Hz' 14,097,100 kept"
     status: settled
   - id: RULE-12
@@ -228,8 +228,7 @@ rules:
       silver keeps only the square (RULE-9), so the wrong subsquare never reaches silver; on 2026-05-22
       a wrong subsquare can't be told from a real self-spot, and both are treated alike. Bronze keeps
       the received locator. The predicate is applied to the rows bronze kept, so its count is not
-      SOURCE-19's 12,247, which counts differences on shared ids before the merge chose a row (Hopper
-      must-fix 6). Decided by KI7MT 2026-12-21 (open question (a))
+      SOURCE-19's 12,247, which counts differences on shared ids before the merge chose a row (D12 review, must-fix 6). Decided by KI7MT 2026-12-21 (open question (a))
     test: "fixtures: a wspr.live row on 2026-05-15 and a wspr.live daily row on 2026-05-22, each with reporter_grid = grid = 'JO62qm', give rx_grid 'JO62' and the flag; the same row from the archive, or on 2026-05-11 (a real self-spot), or with different locators, gives 'JO62' and no flag; the flagged ids equal the predicate on kept rows"
     status: settled
   - id: RULE-13
@@ -304,7 +303,7 @@ rules:
       drops them. A placeholder receiver (RULE-15), or a name flagged receiver_multi_field (RULE-16) in that
       hour, is never one station, so its rows are never re-uploads of each other. An
       'MHz' row's frequency is whole MHz, so a match involving one is counted apart as uncertain and
-      not flagged (Hopper must-fix 6). Conservation: rows in = rows out + re-uploads, by the key
+      not flagged (D12 review, must-fix 6). Conservation: rows in = rows out + re-uploads, by the key
     test: "fixtures: three rows equal on the five fields give one kept (lowest id) and two flagged; equal but for SNR, none flagged; equal but for code, none flagged; two N0CALL rows equal on the five fields, none flagged; two 'MHz' rows equal on the five fields counted as uncertain"
     status: settled
   - id: RULE-18
@@ -324,8 +323,8 @@ rules:
       alias_suspect is set where group_n is 3 or more and the spread is over 50 Hz. A placeholder
       receiver (RULE-15), or a name flagged receiver_multi_field (RULE-16) in that hour, is never a
       site: its rows each form their own group. Trials are built per
-      receiving device (WsprDaemon's rx_id), never from this view. Hopper's fixed-hash choice of kept
-      row is a V28 sensitivity check, not this rule
+      receiving device (WsprDaemon's rx_id), never from this view. A fixed-hash choice of kept row is a
+      V28 sensitivity check, not this rule
     test: "fixtures: two rows 5 Hz apart give one kept, group_n 2; three rows over 200 Hz give alias_suspect; two N0CALL rows of one transmission are both kept, group_n 1 each; a WSPR-2 and an FST4W-300 row of one transmitter and cycle are two groups"
     credit: "wspr.rocks (Phil VK7JJ)"
     status: settled
