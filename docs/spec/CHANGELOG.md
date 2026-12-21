@@ -45,13 +45,15 @@ NA00SDR family), one name reporting from many fields: SOURCE-22 4,416,659 rows, 
 
 data_mgmt.source_daily and data_mgmt.source_daily_refresh, new. Minor: two new tables. One row per daily
 source and UTC day (rows, distinct transmitters and receivers, one source-specific figure), recomputed
-for the last 14 days every night at 23:00 UTC by a refreshable materialised view (src/55), so the
+for the last 14 days every day at 07:00 UTC by a refreshable materialised view (src/55), so the
 health check can see a source shift that no load failure shows. The capture is read from files one
 day older than the window, because an hourly file from 23:xx holds messages received after midnight;
 read from the window's first day only, that day missed them and kept the low figure. Standby and
 bridge capture files (../...) are not counted. solar.dscovr, the one ReplacingMergeTree source, is
 counted with FINAL, one row per minute; without it a day counted re-fetched minutes twice until a
-merge.
+merge. The refresh first ran at 23:00 UTC, before the solar loads of the day (they finish by 05:47
+the next morning), so the check's "yesterday" had no Kp, SFI or GOES row and was an hour short for
+the capture and DSCOVR; 07:00 follows the last load and precedes the 14:00 check.
 
 Settling windows. Patch: wording. Each daily source's `freshness.settle` says how long its days
 can change and when silver treats them as final, and docs/spec/README.md gathers them in one table:
