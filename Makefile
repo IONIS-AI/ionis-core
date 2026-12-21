@@ -142,6 +142,13 @@ test: build
 	@bash -n $(BUILDDIR)/bin/ionis-db-init && \
 	 bash -n $(BUILDDIR)/bin/ionis-env && \
 	 printf "PASS\n" || { printf "FAIL\n"; exit 1; }
+	@# Test 8: the silver coverage ledger on its fixtures (docs/spec/tests/coverage)
+	@printf "[TEST] Silver coverage ledger fixtures... "
+	@{ python3 docs/spec/coverage.py --dir docs/spec/tests/coverage > $(BUILDDIR)/coverage-fixture.txt; test $$? -eq 1; } && \
+	 diff -q $(BUILDDIR)/coverage-fixture.txt docs/spec/tests/coverage/expected.txt >/dev/null && \
+	 python3 docs/spec/coverage.py --dir docs/spec/tests/coverage-clean >/dev/null && \
+	 { python3 docs/spec/coverage.py --dir docs/spec/tests/no-such-dir >/dev/null 2>&1; test $$? -eq 2; } && \
+	 printf "PASS\n" || { printf "FAIL\n"; exit 1; }
 	@printf "\nAll tests passed.\n"
 
 distclean:

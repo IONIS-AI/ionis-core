@@ -1,0 +1,9 @@
+# Fixture for docs/spec/coverage.py: every defect covered or disposed of, so the ledger exits 0.
+table: a.bronze
+layer: bronze
+status: active
+defects:
+  ours:
+    - {id: OURS-1, title: fixed in bronze, fix: reloaded, silver: {none: fixed-in-bronze, why: bronze holds the corrected rows}}
+  source:
+    - {id: SOURCE-1, title: covered, curation: reject}

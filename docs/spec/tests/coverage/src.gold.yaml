@@ -1,0 +1,8 @@
+# Fixture: a gold table's defects are out of scope; silver does not read gold.
+table: src.gold
+layer: gold
+status: active
+defects:
+  ours:
+    - {id: OURS-1, title: gold defect, fix: rebuild}
+  source: []

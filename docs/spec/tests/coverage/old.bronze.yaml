@@ -1,0 +1,8 @@
+# Fixture: a retired table's defects are out of scope.
+table: old.bronze
+layer: bronze
+status: retired
+defects:
+  ours: []
+  source:
+    - {id: SOURCE-1, title: retired table, curation: none}

@@ -1,0 +1,7 @@
+# no silver rule: 2
+src.bronze SOURCE-3	no rule and no reason
+src.bronze OURS-2	needs a silver rule and has none
+# rule covers an unknown defect: 1
+src.silver.yaml: rule RULE-3 covers src.bronze SOURCE-9, which no active bronze or silver spec defines
+# rule still open: 1
+src.silver RULE-2	keep or reject

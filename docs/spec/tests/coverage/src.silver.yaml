@@ -1,0 +1,9 @@
+# Fixture: the silver table whose rules cover the bronze defects, one open, one dangling.
+table: src.silver
+layer: silver
+status: planned
+defects: {ours: [], source: []}
+rules:
+  - {id: RULE-1, title: settled, covers: [src.bronze SOURCE-1], output: reject, detail: d, test: t, status: settled}
+  - {id: RULE-2, title: still open, covers: [src.bronze SOURCE-2], output: flag, detail: d, test: t, status: open, open: keep or reject}
+  - {id: RULE-3, title: dangling, covers: [src.bronze SOURCE-9], output: flag, detail: d, test: t, status: settled}
