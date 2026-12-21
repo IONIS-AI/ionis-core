@@ -151,6 +151,10 @@ FROM (SELECT count() n, uniqExact(band) u1, uniqExact(band, rx_id) u2, uniqExact
       FROM wspr.wsprdaemon_raw WHERE fetched_day < toDate({horizon:DateTime})
       GROUP BY time, rx_sign, tx_sign);
 
+-- 12b. Placeholder receiver callsigns (wspr.bronze SOURCE-22): none here.
+SELECT 'wspr.wsprdaemon_raw', 'rx_sign N0CALL, NOCALL or AB1CDE, any case', toString(count()), '0'
+FROM wspr.wsprdaemon_raw WHERE fetched_day < toDate({horizon:DateTime}) AND upper(rx_sign) IN ('N0CALL', 'NOCALL', 'AB1CDE');
+
 -- 13. Freshness: the newest fetched_day is 8 or 9 days ago.
 SELECT 'wspr.wsprdaemon_raw', 'newest fetched_day 8 or 9 days ago', toString(dateDiff('day', max(fetched_day), today()) IN (8, 9)), '1'
 FROM wspr.wsprdaemon_raw;

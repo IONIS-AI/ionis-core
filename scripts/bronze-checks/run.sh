@@ -25,9 +25,10 @@ declare -A horizon=(
   [solar.dscovr]='2026-12-18 00:00:00'           # NOAA revises the feed's last day
   [wspr.wsprdaemon_raw]='2026-12-12 00:00:00'    # last fetched day 2026-12-11
   [wspr.wsprdaemon_noise]='2026-12-12 00:00:00'
+  [wspr.bronze]='2026-12-18 00:00:00'            # placeholder receivers measured 2026-12-21
 )
 tables=("$@")
-[ ${#tables[@]} -eq 0 ] && tables=(pskr.capture_bronze rbn.bronze solar.dscovr wspr.wsprdaemon_raw wspr.wsprdaemon_noise)
+[ ${#tables[@]} -eq 0 ] && tables=(pskr.capture_bronze rbn.bronze solar.dscovr wspr.wsprdaemon_raw wspr.wsprdaemon_noise wspr.bronze)
 out=$(mktemp); cnt=$(mktemp)
 trap 'rm -f "$out" "$cnt"' EXIT
 diffs=0

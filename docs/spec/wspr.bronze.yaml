@@ -526,6 +526,26 @@ defects:
         drops: 2026-01-17 14:00-14:59 holds 16,381 archive lines against about 300,000 in the
         hours around it, and wspr.live adds 217,486. The rest is spread across every month
       curation: none; the reload takes every id with an accepted row in the wspr.live files it reads (derived_from.merge; a rejected line adds no id); a spot uploaded after those files were fetched is still missing
+    - id: SOURCE-22
+      title: placeholder receiver callsigns
+      columns: [reporter]
+      rows: 2302726
+      measured: "to 2026-12-18 00:00, scripts/bronze-checks/: reporter exactly N0CALL, NOCALL or AB1CDE; 2,198,701 on settled days (before 2026-09-19), 104,025 on days still settling"
+      detail: >-
+        Receiver software that ships with a default callsign uploads spots under it when the
+        operator never sets their own; N0CALL is mostly OpenWebRX's default, and its jumps line up
+        with OpenWebRX releases. Reported by Phil, WSPRnet, whose counts match ours for 2014-2023.
+        N0CALL 2,229,536 (2009 193, 2014 582, 2015 4, 2016 1, 2017 7, 2018 11, 2019 121, 2020 22,
+        2021 1,330, 2022 196,726, 2023 298,610, 2024 454,082, 2025 773,641, 2026 504,206); NOCALL
+        73,160 (2019 19,155, 2025 37,533, the rest under 8,000 a year); AB1CDE 30. It is many
+        stations under one name, not one station: in 2025 N0CALL reports from 57 squares in 23
+        fields, and in 53.5% of the hours it reports at all it is in two or more fields at once
+        (up to 7). The names are callsign-shaped, so SOURCE-2 doesn't count them. Exact,
+        upper-case names only; other generic names (SWL, TEST and similar) are not counted here
+      curation: >-
+        keep in bronze; flag in silver as a placeholder receiver, keep the spots for path and
+        propagation work, and never use the name as a station identity: excluded from anything
+        per station (receiver counts, station codes, per-station aggregates)
     - id: SOURCE-16
       title: singletons, possible false decodes
       columns: [callsign, reporter]

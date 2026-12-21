@@ -6,6 +6,12 @@ rule changes.
 
 ## Unreleased
 
+Placeholder receiver callsigns, new. Minor: two new source defects, wspr.bronze SOURCE-22
+(2,302,726 rows) and pskr.capture_bronze SOURCE-5 (743,977 messages): spots uploaded under a
+receiver program's default callsign (N0CALL, mostly OpenWebRX's; NOCALL; AB1CDE), many stations
+under one name. Reported by Phil, WSPRnet. Kept in bronze, flagged in silver, never a station
+identity. wspr.wsprdaemon_raw has none. Each has a bronze check, and wspr.bronze its first.
+
 data_mgmt.source_daily and data_mgmt.source_daily_refresh, new. Minor: two new tables. One row per daily
 source and UTC day (rows, distinct transmitters and receivers, one source-specific figure), recomputed
 for the last 14 days every night at 23:00 UTC by a refreshable materialised view (src/55), so the
