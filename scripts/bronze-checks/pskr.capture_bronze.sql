@@ -94,3 +94,8 @@ FROM (SELECT prev_hi, lo, width FROM (
 -- 12. Freshness: the newest message is under 2 hours old.
 SELECT 'pskr.capture_bronze', 'newest message under 2 hours old, and not in the future', toString(max(rx) > now() - INTERVAL 2 HOUR AND max(rx) <= now()), '1'
 FROM pskr.capture_bronze WHERE event = '';
+
+-- 10. Placeholder receiver callsigns (SOURCE-5): messages under a receiver program's default call.
+SELECT 'pskr.capture_bronze', 'messages with rc N0CALL, NOCALL or AB1CDE', format('{} {} {}',
+         toString(countIf(rc = 'N0CALL')), toString(countIf(rc = 'NOCALL')), toString(countIf(rc = 'AB1CDE'))), '710648 33329 0'
+FROM pskr.capture_bronze WHERE event = '' AND rx < {horizon:DateTime};
