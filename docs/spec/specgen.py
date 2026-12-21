@@ -28,6 +28,13 @@ LAYERS = {"raw", "bronze", "silver", "gold", "meta"}
 STATUSES = {"active", "retired", "planned"}
 COLUMN_KEYS = {"type", "meaning", "values"}
 DATASET_PLATFORMS = {"Hugging Face", "Zenodo", "SourceForge"}
+# Silver rules and the coverage ledger (docs/spec/README.md, "Silver rules"): every bronze or silver
+# defect is covered by a silver rule, or says why no rule is needed (one of NO_RULE).
+RULE_KEYS = {"id", "title", "covers", "output", "detail", "test", "status"}
+RULE_OUTPUTS = {"reject", "flag", "column", "keep", "order"}
+RULE_STATUSES = {"settled", "open"}
+NO_RULE = {"fixed-in-bronze", "upstream-only", "retired", "replay", "gold-only"}
+COVERS = re.compile(r"^(\S+) ((?:SOURCE|OURS)-\d+[a-z]?)$")
 
 
 def semver(v):
@@ -64,6 +71,40 @@ def problems(spec, path, version):
             # The title says what's wrong; an OURS defect is ours to fix, so it must say how, always.
             if kind == "ours" and not str(d.get("fix") or "").strip():
                 out.append(f"{path.name}: {d.get('id')} is OURS and must say the fix")
+    for kind in ("ours", "source"):
+        for d in (spec.get("defects") or {}).get(kind) or []:
+            if "silver" in d and spec.get("layer") not in ("bronze", "silver"):
+                out.append(f"{path.name}: {d.get('id')} silver: only a bronze or silver defect says why no silver rule is needed")
+            elif "silver" in d:
+                v = d["silver"]
+                if (not isinstance(v, dict) or set(v) != {"none", "why"} or not isinstance(v["none"], str)
+                        or v["none"] not in NO_RULE or not isinstance(v["why"], str) or not v["why"].strip()):
+                    out.append(f"{path.name}: {d.get('id')} silver: needs none (one of {sorted(NO_RULE)}) and why")
+    rules = spec.get("rules", [])
+    if not isinstance(rules, list) or not all(isinstance(r, dict) for r in rules):
+        return out + [f"{path.name}: rules must be a list of entries"]
+    if rules and spec.get("layer") != "silver":
+        out.append(f"{path.name}: only a silver table may have rules; this one is {spec.get('layer')}")
+    rids = [r.get("id") for r in rules if isinstance(r.get("id"), str)]
+    for dup in sorted({i for i in rids if i is not None and rids.count(i) > 1}):
+        out.append(f"{path.name}: rule id {dup} is used more than once")
+    for r in rules:
+        missing = {k for k in RULE_KEYS - {"covers"} if not isinstance(r.get(k), str) or not r[k].strip()}
+        if missing:
+            out.append(f"{path.name}: rule {r.get('id')} missing {sorted(missing)}")
+        if not isinstance(r.get("output"), str) or r["output"] not in RULE_OUTPUTS:
+            out.append(f"{path.name}: rule {r.get('id')} output must be one of {sorted(RULE_OUTPUTS)}")
+        if not isinstance(r.get("status"), str) or r["status"] not in RULE_STATUSES:
+            out.append(f"{path.name}: rule {r.get('id')} status must be one of {sorted(RULE_STATUSES)}")
+        if r.get("status") == "open" and (not isinstance(r.get("open"), str) or not r["open"].strip()):
+            out.append(f"{path.name}: rule {r.get('id')} is open and must say what is to be decided (open:)")
+        covers = r.get("covers")
+        if not isinstance(covers, list) or not covers:
+            out.append(f"{path.name}: rule {r.get('id')} covers must be a list of one or more defects")
+            covers = []
+        for c in covers:
+            if not isinstance(c, str) or not COVERS.match(c):
+                out.append(f"{path.name}: rule {r.get('id')} covers {c!r}: write 'table SOURCE-n' or 'table OURS-n'")
     pub = spec.get("published")
     if isinstance(pub, list) and pub and spec.get("layer") != "gold":
         out.append(f"{path.name}: only a gold table may have published figures (the privacy rule); this one is {spec.get('layer')}")
@@ -78,12 +119,44 @@ def problems(spec, path, version):
     return out
 
 
+def defect_ids(specs):
+    """Every defect a silver rule may cover, as 'table ID': those of active bronze and silver tables."""
+    return {f"{s['table']} {d['id']}" for s in specs if s.get("layer") in ("bronze", "silver") and s.get("status") == "active"
+            for kind in ("ours", "source") for d in (s.get("defects") or {}).get(kind) or [] if "id" in d}
+
+
+def live_rules(spec):
+    """A retired silver table's rules cover nothing; a planned one's do (they are what gets built)."""
+    return spec.get("rules") or [] if spec.get("status") in ("active", "planned") else []
+
+
+def dangling(specs):
+    """Rules that cover a defect no spec has."""
+    known = defect_ids(specs)
+    exempt = {f"{s['table']} {d['id']}" for s in specs for kind in ("ours", "source")
+              for d in (s.get("defects") or {}).get(kind) or [] if "id" in d and "silver" in d}
+    out = []
+    for s in specs:
+        for r in live_rules(s):
+            for c in r.get("covers") or []:
+                if c not in known:
+                    out.append(f"{s['table']}.yaml: rule {r.get('id')} covers {c}, which no active bronze or silver spec defines")
+                elif c in exempt:
+                    out.append(f"{s['table']}.yaml: rule {r.get('id')} covers {c}, which says no silver rule is needed")
+    return out
+
+
 def cell(v):
     return " ".join(str(v).split()).replace("|", "\\|") if v is not None else ""
 
 
 def num(v):
     return f"{v:,}" if isinstance(v, int) else cell(v)
+
+
+def no_rule(d):
+    v = d.get("silver")
+    return f" Silver: no rule ({v['none']}): {cell(v['why'])}" if v else ""
 
 
 def render(spec):
@@ -137,7 +210,7 @@ def render(spec):
     source = spec["defects"].get("source") or []
     if ours:
         L += ["### Defects: ours (to fix)", "", "| Id | Defect | Rows | Detail | Fix |", "|---|---|--:|---|---|"]
-        L += [f"| {x['id']} | {cell(x['title'])} | {num(x.get('rows'))} | {cell(x.get('detail'))} | {cell(x.get('fix'))} |"
+        L += [f"| {x['id']} | {cell(x['title'])} | {num(x.get('rows'))} | {cell(x.get('detail'))} | {cell(x.get('fix'))}{no_rule(x)} |"
               for x in ours]
         L.append("")
     if source:
@@ -147,7 +220,14 @@ def render(spec):
             rows = num(x.get("rows")) + (f" {x['rows_unit']}" if x.get("rows_unit") else "")
             title = cell(x["title"]) + (f" ({cell(x['measured'])})" if x.get("measured") else "")
             detail = f" {cell(x['detail'])}" if x.get("detail") else ""
-            L.append(f"| {x['id']} | {title}{detail} | {', '.join(x.get('columns', []))} | {rows} | {cell(x['curation'])} |")
+            L.append(f"| {x['id']} | {title}{detail} | {', '.join(x.get('columns', []))} | {rows} | {cell(x['curation'])}{no_rule(x)} |")
+        L.append("")
+    if spec.get("rules"):
+        L += ["### Silver rules", "", "| Id | Rule | Covers | Output | Test | Credit | Status |", "|---|---|---|---|---|---|---|"]
+        for r in spec["rules"]:
+            status = r["status"] + (f": {cell(r['open'])}" if r["status"] == "open" else "")
+            L.append(f"| {r['id']} | **{cell(r['title'])}.** {cell(r['detail'])} | {', '.join(r['covers'])} | {r['output']} | "
+                     f"{cell(r['test'])} | {cell(r.get('credit'))} | {status} |")
         L.append("")
 
     f = spec["freshness"]
@@ -227,6 +307,11 @@ def main():
         spec = yaml.safe_load(path.read_text())
         errs += problems(spec, path, version)
         specs.append(spec)
+    if errs:
+        print("\n".join(errs), file=sys.stderr)
+        return 1
+    # References are resolved only once every spec is well formed.
+    errs = dangling(specs)
     if errs:
         print("\n".join(errs), file=sys.stderr)
         return 1

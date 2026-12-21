@@ -1,0 +1,7 @@
+# Fixture: the settled rule that covers a.bronze SOURCE-1.
+table: a.silver
+layer: silver
+status: planned
+defects: {ours: [], source: []}
+rules:
+  - {id: RULE-1, title: settled, covers: [a.bronze SOURCE-1], output: reject, detail: d, test: t, status: settled}

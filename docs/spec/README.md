@@ -24,6 +24,8 @@ version.
 | `columns` | for every column: `type`, `meaning`, `values` (range or allowed values); optional `unit`, `empty_means`, `source_check` |
 | `defects.ours` | damage the pipeline did: `id`, `title`, `rows`, `detail`, `fix` |
 | `defects.source` | garbage that arrives: `id`, `title`, `rows`, and `curation`, which says how curation handles it |
+| `defects.*.silver` | optional, on a bronze or silver defect: why no silver rule is needed, `{none: <reason>, why: ...}` (see Silver rules) |
+| `rules` | silver tables only: the rules curation applies, each with `id`, `title`, `covers`, `output`, `detail`, `test`, `status`, and optional `credit` (see Silver rules) |
 | `freshness` | the expected lag and the check |
 | `reconciliation` | what it's checked against upstream, and how |
 | `published` | gold tables only: each public figure it produces, with where (Hugging Face, SourceForge, ham-stats.com), the spec version it conforms to (`conforms_to`), its `privacy`, the source's terms where they limit what may be published (`terms`), what it means and the query. Otherwise, why it publishes nothing directly |
@@ -32,6 +34,24 @@ version.
 of -99, an invalid grid, a frequency outside every amateur band, telemetry, a time off the mode's
 grid. It **flags** what could be real: singletons, long-path spots, re-uploads before
 deduplication. A flagged row stays in silver; a user of the data decides.
+
+**Silver rules.** A silver table's `rules` say what curation does, one rule per entry:
+
+- `covers`: the defects the rule handles, each as `table SOURCE-n` or `table OURS-n`;
+- `output`: `reject` (not in silver, counted per rule), `flag` (kept, marked), `column` (a value
+  silver adds or corrects), `keep` (kept as it is, stated so it's a decision), or `order` (a build
+  dependency);
+- `detail`: the rule exactly enough to build from, and `test`: the fixture or check that proves it;
+- `credit`: whoever the rule came from, by name;
+- `status`: `settled`, or `open` with `open:` saying what is still to be decided.
+
+Every defect of an active bronze or silver table is covered by a rule, or says why none is needed
+with `silver: {none: <reason>, why: ...}`. The reasons: `fixed-in-bronze` (bronze now holds the
+corrected rows), `upstream-only` (it never reaches silver's inputs), `retired`, `replay` (a reload
+reproduces it, no rule), `gold-only` (only a gold table reads it). `docs/spec/coverage.py` lists
+every defect that is neither, every rule that covers a defect no spec has, and every open rule;
+all three lists are empty before silver is built (D12). Gold and meta tables are out of its scope,
+because silver reads neither.
 
 **Silver is one row per observation, never aggregated.** Aggregation happens only in gold
 (signatures). V22's data threw away what the model later needed (power, station identity, the

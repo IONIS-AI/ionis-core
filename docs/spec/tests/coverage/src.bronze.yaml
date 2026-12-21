@@ -1,0 +1,12 @@
+# Fixture for docs/spec/coverage.py: a bronze table with each kind of defect disposition.
+table: src.bronze
+layer: bronze
+status: active
+defects:
+  ours:
+    - {id: OURS-1, title: fixed in bronze, fix: reloaded, silver: {none: fixed-in-bronze, why: bronze holds the corrected rows}}
+    - {id: OURS-2, title: needs a silver rule and has none, fix: silver must recompute it}
+  source:
+    - {id: SOURCE-1, title: covered by a settled rule, curation: reject}
+    - {id: SOURCE-2, title: covered by an open rule, curation: flag}
+    - {id: SOURCE-3, title: no rule and no reason, curation: flag}

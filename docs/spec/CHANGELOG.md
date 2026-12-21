@@ -6,6 +6,13 @@ rule changes.
 
 ## Unreleased
 
+Spec format: silver rules and the coverage ledger. Minor: a silver table's `rules` (id, title,
+covers, output, detail, test, credit, status) say what curation does and which bronze or silver
+defects each rule handles; a defect can instead say why no silver rule is needed (`silver: {none,
+why}`). specgen checks both, and that every rule covers a defect some spec defines. New
+`docs/spec/coverage.py` lists the defects no rule covers yet, with fixtures in `make test`. No
+table's content changes.
+
 wspr.bronze SOURCE-23, new. Minor: a new source defect, several reports of one transmission at one
 site (95,835,308 rows to 2026-12-18 beyond SOURCE-14's), which WSPRnet rejects from 2022-03-15
 (found by wspr.rocks, Phil VK7JJ): 2-4% of the rows in 2016-2021, 0.01-0.02% since 2023. Silver's
