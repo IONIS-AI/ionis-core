@@ -4,15 +4,17 @@
 -- wspr.live's days settle for 90 days (the spec's freshness.settle): a count over them can still grow
 -- when a late upload is re-fetched, so exact checks cover settled days only.
 
--- 1. Placeholder receiver callsigns (SOURCE-22): N0CALL, NOCALL, AB1CDE, exact. Days more than 90
---    days before the horizon are settled and must match exactly; the 90 days before it can still
---    grow with late uploads, so they are a register, not a pass/fail. Their sum is the spec's figure.
-SELECT 'wspr.bronze', 'reporter N0CALL, NOCALL, AB1CDE, settled days (over 90 days before the horizon)', format('{} {} {}',
-         toString(countIf(r = 'N0CALL')), toString(countIf(r = 'NOCALL')), toString(countIf(r = 'AB1CDE'))), '2127668 71003 30'
-FROM (SELECT toString(reporter) r FROM wspr.bronze
-      WHERE timestamp < {horizon:DateTime} - INTERVAL 90 DAY AND toString(reporter) IN ('N0CALL', 'NOCALL', 'AB1CDE'));
-SELECT 'wspr.bronze', 'reporter N0CALL, NOCALL, AB1CDE, the 90 days before the horizon (settling)', format('{} {} {}',
-         toString(countIf(r = 'N0CALL')), toString(countIf(r = 'NOCALL')), toString(countIf(r = 'AB1CDE'))), ''
-FROM (SELECT toString(reporter) r FROM wspr.bronze
+-- 1. Placeholder and generic receiver names (SOURCE-22), exact; each name with its rows, by name.
+--    Days more than 90 days before the horizon are settled and must match exactly; the 90 days
+--    before it can still grow with late uploads, so they are a register, not a pass/fail. Their sum
+--    is the spec's figure.
+SELECT 'wspr.bronze', 'placeholder receivers, settled days (over 90 days before the horizon)',
+       arrayStringConcat(arrayMap(x -> concat(x.1, ' ', toString(x.2)), arraySort(groupArray((r, n)))), ', '),
+       'AB1CDE 30, AUTO 228938, KIWISDR 787, N0CALL 2127668, NA001SDR 1749, NA001SWL 12317, NA00SDR 15225, NA02SDR 1508, NOCALL 71003, SDRNXZ 86328, SWL 572920, SWLNXZ 997861, TEST 13219'
+FROM (SELECT toString(reporter) r, count() n FROM wspr.bronze
+      WHERE timestamp < {horizon:DateTime} - INTERVAL 90 DAY AND toString(reporter) IN ('N0CALL', 'NOCALL', 'AB1CDE', 'SWL', 'TEST', 'KIWISDR', 'AUTO', 'SDRNXZ', 'SWLNXZ', 'NA00SDR', 'NA001SWL', 'NA001SDR', 'NA02SDR') GROUP BY r);
+SELECT 'wspr.bronze', 'placeholder receivers, the 90 days before the horizon (settling)',
+       arrayStringConcat(arrayMap(x -> concat(x.1, ' ', toString(x.2)), arraySort(groupArray((r, n)))), ', '), ''
+FROM (SELECT toString(reporter) r, count() n FROM wspr.bronze
       WHERE timestamp >= {horizon:DateTime} - INTERVAL 90 DAY AND timestamp < {horizon:DateTime}
-        AND toString(reporter) IN ('N0CALL', 'NOCALL', 'AB1CDE'));
+        AND toString(reporter) IN ('N0CALL', 'NOCALL', 'AB1CDE', 'SWL', 'TEST', 'KIWISDR', 'AUTO', 'SDRNXZ', 'SWLNXZ', 'NA00SDR', 'NA001SWL', 'NA001SDR', 'NA02SDR') GROUP BY r);

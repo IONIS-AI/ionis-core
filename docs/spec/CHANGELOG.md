@@ -11,6 +11,8 @@ Placeholder receiver callsigns, new. Minor: two new source defects, wspr.bronze 
 receiver program's default callsign (N0CALL, mostly OpenWebRX's; NOCALL; AB1CDE), many stations
 under one name. Reported by Phil, WSPRnet. Kept in bronze, flagged in silver, never a station
 identity. wspr.wsprdaemon_raw has none. Each has a bronze check, and wspr.bronze its first.
+Then generic receiver names were added to both (SWL, TEST, AUTO, KIWISDR, SDRNXZ, SWLNXZ and the
+NA00SDR family), one name reporting from many fields: SOURCE-22 4,416,659 rows, SOURCE-5 936,637.
 
 data_mgmt.source_daily and data_mgmt.source_daily_refresh, new. Minor: two new tables. One row per daily
 source and UTC day (rows, distinct transmitters and receivers, one source-specific figure), recomputed
