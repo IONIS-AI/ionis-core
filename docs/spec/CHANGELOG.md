@@ -6,6 +6,12 @@ rule changes.
 
 ## Unreleased
 
+wspr.bronze SOURCE-23, new. Minor: a new source defect, several reports of one transmission at one
+site (95,835,308 rows to 2026-12-18 beyond SOURCE-14's), which WSPRnet rejects from 2022-03-15
+(found by wspr.rocks, Phil VK7JJ): 2-4% of the rows in 2016-2021, 0.01-0.02% since 2023. Silver's
+reporting view keeps one row per (timestamp, reporter, callsign, band, mode), the lowest id, and
+flags the rest. A bronze check counts it.
+
 Placeholder receiver callsigns, new. Minor: two new source defects, wspr.bronze SOURCE-22
 (2,302,726 rows) and pskr.capture_bronze SOURCE-5 (743,977 messages): spots uploaded under a
 receiver program's default callsign (N0CALL, mostly OpenWebRX's; NOCALL; AB1CDE), many stations
