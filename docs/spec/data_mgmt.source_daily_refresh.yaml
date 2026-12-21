@@ -4,7 +4,7 @@ table: data_mgmt.source_daily_refresh
 layer: meta
 status: active
 changed_in: 6.0.0
-summary: "The refreshable materialised view that writes data_mgmt.source_daily: every night at 23:00 UTC it recomputes the last 14 days of each daily source and appends them."
+summary: "The refreshable materialised view that writes data_mgmt.source_daily: every day at 07:00 UTC it recomputes the last 14 days of each daily source and appends them."
 
 derived_from:
   tables: [wspr.bronze, wspr.wsprdaemon_raw, wspr.wsprdaemon_noise, pskr.capture_bronze, solar.dscovr, solar.goes_xrs_1m_bronze, solar.kp_bronze, solar.sfi_bronze]
@@ -32,7 +32,7 @@ defects:
   ours: []
   source: []
 
-freshness: {expected_lag: "refreshes daily at 23:00 UTC; system.view_refreshes shows the last run", check: "system.view_refreshes: last_success_time under 25 hours old, no exception"}
+freshness: {expected_lag: "refreshes daily at 07:00 UTC; system.view_refreshes shows the last run", check: "system.view_refreshes: last_success_time under 25 hours old, no exception"}
 reconciliation: []
 published:
   none_directly: Not published.

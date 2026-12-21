@@ -39,7 +39,7 @@ defects:
   source: []
 
 freshness:
-  expected_lag: "under 25 hours: refreshed every night at 23:00 UTC"
+  expected_lag: "under 25 hours: refreshed every day at 07:00 UTC, after the solar loads of the day before"
   settle: >-
     Each refresh recomputes the last 14 days and appends; read with FINAL for the newest
     computation of each day. A day's figures change while its source settles (see docs/spec/README.md,

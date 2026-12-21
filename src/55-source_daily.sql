@@ -6,7 +6,10 @@
 -- one source-specific figure, so the morning health check can compare a day with the 28 before it.
 --
 -- HOW IT STAYS CURRENT. ClickHouse refreshes it itself: source_daily_refresh recomputes the last
--- 14 days every night at 23:00 UTC, after the day's loads, and appends; ReplacingMergeTree keeps
+-- 14 days every day at 07:00 UTC and appends. 07:00, because the day's loads finish only the next
+-- morning (Kp about 02:24, SFI 02:50, GOES X-ray 05:47) and the health check reads yesterday at
+-- 14:00; at 23:00 those three had no row for yesterday every morning, and the capture and DSCOVR
+-- were counted an hour short. ReplacingMergeTree keeps
 -- the newest computation of each (source, day), so read it with FINAL. 14 days covers WsprDaemon,
 -- whose days are fetched when 8 days old. Each source is read through its sort key (time, or the
 -- capture's dated file names), so a refresh reads about two weeks of rows, never a whole table.
@@ -37,7 +40,7 @@ ORDER BY (source, day)
 COMMENT 'Per-source daily summary for shift detection. Refreshed by data_mgmt.source_daily_refresh, read with FINAL.';
 
 CREATE MATERIALIZED VIEW IF NOT EXISTS data_mgmt.source_daily_refresh
-REFRESH EVERY 1 DAY OFFSET 23 HOUR
+REFRESH EVERY 1 DAY OFFSET 7 HOUR
 APPEND TO data_mgmt.source_daily
 AS
 SELECT concat('wspr.bronze:', if(startsWith(toString(source), 'wspr.live'), 'wspr.live', toString(source))) AS source,
@@ -89,3 +92,8 @@ SELECT 'solar.sfi_bronze', toDate(assumeNotNull(observed_at)), count(), toUInt64
 FROM solar.sfi_bronze
 WHERE observed_at >= toDateTime(today() - 14)
 GROUP BY toDate(assumeNotNull(observed_at));
+
+-- The schedule for a view that already exists: CREATE ... IF NOT EXISTS above leaves an existing
+-- view as it is, so this moves one created with the first 23:00 schedule. On a view already at
+-- 07:00 it changes nothing.
+ALTER TABLE data_mgmt.source_daily_refresh MODIFY REFRESH EVERY 1 DAY OFFSET 7 HOUR APPEND;

@@ -626,7 +626,7 @@ ReplacingMergeTree(computed_at), partitioned by `none`, ordered by `(source, day
 
 ### Freshness
 
-- **Expected lag:** under 25 hours: refreshed every night at 23:00 UTC
+- **Expected lag:** under 25 hours: refreshed every day at 07:00 UTC, after the solar loads of the day before
 - **Settle:** Each refresh recomputes the last 14 days and appends; read with FINAL for the newest computation of each day. A day's figures change while its source settles (see docs/spec/README.md, Settling windows), so the shift alert reads a settled day: WSPR 4 days back, WsprDaemon its newest day, the others yesterday.
 - **Check:** the newest computed_at is under 25 hours old
 
@@ -644,7 +644,7 @@ Not published.
 
 **Layer:** meta · **Status:** active · **Changed in:** 6.0.0
 
-The refreshable materialised view that writes data_mgmt.source_daily: every night at 23:00 UTC it recomputes the last 14 days of each daily source and appends them.
+The refreshable materialised view that writes data_mgmt.source_daily: every day at 07:00 UTC it recomputes the last 14 days of each daily source and appends them.
 
 ### Derived from
 
@@ -681,7 +681,7 @@ ionis-core src/55-source_daily.sql
 
 ### Freshness
 
-- **Expected lag:** refreshes daily at 23:00 UTC; system.view_refreshes shows the last run
+- **Expected lag:** refreshes daily at 07:00 UTC; system.view_refreshes shows the last run
 - **Check:** system.view_refreshes: last_success_time under 25 hours old, no exception
 
 ### Reconciliation
