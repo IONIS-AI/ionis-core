@@ -151,7 +151,8 @@ FROM (SELECT count() n, uniqExact(band) u1, uniqExact(band, rx_id) u2, uniqExact
       FROM wspr.wsprdaemon_raw WHERE fetched_day < toDate({horizon:DateTime})
       GROUP BY time, rx_sign, tx_sign);
 
--- 12b. Placeholder receiver callsigns (wspr.bronze SOURCE-22): none here.
+-- 12b. The three default callsigns of wspr.bronze SOURCE-22: none here. Its generic names aren't
+--      checked: the one present, TEST (83 rows), is one station at one locator for 18 minutes.
 SELECT 'wspr.wsprdaemon_raw', 'rx_sign N0CALL, NOCALL or AB1CDE, any case', toString(count()), '0'
 FROM wspr.wsprdaemon_raw WHERE fetched_day < toDate({horizon:DateTime}) AND upper(rx_sign) IN ('N0CALL', 'NOCALL', 'AB1CDE');
 

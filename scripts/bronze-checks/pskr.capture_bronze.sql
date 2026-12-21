@@ -95,7 +95,10 @@ FROM (SELECT prev_hi, lo, width FROM (
 SELECT 'pskr.capture_bronze', 'newest message under 2 hours old, and not in the future', toString(max(rx) > now() - INTERVAL 2 HOUR AND max(rx) <= now()), '1'
 FROM pskr.capture_bronze WHERE event = '';
 
--- 10. Placeholder receiver callsigns (SOURCE-5): messages under a receiver program's default call.
-SELECT 'pskr.capture_bronze', 'messages with rc N0CALL, NOCALL or AB1CDE', format('{} {} {}',
-         toString(countIf(rc = 'N0CALL')), toString(countIf(rc = 'NOCALL')), toString(countIf(rc = 'AB1CDE'))), '710648 33329 0'
-FROM pskr.capture_bronze WHERE event = '' AND rx < {horizon:DateTime};
+-- 10. Placeholder and generic receiver names (SOURCE-5): messages per name, by name. The list is
+--     wspr.bronze SOURCE-22's; names with no message don't appear.
+SELECT 'pskr.capture_bronze', 'messages under a placeholder receiver name',
+       arrayStringConcat(arrayMap(x -> concat(x.1, ' ', toString(x.2)), arraySort(groupArray((rc, n)))), ', '),
+       'AUTO 37945, KIWISDR 853, N0CALL 710648, NOCALL 33329, SWL 150661, TEST 3201'
+FROM (SELECT rc, count() n FROM pskr.capture_bronze
+      WHERE event = '' AND rx < {horizon:DateTime} AND rc IN ('N0CALL', 'NOCALL', 'AB1CDE', 'SWL', 'TEST', 'KIWISDR', 'AUTO', 'SDRNXZ', 'SWLNXZ', 'NA00SDR', 'NA001SWL', 'NA001SDR', 'NA02SDR') GROUP BY rc);
