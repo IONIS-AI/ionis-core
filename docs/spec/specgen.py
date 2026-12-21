@@ -33,7 +33,7 @@ DATASET_PLATFORMS = {"Hugging Face", "Zenodo", "SourceForge"}
 RULE_KEYS = {"id", "title", "covers", "output", "detail", "test", "status"}
 RULE_OUTPUTS = {"reject", "flag", "column", "keep", "order"}
 RULE_STATUSES = {"settled", "open"}
-NO_RULE = {"fixed-in-bronze", "upstream-only", "retired", "replay", "gold-only"}
+NO_RULE = {"fixed-in-bronze", "upstream-only", "retired", "replay", "gold-only", "no-silver-consequence"}
 COVERS = re.compile(r"^(\S+) ((?:SOURCE|OURS)-\d+[a-z]?)$")
 
 
@@ -96,6 +96,21 @@ def problems(spec, path, version):
             out.append(f"{path.name}: rule {r.get('id')} output must be one of {sorted(RULE_OUTPUTS)}")
         if not isinstance(r.get("status"), str) or r["status"] not in RULE_STATUSES:
             out.append(f"{path.name}: rule {r.get('id')} status must be one of {sorted(RULE_STATUSES)}")
+        cols = spec.get("columns") or {}
+        fc = r.get("flag_column")
+        if fc is not None and (r.get("output") != "flag" or not isinstance(fc, str)
+                               or str((cols.get(fc) or {}).get("type")).strip('"') not in ("Bool", "Nullable(Bool)")):
+            out.append(f"{path.name}: rule {r.get('id')} flag_column must be a Bool column of the table, on a flag rule")
+        if r.get("output") == "flag" and fc is None:
+            out.append(f"{path.name}: rule {r.get('id')} is a flag rule and must name its flag_column")
+        if r.get("output") == "column" and not r.get("sets"):
+            out.append(f"{path.name}: rule {r.get('id')} is a column rule and must list the columns it sets")
+        if "fires_value" in r and not isinstance(r["fires_value"], bool):
+            out.append(f"{path.name}: rule {r.get('id')} fires_value must be true or false")
+        sets = r.get("sets")
+        if sets is not None and (r.get("output") not in ("column", "flag") or not isinstance(sets, list) or not sets
+                                 or not all(isinstance(c, str) and c in cols for c in sets)):
+            out.append(f"{path.name}: rule {r.get('id')} sets must list columns of the table, on a column or flag rule")
         if r.get("status") == "open" and (not isinstance(r.get("open"), str) or not r["open"].strip()):
             out.append(f"{path.name}: rule {r.get('id')} is open and must say what is to be decided (open:)")
         covers = r.get("covers")

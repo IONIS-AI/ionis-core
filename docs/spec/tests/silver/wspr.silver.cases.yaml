@@ -1,0 +1,97 @@
+# Known-answer cases for wspr.silver's rules (docs/spec/wspr.silver.yaml). Each case gives bronze rows
+# as the differences from `base`, and what silver must do with them. `fires` says whether the case's
+# rule acts on it: every reject, flag and column rule has at least one case each way
+# (docs/spec/cases.py checks that). The silver build runs every case as a test (D14). Optional per
+# case: `run` (incremental or full; full when absent), `build` (the build time; `then_build`, a
+# second build with bronze unchanged, so a settling-window case doesn't age), `rows_after` (bronze as it
+# stands at that build, where the case is about bronze changing) and `wsprdaemon` (WsprDaemon silver
+# spots for cross-source rules) and `balloons` (a synthetic frozen balloon list, so no case depends on
+# the production list). Distances are on a sphere of radius 6,371.0088 km, to the km; angles to
+# 0.01 degree, compared within 0.05. Every expected id is a row the case gives; a row without an id is id 1.
+table: wspr.silver
+base: {id: 1, timestamp: "2024-06-01 12:00:00", reporter: K1ABC, reporter_grid: FN42, callsign: G3ABC, grid: IO91, snr: -10, frequency: 14097100, frequency_precision: Hz, band: 107, power: 37, drift: 0, code: 1, version: "WSJT-X 2.6.1", source: archive}
+cases:
+  - {rule: RULE-1, name: an incremental run picks up a change inside the window, fires: true, run: incremental, build: "2026-12-21 00:00:00", rows: [{id: 1, timestamp: "2026-12-01 12:00:00"}], rows_after: [{id: 1, timestamp: "2026-12-01 12:00:00"}, {id: 2, timestamp: "2026-12-01 12:02:00", reporter: W1XYZ, reporter_grid: FN31}], expect: [{id: 2, in_silver: true}]}
+  - {rule: RULE-1, name: an incremental run leaves an unchanged settled day alone, fires: false, run: incremental, build: "2026-12-21 00:00:00", rows: [{id: 1, timestamp: "2026-06-01 12:00:00"}], rows_after: [{id: 1, timestamp: "2026-06-01 12:00:00"}], expect: [{id: 1, snr: -10, rebuilt: false}]}
+  - {rule: RULE-1, name: a future-dated row is taken once its time has passed, fires: true, run: incremental, build: "2026-12-21 00:00:00", rows: [{id: 1, timestamp: "2026-12-21 06:00:00"}], rows_after: [{id: 1, timestamp: "2026-12-21 06:00:00"}], then_build: "2026-12-21 12:00:00", expect: [{id: 1, in_silver: true}]}
+  - {rule: RULE-1, name: an incremental run follows a change to a settled day, fires: true, run: incremental, build: "2026-12-21 00:00:00", rows: [{id: 1, timestamp: "2026-06-01 12:00:00"}], rows_after: [{id: 1, timestamp: "2026-06-01 12:00:00", snr: -12}], expect: [{id: 1, snr: -12}]}
+  - {rule: RULE-2, name: MHz row has no Hz and keeps the export band, fires: true, rows: [{frequency: 14000000, frequency_precision: MHz, band: 107, source: bronze 2026-05 export, timestamp: "2026-05-10 12:00:00"}], expect: [{id: 1, frequency_hz: null, band: 107}]}
+  - {rule: RULE-2, name: MHz zero on 630 m kept with no Hz, fires: true, rows: [{frequency: 0, frequency_precision: MHz, band: 101, source: bronze 2026-05 export, timestamp: "2026-05-10 12:00:00"}], expect: [{id: 1, frequency_hz: null, band: 101}]}
+  - {rule: RULE-2, name: Hz row keeps its frequency, fires: false, rows: [{}], expect: [{id: 1, frequency_hz: 14097100, band: 107}]}
+  - {rule: RULE-3, name: code 1 the minute before the split is ambiguous, fires: true, rows: [{timestamp: "2023-01-15 23:58:00"}], expect: [{id: 1, mode: WSPR-2, mode_ambiguous: true}]}
+  - {rule: RULE-3, name: code -1 is unknown and kept, fires: true, rows: [{code: -1, timestamp: "2024-06-01 12:00:00"}], expect: [{id: 1, mode: unknown, code: -1}]}
+  - {rule: RULE-3, name: code 0 is unknown and kept, fires: true, rows: [{code: 0, timestamp: "2019-06-01 12:00:00"}], expect: [{id: 1, mode: unknown}]}
+  - {rule: RULE-3, name: code 1 from 2023-01-16 is confirmed WSPR-2, fires: false, rows: [{timestamp: "2023-01-16 00:00:00"}], expect: [{id: 1, mode: WSPR-2, mode_ambiguous: false}]}
+  - {rule: RULE-4, name: a long version is carried whole, fires: true, rows: [{version: WD_3.3.2-2}], expect: [{id: 1, version: WD_3.3.2-2}]}
+  - {rule: RULE-4, name: an empty version stays empty, fires: true, rows: [{version: ""}], expect: [{id: 1, version: ""}]}
+  - {rule: RULE-5, name: WSPR-2 on an odd minute, fires: true, rows: [{timestamp: "2024-06-01 12:03:00"}], expect: [{id: 1, rejected_by: RULE-5}]}
+  - {rule: RULE-5, name: WSPR-15 at minute 20, fires: true, rows: [{code: 2, timestamp: "2024-06-01 12:20:00"}], expect: [{id: 1, rejected_by: RULE-5}]}
+  - {rule: RULE-5, name: unknown mode at minute 7, fires: true, rows: [{code: -1, timestamp: "2024-06-01 12:07:00"}], expect: [{id: 1, rejected_by: RULE-5}]}
+  - {rule: RULE-5, name: later than the build, fires: true, build: "2026-12-21 00:00:00", rows: [{timestamp: "2026-12-21 06:00:00"}], expect: [{id: 1, rejected_by: RULE-5}]}
+  - {rule: RULE-5, name: before the archive starts, fires: true, rows: [{timestamp: "1970-01-01 00:00:00"}], expect: [{id: 1, rejected_by: RULE-5}]}
+  - {rule: RULE-5, name: ambiguous code 1 at minute 15, fires: false, rows: [{timestamp: "2022-06-01 12:15:00"}], expect: [{id: 1, in_silver: true}]}
+  - {rule: RULE-5, name: unknown mode at minute 5, fires: false, rows: [{code: -1, timestamp: "2024-06-01 12:05:00"}], expect: [{id: 1, in_silver: true}]}
+  - {rule: RULE-6, name: lower-case receiver, fires: true, rows: [{reporter: k1abc}], expect: [{id: 1, rejected_by: RULE-6}]}
+  - {rule: RULE-6, name: receiver with suffix, fires: false, rows: [{reporter: K1ABC-2}], expect: [{id: 1, in_silver: true}]}
+  - {rule: RULE-7, name: transmitter with a hyphen, fires: true, rows: [{callsign: G3-ABC}], expect: [{id: 1, rejected_by: RULE-7}]}
+  - {rule: RULE-7, name: maritime mobile transmitter, fires: false, rows: [{callsign: G3ABC/MM}], expect: [{id: 1, in_silver: true}]}
+  - {rule: RULE-8, name: Q telemetry, fires: true, rows: [{callsign: Q12ABC}], expect: [{id: 1, rejected_by: RULE-8}]}
+  - {rule: RULE-8, name: 1-prefix telemetry, fires: true, rows: [{callsign: 1X2ABC}], expect: [{id: 1, rejected_by: RULE-8}]}
+  - {rule: RULE-8, name: balloon list velocity_day on its date, fires: true, balloons: [{callsign: K7BAL, flag_reason: velocity_day, flag_date: "2024-06-01"}], rows: [{callsign: K7BAL}], expect: [{id: 1, rejected_by: RULE-8}]}
+  - {rule: RULE-8, name: balloon list velocity_day the day after, fires: false, balloons: [{callsign: K7BAL, flag_reason: velocity_day, flag_date: "2024-06-01"}], rows: [{callsign: K7BAL, timestamp: "2024-06-02 12:00:00"}], expect: [{id: 1, in_silver: true}]}
+  - {rule: RULE-8, name: balloon list type2_telemetry on any day, fires: true, balloons: [{callsign: W5TLM, flag_reason: type2_telemetry, flag_date: "1970-01-01"}], rows: [{callsign: W5TLM, timestamp: "2019-03-01 12:00:00"}], expect: [{id: 1, rejected_by: RULE-8}]}
+  - {rule: RULE-8, name: 1A is a DXCC entity, fires: false, rows: [{callsign: 1A0KM}], expect: [{id: 1, in_silver: true}]}
+  - {rule: RULE-9, name: field letter past R, fires: true, rows: [{reporter_grid: SZ42}], expect: [{id: 1, rejected_by: RULE-9}]}
+  - {rule: RULE-9, name: subsquare letter past X, fires: true, rows: [{grid: IO91zz}], expect: [{id: 1, rejected_by: RULE-9}]}
+  - {rule: RULE-9, name: lower-case locator normalised, fires: false, rows: [{reporter_grid: fn42ab}], expect: [{id: 1, rx_grid: FN42}]}
+  - {rule: RULE-10, name: SNR -99, fires: true, rows: [{snr: -99}], expect: [{id: 1, rejected_by: RULE-10}]}
+  - {rule: RULE-10, name: power 61, fires: true, rows: [{power: 61}], expect: [{id: 1, rejected_by: RULE-10}]}
+  - {rule: RULE-10, name: drift 5, fires: true, rows: [{drift: 5}], expect: [{id: 1, rejected_by: RULE-10}]}
+  - {rule: RULE-10, name: the limits themselves, fires: false, rows: [{snr: -50, power: 60, drift: -4}], expect: [{id: 1, in_silver: true}]}
+  - {rule: RULE-11, name: Hz zero, fires: true, rows: [{frequency: 0, band: 1}], expect: [{id: 1, rejected_by: RULE-11}]}
+  - {rule: RULE-11, name: wrapped negative, fires: true, rows: [{frequency: 18446744073707851616, band: 11}], expect: [{id: 1, rejected_by: RULE-11}]}
+  - {rule: RULE-11, name: MHz zero judged by the export band, fires: false, rows: [{frequency: 0, frequency_precision: MHz, band: 101, source: bronze 2026-05 export, timestamp: "2026-05-10 12:00:00"}], expect: [{id: 1, in_silver: true}]}
+  - {rule: RULE-12, name: wspr.live row on a listed day flagged, fires: true, rows: [{source: wspr.live refetch, timestamp: "2026-05-15 12:00:00", reporter_grid: JO62qm, grid: JO62qm}], expect: [{id: 1, rx_grid: JO62, rx_grid_from_tx: true}]}
+  - {rule: RULE-12, name: 2026-05-22 daily row flagged too, fires: true, rows: [{source: wspr.live daily, timestamp: "2026-05-22 12:00:00", reporter_grid: JO62qm, grid: JO62qm}], expect: [{id: 1, rx_grid: JO62, rx_grid_from_tx: true}]}
+  - {rule: RULE-12, name: different subsquares on an affected day, fires: false, rows: [{source: wspr.live refetch, timestamp: "2026-05-15 12:00:00", reporter_grid: JO62qm, grid: JO62qn}], expect: [{id: 1, rx_grid: JO62, rx_grid_from_tx: false}]}
+  - {rule: RULE-12, name: the same row from the archive, fires: false, rows: [{source: archive, timestamp: "2026-05-15 12:00:00", reporter_grid: JO62qm, grid: JO62qm}], expect: [{id: 1, rx_grid: JO62, rx_grid_from_tx: false}]}
+  - {rule: RULE-12, name: a real self-spot on another date, fires: false, rows: [{source: wspr.live refetch, timestamp: "2026-05-11 12:00:00", reporter_grid: JO62qm, grid: JO62qm}], expect: [{id: 1, rx_grid: JO62, rx_grid_from_tx: false}]}
+  - {rule: RULE-13, name: a bearing that rounds to north (359.7 degrees between square centres), fires: true, rows: [{grid: FN31, reporter_grid: ER09}], expect: [{id: 1, azimuth: 0}]}
+  - {rule: RULE-13, name: different squares near the pole are not distance 0, fires: true, rows: [{grid: AR09, reporter_grid: AR19}], expect: [{id: 1, distance_km_not: 0, path_class: short}]}
+  - {rule: RULE-13, name: antipodal square centres, fires: true, rows: [{grid: FN42, reporter_grid: OE47}], expect: [{id: 1, distance_km: 20015, azimuth: null, mid_lat: null, mid_solar_hour: null, high_latitude: null, path_class: short}]}
+  - {rule: RULE-17, name: a multi-field name is never re-uploads, fires: false, rows: [{id: 5, reporter: K9XYZ, reporter_grid: FN42}, {id: 7, reporter: K9XYZ, reporter_grid: JO62}], expect: [{id: 5, is_reupload: false, receiver_multi_field: true}, {id: 7, is_reupload: false, receiver_multi_field: true}]}
+  - {rule: RULE-13, name: a northern path at high geomagnetic latitude, fires: true, rows: [{grid: KP20, reporter_grid: JP90}], expect: [{id: 1, high_latitude: true}]}
+  - {rule: RULE-13, name: a southern path at high geomagnetic latitude, fires: true, rows: [{grid: QE37, reporter_grid: QC49}], expect: [{id: 1, high_latitude: true}]}
+  - {rule: RULE-13, name: a mid-latitude path, fires: true, rows: [{grid: IO91, reporter_grid: IN80}], expect: [{id: 1, high_latitude: false}]}
+  - {rule: RULE-13, name: long-path midpoint on the great circle, fires: true, rows: [{grid: DN13, reporter_grid: PM95}], expect: [{id: 1, distance_km: 8353, mid_lat: 53.17, mid_lon: -173.22}]}
+  - {rule: RULE-13, name: midpoint across the date line, fires: true, rows: [{grid: QF56, reporter_grid: DM04}], expect: [{id: 1, distance_km: 12033, mid_lat: 0.71, mid_lon: -164.34}]}
+  - {rule: RULE-13, name: same square, fires: true, rows: [{grid: FN42, reporter_grid: FN42ab}], expect: [{id: 1, path_class: same_square, distance_km: 0, azimuth: null}]}
+  - {rule: RULE-13, name: midpoint at the North Pole, fires: true, rows: [{grid: FN42, reporter_grid: ON42, band: 106, frequency: 10140100}], expect: [{id: 1, mid_lat: 90, mid_lon: null, mid_solar_hour: null, path_class: short}]}
+  - {rule: RULE-13, name: 30 m long path at midpoint noon, fires: true, rows: [{grid: FN42, reporter_grid: IO91, band: 106, frequency: 10140100, timestamp: "2024-06-01 15:00:00"}], expect: [{id: 1, path_class: long_possible}]}
+  - {rule: RULE-13, name: the same path at midpoint midnight, fires: false, rows: [{grid: FN42, reporter_grid: IO91, band: 106, frequency: 10140100, timestamp: "2024-06-01 03:00:00"}], expect: [{id: 1, path_class: short}]}
+  - {rule: RULE-14, name: minute 4 in a depleted month, fires: true, rows: [{timestamp: "2024-03-05 00:04:00"}], expect: [{id: 1, coverage_unknown: true}]}
+  - {rule: RULE-14, name: minute 12 in a depleted month, fires: false, rows: [{timestamp: "2024-03-05 00:12:00"}], expect: [{id: 1, coverage_unknown: false}]}
+  - {rule: RULE-14, name: minute 4 in 2025-01, fires: false, rows: [{timestamp: "2025-01-10 00:04:00"}], expect: [{id: 1, coverage_unknown: false}]}
+  - {rule: RULE-15, name: N0CALL, fires: true, rows: [{reporter: N0CALL}], expect: [{id: 1, placeholder_receiver: true, rx_code: null}]}
+  - {rule: RULE-15, name: a callsign that starts like one, fires: false, rows: [{reporter: N0CALLX}], expect: [{id: 1, placeholder_receiver: false}]}
+  - {rule: RULE-16, name: two far fields in one hour, fires: true, rows: [{id: 1, reporter: K9XYZ, reporter_grid: FN42, timestamp: "2024-06-01 10:10:00"}, {id: 2, reporter: K9XYZ, reporter_grid: JO62, timestamp: "2024-06-01 10:40:00", callsign: DL1ABC}], expect: [{id: 1, receiver_multi_field: true}, {id: 2, receiver_multi_field: true}]}
+  - {rule: RULE-16, name: adjacent fields, fires: false, rows: [{id: 1, reporter: K9XYZ, reporter_grid: FN42, timestamp: "2024-06-01 10:10:00"}, {id: 2, reporter: K9XYZ, reporter_grid: FO02, timestamp: "2024-06-01 10:40:00", callsign: DL1ABC}], expect: [{id: 1, receiver_multi_field: false}, {id: 2, receiver_multi_field: false}]}
+  - {rule: RULE-16, name: far fields in different hours, fires: false, rows: [{id: 1, reporter: K9XYZ, reporter_grid: FN42, timestamp: "2024-06-01 10:58:00"}, {id: 2, reporter: K9XYZ, reporter_grid: JO62, timestamp: "2024-06-01 11:00:00", callsign: DL1ABC}], expect: [{id: 1, receiver_multi_field: false}, {id: 2, receiver_multi_field: false}]}
+  - {rule: RULE-17, name: three equal rows, fires: true, rows: [{id: 5}, {id: 7}, {id: 9}], expect: [{id: 5, is_reupload: false}, {id: 7, is_reupload: true}, {id: 9, is_reupload: true}]}
+  - {rule: RULE-17, name: equal but for SNR, fires: false, rows: [{id: 5}, {id: 7, snr: -12}], expect: [{id: 5, is_reupload: false}, {id: 7, is_reupload: false}]}
+  - {rule: RULE-17, name: equal but for code, fires: false, rows: [{id: 5}, {id: 7, code: 4}], expect: [{id: 5, is_reupload: false}, {id: 7, is_reupload: false}]}
+  - {rule: RULE-17, name: two N0CALL reports equal on the key are not re-uploads, fires: false, rows: [{id: 5, reporter: N0CALL, reporter_grid: FN42}, {id: 7, reporter: N0CALL, reporter_grid: FN42}], expect: [{id: 5, is_reupload: false}, {id: 7, is_reupload: false}]}
+  - {rule: RULE-17, name: two MHz rows equal on the key are uncertain, fires: false, rows: [{id: 5, frequency: 14000000, frequency_precision: MHz, source: bronze 2026-05 export, timestamp: "2026-05-10 12:00:00"}, {id: 7, frequency: 14000000, frequency_precision: MHz, source: bronze 2026-05 export, timestamp: "2026-05-10 12:00:00"}], expect: [{id: 7, is_reupload: false, counted_as: uncertain}]}
+  - {rule: RULE-18, name: two reports 5 Hz apart, fires: true, rows: [{id: 5}, {id: 7, frequency: 14097105, snr: -12}], expect: [{id: 5, in_reporting_view: true, group_n: 2, group_members: [7]}, {id: 7, in_reporting_view: false, group_id: 5}]}
+  - {rule: RULE-18, name: three reports over 200 Hz, fires: true, rows: [{id: 5}, {id: 7, frequency: 14097200, snr: -20}, {id: 9, frequency: 14097300, snr: -28}], expect: [{id: 5, alias_suspect: true, group_n: 3, group_freq_spread_hz: 200}, {id: 7, in_reporting_view: false}]}
+  - {rule: RULE-18, name: two N0CALL reports stay two groups, fires: false, rows: [{id: 5, reporter: N0CALL}, {id: 7, reporter: N0CALL, frequency: 14097150, snr: -15}], expect: [{id: 5, in_reporting_view: true, group_n: 1}, {id: 7, in_reporting_view: true, group_n: 1}]}
+  - {rule: RULE-18, name: WSPR-2 and FST4W-300 are two groups, fires: false, rows: [{id: 5, timestamp: "2024-06-01 12:00:00"}, {id: 7, code: 4, timestamp: "2024-06-01 12:00:00", frequency: 14097150}], expect: [{id: 5, group_n: 1, in_reporting_view: true}, {id: 7, group_n: 1, in_reporting_view: true}]}
+  - {rule: RULE-19, name: one receiver only, fires: true, rows: [{id: 5}], expect: [{id: 5, is_singleton: true}]}
+  - {rule: RULE-19, name: a second WSPRnet receiver, fires: false, rows: [{id: 5}, {id: 7, reporter: W1XYZ, reporter_grid: FN31}], expect: [{id: 5, is_singleton: false}, {id: 7, is_singleton: false}]}
+  - {rule: RULE-19, name: different start minutes in one cycle stay apart, fires: true, rows: [{id: 5, timestamp: "2022-06-01 12:14:00"}, {id: 7, reporter: W1XYZ, reporter_grid: FN31, timestamp: "2022-06-01 12:15:00"}], expect: [{id: 5, is_singleton: true}, {id: 7, is_singleton: true}]}
+  - {rule: RULE-19, name: a placeholder is no second receiver, fires: true, rows: [{id: 5}, {id: 7, reporter: N0CALL, reporter_grid: JO62}], expect: [{id: 5, is_singleton: true}, {id: 7, is_singleton: null}]}
+  - {rule: RULE-19, name: a second receiver only in WsprDaemon, fires: false, rows: [{id: 5}], wsprdaemon: [{rx_call: W1XYZ, rx_id: W1XYZ-1, rx_grid: FN31, tx_call: G3ABC, tx_grid: IO91, timestamp: "2024-06-01 12:00:00", band: 107, mode: WSPR-2, frequency_hz: 14097110, snr: -18}], expect: [{id: 5, is_singleton: false}]}
+  - {rule: RULE-20, name: three reports of one transmission count once, fires: true, rows: [{id: 5}, {id: 6, callsign: F5ABC, grid: JN18}, {id: 7, callsign: EA1ABC, grid: IN73}, {id: 8, callsign: EA1ABC, grid: IN73, frequency: 14097300, snr: -20}, {id: 9, callsign: EA1ABC, grid: IN73, frequency: 14097400, snr: -25}], expect: [{id: 5, crowding: 3}]}
+  - {rule: RULE-20, name: a placeholder receiver has no crowding, fires: true, rows: [{id: 5, reporter: N0CALL}], expect: [{id: 5, crowding: null}]}
+  - {rule: RULE-18, name: a re-upload takes its original's group, fires: true, rows: [{id: 5}, {id: 7, frequency: 14097105, snr: -12}, {id: 9}], expect: [{id: 9, is_reupload: true, in_reporting_view: false, group_id: 5, group_n: 2}]}
+  - {rule: RULE-20, name: one decode alone, fires: false, rows: [{id: 5}], expect: [{id: 5, crowding: 1}]}

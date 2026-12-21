@@ -149,6 +149,9 @@ test: build
 	 python3 docs/spec/coverage.py --dir docs/spec/tests/coverage-clean >/dev/null && \
 	 { python3 docs/spec/coverage.py --dir docs/spec/tests/no-such-dir >/dev/null 2>&1; test $$? -eq 2; } && \
 	 printf "PASS\n" || { printf "FAIL\n"; exit 1; }
+	@# Test 9: every silver rule has its known-answer cases (docs/spec/tests/silver)
+	@printf "[TEST] Silver rule cases... "
+	@python3 docs/spec/cases.py >/dev/null && printf "PASS\n" || { printf "FAIL\n"; exit 1; }
 	@printf "\nAll tests passed.\n"
 
 distclean:
