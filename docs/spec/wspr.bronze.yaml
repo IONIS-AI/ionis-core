@@ -5,15 +5,6 @@ table: wspr.bronze
 layer: bronze
 status: active
 changed_in: 5.0.0
-open: >-
-  wspr.silver requires a frequency in Hz; rows whose frequency_precision is 'MHz' have none. The
-  proposal: silver keeps such a row with frequency_hz null and its band from bronze's band code
-  (never an invented frequency), unless another rule rejects it. wspr.silver also needs a flag
-  for a receiver locator cut to 4 characters (SOURCE-19), so a corrected square is told apart
-  from one reported at that precision, and a flag for one kept but suspect (SOURCE-19's
-  2026-05-22 rows), so a consumer can tell a changed locator from an unchanged one. Both
-  decided with the fix package.
-
 summary: >-
   Every WSPR spot published by WSPRnet since March 2008: one row per spot, as the source reported
   it. About 13.27 billion rows. Bronze keeps the source's values, garbage included. Curated
@@ -289,6 +280,7 @@ defects:
       rows: 2
       detail: ids 38447903 and 339290536 (callsigns with a trailing backslash-comma)
       fix: "Done (5.0.0): the reload parses the CSV escape"
+      silver: {none: fixed-in-bronze, why: "the reload parses the escape, so bronze holds the two rows correctly"}
     - id: OURS-6
       title: the live download can make a partial day final
       rows: 1175856
@@ -308,6 +300,7 @@ defects:
       fix: >-
         Done (5.0.0): wspr-backfill is removed. The reload takes wspr.live's spots, any minute,
         from the kept refetch and daily files
+      silver: {none: fixed-in-bronze, why: "the backfill is gone; the reload takes wspr.live spots of every minute"}
     - id: OURS-8
       title: an archive month that grows deletes the other loaders' rows (latent)
       rows: 0
@@ -320,6 +313,7 @@ defects:
         has been off since WSPRnet replaced that month in place; WSPRnet still publishes), and
         live loading began 2026-09.
       fix: "Done (5.0.0): wspr-turbo is retired (ionis-apps 4.19.0); the table is rebuilt whole by wspr-reload, never a month at a time"
+      silver: {none: fixed-in-bronze, why: "wspr-turbo is retired and the table is rebuilt whole; nothing reached the rows"}
     - id: OURS-10
       title: 2026-05-02 to 05-21 have no raw file
       rows: 0
@@ -388,6 +382,7 @@ defects:
         Done in part (5.0.0): the wrong comments went with the old table. The reloaded table
         comments frequency (Hz), frequency_precision and source; the other columns carry none.
         Comments generated from this spec are still to be built
+      silver: {none: no-silver-consequence, why: "database comments only; silver columns are defined by this spec"}
   source:
     - id: SOURCE-1
       title: minutes 0-9 under-reported since 2023-10-16
@@ -428,7 +423,7 @@ defects:
         doesn't have them; bronze gets them from the reload, which takes every id with an
         accepted row in the wspr.live files it reads. No other receiver-day in the reload's additions is more than 5 rows per
         distinct spot with 5,000 rows or more
-      curation: "flag as a re-upload in silver; the deduplicated view keeps one row per (reporter, callsign, timestamp, frequency, snr)"
+      curation: "flag as a re-upload in silver; the deduplicated view keeps one row per spot, the predicate being wspr.silver RULE-17 (these five fields and the code, placeholder and multi-field names exempt, 'MHz' matches counted apart); the five fields stay this defect's measure"
     - id: SOURCE-15
       title: balloon and telemetry transmitters, not stations
       columns: [callsign]
@@ -456,6 +451,7 @@ defects:
         were our refetch files cut short (OURS-12), and a clean fetch of both days holds every
         id bronze does.
       curation: none in silver; the merge is a union, archive first (derived_from.merge)
+      silver: {none: fixed-in-bronze, why: "the merge is a union, archive first, so bronze holds the archive-only ids"}
     - id: SOURCE-18
       title: wspr.live lists some spots twice under one id
       rows: 2371
@@ -466,6 +462,7 @@ defects:
         exact copies (2026-01-23), and one (id 9968389759, 2025-05-07) has the same time with
         distance 0 in one copy and 2036 in the other. Never more than two copies.
       curation: one row per id at load (derived_from.merge); nothing left for silver
+      silver: {none: fixed-in-bronze, why: "bronze is one row per id, chosen at load"}
     - id: SOURCE-19
       title: wspr.live gives the transmitter's grid as the receiver's on 13 days
       columns: [reporter_grid, grid]
@@ -489,9 +486,11 @@ defects:
         input also had the id; for 2026-05 the merge keeps wspr.live's row), a 6-character
         receiver locator equal to the transmitter's is cut to its first 4 characters and flagged. A raw count of locators
         equal to the transmitter's is not the measure: real self-spots give 200,000-500,000 a month.
-        Proposed for 2026-05-22, decided with the fix package (see open): a row from the
-        wspr.live daily file whose 6-character receiver locator equals the transmitter's keeps
-        its locator and is flagged as suspect
+        2026-05-22 is treated the same way (KI7MT 2026-12-21): a row from the wspr.live daily
+        file whose 6-character receiver locator equals the transmitter's is flagged, and silver keeps only
+        its 4-character square, as it does for every locator;
+        there a wrong subsquare can't be told from a real self-spot, and for skywave the subsquare adds
+        nothing. Bronze keeps the received locator (wspr.silver RULE-12)
     - id: SOURCE-20
       title: the source's frequency 0 (wspr.live and the archive)
       columns: [frequency]
@@ -580,7 +579,7 @@ defects:
         name: each stays its own observation. The others are flagged, never deleted, and the kept row carries the group's id,
         its members, group_n, the frequency spread, SNR minimum and maximum and the number of
         versions; alias_suspect where group_n is 3 or more and the spread over 50 Hz. SOURCE-14's
-        five-field key stays as the re-upload flag. Trials are built per receiving device
+        re-upload flag stays (wspr.silver RULE-17); the view is wspr.silver RULE-18. Trials are built per receiving device
         (WsprDaemon's rx_id), never from the reporting view, and decode counts for crowding are
         taken after the collapse
     - id: SOURCE-16
@@ -592,8 +591,9 @@ defects:
         A transmission heard by only one receiver in its cycle and band may be a false decode, or a
         genuine rare opening.
       curation: >-
-        flag, never reject: a `singleton` flag in silver (distinct receivers per transmitter, cycle
-        and band), so genuine rare openings survive
+        flag, never reject: a singleton flag in silver, so genuine rare openings survive; the
+        receivers are counted per transmitter, start time, band and mode, after the union with
+        WsprDaemon, as wspr.silver RULE-19 defines
 
 freshness:
   expected_lag: "under 48 hours"

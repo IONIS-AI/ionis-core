@@ -43,12 +43,16 @@ deduplication. A flagged row stays in silver; a user of the data decides.
   dependency);
 - `detail`: the rule exactly enough to build from, and `test`: the fixture or check that proves it;
 - `credit`: whoever the rule came from, by name;
+- `flag_column`: on a flag rule, required: the Bool column that shows whether it acted (with
+  `fires_value: false` where acting clears it), and `sets`: on a column rule, required, the columns it
+  writes (optional on a flag rule); the cases are checked against them;
 - `status`: `settled`, or `open` with `open:` saying what is still to be decided.
 
 Every defect of an active bronze or silver table is covered by a rule, or says why none is needed
 with `silver: {none: <reason>, why: ...}`. The reasons: `fixed-in-bronze` (bronze now holds the
 corrected rows), `upstream-only` (it never reaches silver's inputs), `retired`, `replay` (a reload
-reproduces it, no rule), `gold-only` (only a gold table reads it). `docs/spec/coverage.py` lists
+reproduces it, no rule), `gold-only` (only a gold table reads it), `no-silver-consequence` (it
+changes nothing silver reads). `docs/spec/coverage.py` lists
 every defect that is neither, every rule that covers a defect no spec has, and every open rule;
 all three lists are empty before silver is built (D12). Gold and meta tables are out of its scope,
 because silver reads neither.

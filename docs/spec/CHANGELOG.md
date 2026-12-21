@@ -6,6 +6,22 @@ rule changes.
 
 ## Unreleased
 
+wspr.silver rules (D12). Minor: wspr.silver gets its 20 rules, in build order, covering all 35
+wspr.bronze defects (29 by a rule, 6 with a reason no rule is needed), and the columns they and the
+V28 extract need: cycle, signed code and an `unknown` mode, version whole, station codes (filled by
+D17), 4-character squares only and their centres (KI7MT 2026-12-21: a subsquare adds nothing for
+skywave; bronze keeps the locator as reported), frequency_hz NULL where bronze holds only whole MHz (this settles
+wspr.bronze's NULL-Hz proposal), the SOURCE-19 flag, geometry with midpoint, solar
+time and a high-latitude flag, placeholder and multi-field flags, re-upload, the reporting view and
+its group columns, singleton and crowding. Opportunity rows move to the opportunity table; wspr.silver
+holds spots only. SOURCE-19 settled (KI7MT 2026-12-21, open question (a)): on the 13 days and on
+2026-05-22 alike, a wspr.live receiver locator equal to the transmitter's is flagged, and silver
+carries its 4-character square like every other; bronze keeps the received locator; wspr.bronze's
+open note is closed. Credits: wspr.rocks (Phil VK7JJ),
+Phil (WSPRnet), David Owen G3LRC, Pierre Fogal VE3KTB. New `no-silver-consequence` reason for a defect
+silver never reads. New `docs/spec/cases.py` and wspr.silver's known-answer cases
+(`docs/spec/tests/silver/`), in `make test`: every reject, flag and column rule has a case each way.
+
 Spec format: silver rules and the coverage ledger. Minor: a silver table's `rules` (id, title,
 covers, output, detail, test, credit, status) say what curation does and which bronze or silver
 defects each rule handles; a defect can instead say why no silver rule is needed (`silver: {none,

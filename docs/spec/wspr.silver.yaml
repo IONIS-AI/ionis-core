@@ -1,68 +1,362 @@
 # Table spec: wspr.silver (planned). Format: docs/spec/README.md.
-# Requirements: the V28 data review of ionis-training#3 (2026-12-10).
+# Requirements: the V28 data review of ionis-training#3 (2026-12-10); the silver rules, the D12 review
+# and its must-fix items (2026-12-21).
 
 table: wspr.silver
 layer: silver
 status: planned
 changed_in: 4.0.1
 summary: >-
-  Every WSPR spot that's a real observation, one row per spot, cleaned and flagged but never
-  aggregated: the curated layer every WSPR signature and figure is built from. Not built yet.
-  Rows that aren't real spots (telemetry, impossible values) are rejected and counted; rows that
-  could be real but are unusual (singletons, long path, re-uploads) are kept and flagged.
+  Every WSPR spot from wspr.bronze (the WSPRnet archive and wspr.live) that's a real observation, one
+  row per spot, cleaned and flagged but never aggregated: the curated layer every WSPR signature and
+  figure is built from. Not built yet. Rows that aren't real spots (telemetry, impossible values) are
+  rejected and counted per rule; rows that could be real but are unusual (singletons, long path,
+  re-uploads, several reports of one transmission) are kept and flagged. WsprDaemon's spots have their
+  own silver table and join this one by the WSPR/WsprDaemon join; the trials (decoded, not decoded,
+  unknown) are the opportunity table's, never rows here.
 
 derived_from:
-  tables: [wspr.bronze, wspr.wsprdaemon_raw, wspr.balloon_callsigns_v2]
-  reproducible: yes; silver is rebuilt from bronze and the WsprDaemon table at any time
+  tables: [wspr.bronze, wspr.balloon_callsigns_v2, "WsprDaemon's silver spots (the singleton flag only)"]
+  reproducible: >-
+    yes; rebuilt from wspr.bronze, a frozen version of the balloon list (RULE-8), and WsprDaemon's
+    silver spots for the singleton flag only (RULE-19)
 
 writer:
-  target: one curation program, defined by the fix package, from bronze only
+  target: one curation program, built to these rules, from bronze only
   today: []
 
 consumers:
   - {name: WSPR signature build (v2), use: "the only input to wspr.signatures_v2"}
-  - {name: IONIS model training (V28), use: "spot-level rows for narrow time buckets and opportunity counts"}
+  - {name: IONIS model training (V28), use: "Tier B spots and the WSPR side of the extract (E2)"}
+  - {name: the WSPR/WsprDaemon join, use: "the reporting view (one row per transmission at a receiver name) and its flags"}
+  - {name: the opportunity table, use: "never the reporting view for trials (they are per WsprDaemon device); reads mode, coverage_unknown, placeholder and multi-field flags and crowding"}
   - {name: ham-stats.com, use: "public WSPR figures, instead of bronze"}
 
 planned:
-  - "one row per spot; aggregation happens only in gold"
-  - "rejected (not in silver, counted per class): telemetry callsigns (Q, 0, or 1 without a real callsign's structure, plus the balloon lists), invalid locators, SNR outside -50..+50, power outside 0..60, drift outside -4..+4, out of every amateur band, off the mode's minute grid"
-  - "flagged (kept): singleton, long-path class (60, 40, 30 and 17 m), re-upload, minute 0-9 in the depleted months (coverage unknown)"
-  - "transmit power and station identity kept on every row"
-  - "mode decoded from the source's code, with a flag where it's ambiguous (FST4W-120 and -900 sent as 1 before 2023-01-16)"
-  - "distance and bearing recomputed from the locators, short path, with the long-path class beside them"
-  - "frequency in Hz from the raw files (wspr.bronze OURS-1 fixed upstream)"
-  - "room for opportunity rows: receiver listening and transmitter active but not decoded, with a trial state of decoded, not decoded or unknown, filled later from WsprDaemon noise records (wspr.wsprdaemon_noise: rms_level and c2_level in dBm in 1 Hz, as WsprDaemon defines them, the definition the noise-floor rule uses)"
-  - "a source tag: WSPRnet archive, wspr.live, or WsprDaemon"
+  - "one row per bronze spot that passes the rejects; aggregation happens only in gold"
+  - "rules applied in the order listed under rules: inputs, then source-specific columns, then rejects, then geometry, then cross-row flags"
+  - "every reject counted per rule and per defect; bronze rows = silver rows + rejected rows"
 
 columns:
-  spot_id: {type: UInt64, meaning: "the source's spot id (WSPRnet's; WsprDaemon rows: WsprDaemon's own id, a hash of the spot)", values: unique per spot}
-  source: {type: "Enum: wsprnet, wspr_live, wsprdaemon", meaning: where the spot came from, values: one of the three}
-  trial_state: {type: "Enum: decoded, not_decoded, unknown", meaning: "decoded for a spot; the other two for opportunity rows (planned)", values: one of the three}
-  timestamp: {type: DateTime, unit: UTC, meaning: start of the transmission window, values: on the mode's minute grid}
-  mode: {type: "Enum: WSPR-2, WSPR-15, FST4W-120, FST4W-300, FST4W-900, FST4W-1800", meaning: the mode, decoded from the source's code, values: one of the six}
-  mode_ambiguous: {type: Bool, meaning: "true before 2023-01-16 when the source sent 1, which also covered FST4W-120 and -900", values: true or false}
-  tx_call: {type: String, meaning: transmitting station, values: a real callsign's structure}
-  rx_call: {type: String, meaning: receiving station (receiver suffix kept), values: a real callsign's structure}
-  tx_grid: {type: FixedString(6), meaning: transmitter locator, values: Maidenhead 4 or 6}
-  rx_grid: {type: FixedString(6), meaning: receiver locator, values: Maidenhead 4 or 6}
-  band: {type: Int32, meaning: IONIS band code, values: an amateur band}
-  frequency_hz: {type: UInt64, unit: Hz, meaning: received frequency, values: inside the band}
-  snr: {type: Nullable(Int8), unit: dB in 2500 Hz, meaning: signal-to-noise ratio, values: -50 to +50, empty_means: NULL on an opportunity row (not decoded)}
+  spot_id: {type: UInt64, meaning: "wspr.bronze id (WSPRnet's spot id)", values: unique per row}
+  source: {type: "Enum: archive, wspr.live refetch, wspr.live daily, bronze 2026-05 export", meaning: "the input bronze took the row from (wspr.bronze source)", values: one of the four}
+  timestamp: {type: DateTime, unit: UTC, meaning: start of the transmission window, values: "on the mode's minute grid (RULE-5)"}
+  cycle: {type: DateTime, unit: UTC, meaning: "the 2-minute cycle the transmission starts in (timestamp rounded down to an even minute)", values: an even minute}
+  code: {type: Int8, meaning: "the mode as WSPRnet coded it, kept signed (wspr.bronze code)", values: "0, 1, 2, 3, 4, 5, 8, -1"}
+  mode: {type: "Enum: WSPR-2, WSPR-15, FST4W-120, FST4W-300, FST4W-900, FST4W-1800, unknown", meaning: "the mode, from code (RULE-3)", values: one of the seven}
+  mode_ambiguous: {type: Bool, meaning: "code 1 before 2023-01-16, which also covered FST4W-120 and -900 (RULE-3)", values: true or false}
+  version: {type: String, meaning: "the receiver's software and version, whole, as reported", values: "free text", empty_means: "not reported (wspr.bronze SOURCE-13)"}
+  decoder_generation: {type: "Nullable(String)", meaning: "decoder generation from version and mode, by the decoder-generation mapping (D22)", values: "a generation, or unknown", empty_means: "NULL until the mapping is built; then never NULL: unknown is explicit"}
+  tx_call: {type: String, meaning: transmitting station, values: "passes RULE-7 and RULE-8"}
+  rx_call: {type: String, meaning: "receiving station, -N suffix kept", values: "passes RULE-6"}
+  tx_code: {type: "Nullable(UInt32)", meaning: "stable station code for the transmitter (D17)", values: a code, empty_means: "NULL until D17; a placeholder or receiver_multi_field name never gets one"}
+  rx_code: {type: "Nullable(UInt32)", meaning: "stable station code for the receiver (D17)", values: a code, empty_means: "NULL until D17, and always for placeholder_receiver or receiver_multi_field rows"}
+  tx_grid: {type: FixedString(4), meaning: "transmitter's 4-character square, upper-case (RULE-9)", values: "Maidenhead square, AA00 to RR99"}
+  rx_grid: {type: FixedString(4), meaning: "receiver's 4-character square, upper-case (RULE-9)", values: "Maidenhead square, AA00 to RR99"}
+  rx_grid_from_tx: {type: Bool, meaning: "wspr.live gave the transmitter's 6-character locator as the receiver's (RULE-12, wspr.bronze SOURCE-19)", values: true or false}
+  tx_lat: {type: Float32, unit: degrees, meaning: "centre of tx_grid", values: "-89.5 to 89.5"}
+  tx_lon: {type: Float32, unit: degrees, meaning: "centre of tx_grid", values: "-179 to 179"}
+  rx_lat: {type: Float32, unit: degrees, meaning: "centre of rx_grid", values: "-89.5 to 89.5"}
+  rx_lon: {type: Float32, unit: degrees, meaning: "centre of rx_grid", values: "-179 to 179"}
+  band: {type: Int32, meaning: "IONIS band code (RULE-2)", values: "an amateur-band code, 100 and up"}
+  frequency_hz: {type: "Nullable(UInt64)", unit: Hz, meaning: "received frequency, where bronze holds it to the Hz (RULE-2)", values: inside the band, empty_means: "bronze holds it only to the whole MHz (frequency_precision MHz)"}
+  frequency_precision: {type: "Enum: Hz, MHz", meaning: "wspr.bronze frequency_precision", values: Hz or MHz}
+  snr: {type: Int8, unit: dB in 2500 Hz, meaning: signal-to-noise ratio, values: -50 to +50}
   power_dbm: {type: Int8, unit: dBm, meaning: transmit power as the WSPR message encodes it, values: 0 to 60}
   drift: {type: Int8, unit: Hz per minute, meaning: drift as decoded, values: -4 to +4}
-  distance_km: {type: UInt32, unit: km, meaning: short-path great-circle distance between the locators, values: 0 to 20038}
-  azimuth: {type: UInt16, unit: degrees, meaning: short-path bearing, transmitter to receiver, values: 0 to 359}
-  path_class:
-    type: "Enum: same_square, short, long_possible"
-    meaning: >-
-      how the spot may have travelled. long_possible follows VK7JJ's heuristic: short path longer
-      than about 4,000 km, the path's midpoint within about 3 hours of local noon, on 60, 40, 30
-      or 17 m. It is a classification, not proof that the signal took the long path
-    values: one of the three
-  is_singleton: {type: Bool, meaning: "only receiver of this transmitter in its cycle and band", values: true or false}
-  is_reupload: {type: Bool, meaning: "repeats an earlier spot (receiver, transmitter, time, frequency, SNR) under a new id", values: true or false}
-  coverage_unknown: {type: Bool, meaning: "minutes 0-9 in a month WSPRnet under-reported", values: true or false}
+  distance_km: {type: UInt32, unit: km, meaning: "short-path great-circle distance between the square centres (RULE-13)", values: 0 to 20038}
+  azimuth: {type: "Nullable(UInt16)", unit: degrees, meaning: "short-path bearing, transmitter to receiver (RULE-13)", values: 0 to 359, empty_means: "not defined for this path: antipodal centres, the same square (azimuth) or a midpoint at a pole (mid_lon, mid_solar_hour) (RULE-13)"}
+  vertex_lat: {type: "Nullable(Float32)", unit: degrees, meaning: "the highest latitude the great circle reaches between the two ends", values: "-90 to 90", empty_means: "not defined for this path: antipodal centres, the same square (azimuth) or a midpoint at a pole (mid_lon, mid_solar_hour) (RULE-13)"}
+  mid_lat: {type: "Nullable(Float32)", unit: degrees, meaning: path midpoint latitude, values: "-90 to 90", empty_means: "not defined for this path: antipodal centres, the same square (azimuth) or a midpoint at a pole (mid_lon, mid_solar_hour) (RULE-13)"}
+  mid_lon: {type: "Nullable(Float32)", unit: degrees, meaning: path midpoint longitude, values: "-180 to 180", empty_means: "not defined for this path: antipodal centres, the same square (azimuth) or a midpoint at a pole (mid_lon, mid_solar_hour) (RULE-13)"}
+  mid_solar_hour: {type: "Nullable(Float32)", unit: hours, meaning: "local solar time at the midpoint at timestamp", values: "0 to 24", empty_means: "not defined for this path: antipodal centres, the same square (azimuth) or a midpoint at a pole (mid_lon, mid_solar_hour) (RULE-13)"}
+  high_latitude: {type: "Nullable(Bool)", meaning: "a hop control point at 55 degrees geomagnetic or above (RULE-13)", values: true or false, empty_means: "not defined for this path: antipodal centres, the same square (azimuth) or a midpoint at a pole (mid_lon, mid_solar_hour) (RULE-13)"}
+  path_class: {type: "Enum: same_square, short, long_possible", meaning: "how the spot may have travelled (RULE-13)", values: one of the three}
+  coverage_unknown: {type: Bool, meaning: "minute 0-9 in a month WSPRnet under-reported (RULE-14)", values: true or false}
+  placeholder_receiver: {type: Bool, meaning: "rx_call is a placeholder or generic name (RULE-15)", values: true or false}
+  receiver_multi_field: {type: Bool, meaning: "rx_call reports from two or more non-adjacent fields in this UTC hour (RULE-16)", values: true or false}
+  is_reupload: {type: Bool, meaning: "repeats a lower id's (reporter, callsign, timestamp, frequency, snr) (RULE-17)", values: true or false}
+  in_reporting_view: {type: Bool, meaning: "the row the reporting view keeps for its (timestamp, reporter, callsign, band, mode) group (RULE-18)", values: true or false}
+  group_id: {type: UInt64, meaning: "the lowest spot_id of the row's reporting group (RULE-18)", values: "a spot_id; equal to spot_id on the kept row"}
+  group_n: {type: UInt16, meaning: "rows in the reporting group", values: "1 and up"}
+  group_members: {type: "Array(UInt64)", meaning: "the group's other spot_ids, on the kept row", values: "empty unless group_n is 2 or more and in_reporting_view"}
+  # group_n and the group_ columns below are on every row of the group, re-uploads included (RULE-18).
+  group_freq_spread_hz: {type: "Nullable(UInt32)", unit: Hz, meaning: "highest less lowest frequency in the group", values: "0 and up", empty_means: "a member has no frequency in Hz"}
+  group_snr_min: {type: Int8, unit: dB, meaning: "lowest SNR in the group", values: -50 to +50}
+  group_snr_max: {type: Int8, unit: dB, meaning: "highest SNR in the group", values: -50 to +50}
+  group_versions: {type: UInt8, meaning: "distinct versions in the group", values: "1 and up"}
+  alias_suspect: {type: Bool, meaning: "group_n 3 or more and group_freq_spread_hz over 50 (RULE-18)", values: true or false}
+  is_singleton: {type: "Nullable(Bool)", meaning: "the only receiver of this transmission (RULE-19)", values: true or false, empty_means: "the receiver name is not one station (placeholder or multi-field)"}
+  crowding: {type: "Nullable(UInt16)", meaning: "decodes at this receiver, band and cycle in the reporting view (RULE-20)", values: "1 and up", empty_means: "the receiver name is not one station (placeholder or multi-field)"}
+
+rules:
+  - id: RULE-1
+    title: silver follows bronze, rebuilt inside the settling window
+    covers: [wspr.bronze OURS-6, wspr.bronze OURS-11, wspr.bronze OURS-12, wspr.bronze SOURCE-21]
+    output: order
+    detail: >-
+      Silver reads wspr.bronze as it stands at the build and never patches a spot bronze lacks. Days
+      inside WSPR's 90-day settling window are rebuilt as bronze changes (D13), so a day bronze held
+      short (OURS-6, OURS-11, OURS-12) or that gains late uploads (SOURCE-21) changes in silver only
+      through bronze. A day bronze still holds short of the source's own count is recorded as partial
+      in the gap register (D16), so its missing spots read as unknown, never as not decoded. An
+      incremental run rebuilds every day bronze changed since the run before (the settling window
+      bounds where that happens, but the run follows the change, not the window) and any day an input
+      of RULE-19 changes, and any day holding a row RULE-5 rejected as later than its build, until that
+      time has passed; a full rebuild reads every day from bronze as it stands, so a settled day changes only
+      when bronze itself was reloaded. A new version of the balloon list (RULE-8) reaches every day, so
+      it is applied by a full rebuild, never an incremental run
+    test: "fixture: a bronze day inside the window gains rows and silver's day changes by the same ids; a day outside the window is unchanged by key and value"
+    status: settled
+  - id: RULE-2
+    title: frequency to the Hz only where bronze measured it; band from the export where not
+    covers: [wspr.bronze OURS-1, wspr.bronze OURS-10]
+    output: column
+    sets: [frequency_hz, band]
+    detail: >-
+      frequency_hz is bronze's frequency where frequency_precision is 'Hz', and NULL where it is
+      'MHz' (the 26,501 rows held only in bronze's 2026-05 export): silver never invents a
+      frequency. band is computed from frequency_hz by the band function bronze uses, except on an
+      'MHz' row, which keeps the export's band code and never has one derived from its frequency.
+      frequency_precision is carried. This settles wspr.bronze's open NULL-Hz proposal (Hopper must-fix 6)
+    test: "fixtures: an 'MHz' row of 14,000,000 with band code 20 m gives frequency_hz NULL and band 20 m; the 42 'MHz' rows with frequency 0 and band 100 or 101 are kept with NULL Hz; an 'Hz' row of 14,097,100 keeps it and its band"
+    status: settled
+  - id: RULE-3
+    title: mode from WSPRnet's code, ambiguity and unknowns kept
+    covers: [wspr.bronze OURS-3]
+    output: column
+    sets: [code, mode, mode_ambiguous]
+    detail: >-
+      code is kept signed. mode: 1 WSPR-2, 2 WSPR-15, 3 FST4W-120, 4 FST4W-300, 5 FST4W-900, 8
+      FST4W-1800; 0, -1 and any other value 'unknown' (WSPRnet doesn't document 0 or -1; decided
+      here for WSPRnet, separately from WsprDaemon's codes). mode_ambiguous is true for code 1 before
+      2023-01-16 UTC, when WSPRnet also sent FST4W-120 and -900 as 1. Only mode WSPR-2 with
+      mode_ambiguous false is confirmed WSPR-2; WSPR-15, FST4W, unknown and ambiguous rows never enter
+      a confirmed WSPR-2 trial (Hopper must-fix 7)
+    test: "fixtures: code 1 at 2023-01-15 23:58 is WSPR-2 and ambiguous, at 2023-01-16 00:00 not ambiguous; code -1 and 0 are unknown and kept; code 8 is FST4W-1800"
+    status: settled
+  - id: RULE-4
+    title: version kept whole; empty means not reported
+    covers: [wspr.bronze OURS-2, wspr.bronze SOURCE-13]
+    output: keep
+    detail: >-
+      version is carried as bronze holds it, whole (OURS-2 fixed the cut at 8 characters). Empty
+      means the software didn't report one, never a guessed decoder. decoder_generation comes from
+      the decoder-generation mapping (D22), with an explicit unknown
+    test: "fixtures: a 10-character version is carried unchanged; an empty version stays empty and maps to unknown"
+    status: settled
+  - id: RULE-5
+    title: reject a time off the mode's minute grid, or outside the archive's span
+    covers: [wspr.bronze SOURCE-12]
+    output: reject
+    detail: >-
+      A row is rejected when its timestamp is not a whole minute, is before 2008-03-01 or after the
+      build, or is off its mode's grid: even minutes for WSPR-2 and FST4W-120, minutes divisible by
+      5, 15 or 30 for FST4W-300, -900 and -1800, and by 15 for WSPR-15. A row whose mode is unknown
+      or ambiguous is kept when the minute fits the grid of any mode its code can mean (code 1
+      before 2023-01-16: even, or divisible by 15; unknown: any of the grids)
+    test: "fixtures: WSPR-2 at :03 rejected, at :04 kept; WSPR-15 at :30 kept, at :20 rejected; ambiguous code 1 at :15 kept; unknown mode at :05 kept, at :07 rejected"
+    status: settled
+  - id: RULE-6
+    title: reject a receiver name that isn't a callsign
+    covers: [wspr.bronze SOURCE-2]
+    output: reject
+    detail: >-
+      reporter, null bytes stripped, must match ^[A-Z0-9/]{3,12}(-[A-Z0-9]{1,2})?$. Placeholder
+      names are callsign-shaped and pass; RULE-15 flags them
+    test: "fixtures: 'K1ABC-2' kept, 'K1ABC/P' kept, 'k1abc' rejected, 'AB' rejected, 'N0CALL' kept (then flagged by RULE-15)"
+    status: settled
+  - id: RULE-7
+    title: reject a transmitter name that isn't a callsign
+    covers: [wspr.bronze SOURCE-3]
+    output: reject
+    detail: "callsign, null bytes stripped, must match ^[A-Z0-9/]{3,12}$"
+    test: "fixtures: 'G3ABC' kept, 'G3ABC/MM' kept, 'G3-ABC' rejected"
+    status: settled
+  - id: RULE-8
+    title: reject telemetry transmitters
+    covers: [wspr.bronze SOURCE-15]
+    output: reject
+    detail: >-
+      A transmitter callsign starting with Q or 0 is rejected. One starting with 1 is rejected unless
+      it is 1A, a digit and one to four letters or digits (1A is a DXCC entity; no other 1 prefix is
+      a station). Also rejected: every callsign on the balloon list as of the frozen version the build
+      names (wspr.balloon_callsigns_v2), by its own dates: a velocity_day entry on its flag_date only (UTC), a type2_telemetry entry on
+      every day. The list is never regenerated from this
+      silver build (Hopper must-fix 4); its own spec says how a new version is made
+    test: "fixtures: 'Q12ABC' and '0A1BCD' rejected; '1A0KM' kept; '1X2ABC' rejected; with a synthetic frozen list, a velocity_day callsign rejected on its flag_date and kept the day after, a type2_telemetry callsign rejected on any day"
+    credit: "wspr.rocks (Phil VK7JJ)"
+    status: settled
+  - id: RULE-9
+    title: reject an invalid locator at either end
+    covers: [wspr.bronze SOURCE-4]
+    output: reject
+    detail: >-
+      reporter_grid and grid, null bytes stripped and compared case-insensitively, must each be a
+      Maidenhead locator of 4 characters ([A-R][A-R][0-9][0-9]) or 6 (plus [A-X][A-X]). Silver keeps
+      only the 4-character square, upper-case: a subsquare adds nothing usable for skywave, in
+      practice or in physics (KI7MT, 2026-12-21). Bronze keeps the locator as reported
+    test: "fixtures: 'FN42' kept as 'FN42'; 'fn42ab' kept as 'FN42'; 'FN4', 'SZ42', 'FN42zz' and '' rejected"
+    status: settled
+  - id: RULE-10
+    title: reject impossible SNR, power and drift
+    covers: [wspr.bronze SOURCE-5, wspr.bronze SOURCE-6, wspr.bronze SOURCE-7]
+    output: reject
+    detail: "rejected when snr is outside -50..+50, power outside 0..60 dBm, or drift outside -4..+4; counted per defect"
+    test: "fixtures: snr -99 rejected and -50 kept; power 61 rejected and 60 kept; drift 5 rejected and -4 kept"
+    status: settled
+  - id: RULE-11
+    title: reject a row outside every amateur band
+    covers: [wspr.bronze SOURCE-11, wspr.bronze SOURCE-20, wspr.bronze OURS-4]
+    output: reject
+    detail: >-
+      Rejected when RULE-2's band is outside every amateur band (code below 100). An 'Hz' row with
+      frequency 0 (SOURCE-20: 178,614) and a wrapped negative frequency bronze still holds (OURS-4)
+      are rejected this way. An 'MHz' row is judged by the export's band code, never its frequency, so
+      the 42 coarse zeros on 2200 m and 630 m are kept (Hopper must-fix 6)
+    test: "fixtures: 'Hz' frequency 0 rejected; frequency near 2^64 rejected; 'MHz' frequency 0 with band 101 kept; 'Hz' 14,097,100 kept"
+    status: settled
+  - id: RULE-12
+    title: the wspr.live receiver locator that is the transmitter's, flagged
+    covers: [wspr.bronze SOURCE-19]
+    output: flag
+    flag_column: rx_grid_from_tx
+    detail: >-
+      On a row whose source is 'wspr.live refetch' or 'wspr.live daily', dated 2025-10-29..31,
+      2026-05-12..21 or 2026-05-22 UTC, a 6-character reporter_grid equal to the 6-character grid sets
+      rx_grid_from_tx. Its first 4 characters are the receiver's own square in every proven case, and
+      silver keeps only the square (RULE-9), so the wrong subsquare never reaches silver; on 2026-05-22
+      a wrong subsquare can't be told from a real self-spot, and both are treated alike. Bronze keeps
+      the received locator. The predicate is applied to the rows bronze kept, so its count is not
+      SOURCE-19's 12,247, which counts differences on shared ids before the merge chose a row (Hopper
+      must-fix 6). Decided by KI7MT 2026-12-21 (open question (a))
+    test: "fixtures: a wspr.live row on 2026-05-15 and a wspr.live daily row on 2026-05-22, each with reporter_grid = grid = 'JO62qm', give rx_grid 'JO62' and the flag; the same row from the archive, or on 2026-05-11 (a real self-spot), or with different locators, gives 'JO62' and no flag; the flagged ids equal the predicate on kept rows"
+    status: settled
+  - id: RULE-13
+    title: geometry recomputed from the locators
+    covers: [wspr.bronze SOURCE-8, wspr.bronze SOURCE-9, wspr.bronze SOURCE-10]
+    output: column
+    sets: [distance_km, azimuth, vertex_lat, mid_lat, mid_lon, mid_solar_hour, high_latitude, path_class]
+    detail: >-
+      Bronze's distance and azimuth are not carried. The shared geometry function (D2) computes, from
+      the square centres: distance_km, azimuth 0-359 (360 never occurs), vertex_lat, the midpoint and its local solar time, and
+      high_latitude: the path is split into the fewest equal hops of at most 4,000 km, each hop's
+      control point is its midpoint on the great circle, and the flag is set when any control point's
+      geomagnetic latitude, from the centred dipole of the IGRF for the spot's year, is 55 degrees or
+      more north or south. path_class is same_square
+      when both squares are the same; long_possible when the short path is over
+      4,000 km, the band is 60, 40, 30 or 17 m and the midpoint is within 3 hours of local noon; short
+      otherwise. long_possible is a classification, not proof. Where the two square centres are antipodal
+      (FN42 and OE47), no short path is defined: azimuth, vertex_lat, the midpoint, its solar time and
+      high_latitude are NULL, distance_km is 20,015 and path_class is short. Where they
+      are the same square, azimuth is NULL and the midpoint is the square's centre. Where the midpoint
+      is a pole (FN42 and ON42), mid_lon and mid_solar_hour are NULL and the path is never long_possible
+    test: "fixtures: different squares never give distance 0, near a pole included; a bearing that rounds to 360 is 0; antipodal centres give the NULLs; the same square gives azimuth NULL; FN42 to ON42 gives mid_lat 90 and mid_lon NULL; KP20 to JP90 and QE37 to QC49 are high_latitude, IO91 to IN80 not; same square gives same_square; a 5,000 km 30 m path at midpoint noon is long_possible, at midnight short; distances agree with an independent great-circle implementation"
+    credit: "long-path class: Phil VK7JJ; distance between square centres, not points: David Owen G3LRC; high-latitude flag: Pierre Fogal VE3KTB"
+    status: settled
+  - id: RULE-14
+    title: minutes 0-9 in the depleted months marked as coverage unknown
+    covers: [wspr.bronze SOURCE-1]
+    output: flag
+    flag_column: coverage_unknown
+    detail: >-
+      coverage_unknown is set on every row with minute 0-9 in 2023-10 through 2025-05, except 2025-01,
+      the months being taken from the calendar, not from the spots present (D8). For trials those
+      cells are unknown, never not decoded. Time-of-day work uses the uniform minutes 10-59 view
+      (wspr.bronze_uniform)
+    test: "fixtures: 2024-03-05 00:04 flagged; 2024-03-05 00:12 not; 2025-01-10 00:04 not; 2025-05-31 00:08 flagged; 2025-06-01 00:04 not"
+    status: settled
+  - id: RULE-15
+    title: placeholder receivers flagged, never a station
+    covers: [wspr.bronze SOURCE-22]
+    output: flag
+    flag_column: placeholder_receiver
+    detail: >-
+      placeholder_receiver is set where reporter is exactly one of SOURCE-22's names (N0CALL, NOCALL,
+      AB1CDE, SWL, TEST, AUTO, KIWISDR, SDRNXZ, SWLNXZ, NA00SDR, NA001SWL, NA001SDR, NA02SDR). The
+      spots stay for path and propagation work; the name never gets a station code and is left out of
+      anything per station
+    test: "fixtures: 'N0CALL' and 'SWLNXZ' flagged with rx_code NULL; 'N0CALLX' not flagged"
+    credit: "Phil (WSPRnet)"
+    status: settled
+  - id: RULE-16
+    title: one receiver name in two or more non-adjacent fields in one hour
+    covers: [wspr.bronze SOURCE-22]
+    output: flag
+    flag_column: receiver_multi_field
+    detail: >-
+      receiver_multi_field is set on every row of a receiver name that, within one UTC hour, reports
+      from two or more Maidenhead fields that are not adjacent (fields are adjacent when their
+      longitude letters differ by at most 1, counting R and A as neighbours, and their latitude letters
+      by at most 1). Flag only: the row stays, but gets no station code (D17). Approved by KI7MT
+      2026-12-21; it finds unlisted names that are many stations, as SOURCE-22's generic names were found
+    test: "fixtures: one name in FN and JO in one hour flagged; in FN and FO (adjacent) not; in FN at 10:58 and JO at 11:00 not"
+    status: settled
+  - id: RULE-17
+    title: re-uploads flagged; the deduplicated view keeps the lowest id
+    covers: [wspr.bronze SOURCE-14]
+    output: flag
+    flag_column: is_reupload
+    detail: >-
+      Rows sharing (reporter, callsign, timestamp, frequency, snr), taken from bronze's values, and the
+      same code, are one spot (the code keeps two modes from ever being one spot; SOURCE-14's figure is
+      on the five fields); every row but the lowest id has is_reupload set, and the deduplicated view
+      drops them. A placeholder receiver (RULE-15), or a name flagged receiver_multi_field (RULE-16) in that
+      hour, is never one station, so its rows are never re-uploads of each other. An
+      'MHz' row's frequency is whole MHz, so a match involving one is counted apart as uncertain and
+      not flagged (Hopper must-fix 6). Conservation: rows in = rows out + re-uploads, by the key
+    test: "fixtures: three rows equal on the five fields give one kept (lowest id) and two flagged; equal but for SNR, none flagged; equal but for code, none flagged; two N0CALL rows equal on the five fields, none flagged; two 'MHz' rows equal on the five fields counted as uncertain"
+    status: settled
+  - id: RULE-18
+    title: the reporting view, one row per transmission at one receiver name
+    covers: [wspr.bronze SOURCE-23]
+    output: flag
+    flag_column: in_reporting_view
+    fires_value: false
+    sets: [in_reporting_view, group_id, group_n, group_members, group_freq_spread_hz, group_snr_min, group_snr_max, group_versions, alias_suspect]
+    detail: >-
+      In every era, the rows RULE-17 keeps that share (timestamp, reporter, callsign, band, mode) are
+      one reporting group; in_reporting_view is set on the lowest id, WSPRnet's own rule since
+      2022-03-15. No row is deleted. Every row of the group carries group_id (the lowest id), group_n,
+      group_freq_spread_hz, group_snr_min and _max and group_versions; the kept row also carries
+      group_members. A re-upload (RULE-17) is no member: it takes the group values of the row it
+      repeats, with in_reporting_view false.
+      alias_suspect is set where group_n is 3 or more and the spread is over 50 Hz. A placeholder
+      receiver (RULE-15), or a name flagged receiver_multi_field (RULE-16) in that hour, is never a
+      site: its rows each form their own group. Trials are built per
+      receiving device (WsprDaemon's rx_id), never from this view. Hopper's fixed-hash choice of kept
+      row is a V28 sensitivity check, not this rule
+    test: "fixtures: two rows 5 Hz apart give one kept, group_n 2; three rows over 200 Hz give alias_suspect; two N0CALL rows of one transmission are both kept, group_n 1 each; a WSPR-2 and an FST4W-300 row of one transmitter and cycle are two groups"
+    credit: "wspr.rocks (Phil VK7JJ)"
+    status: settled
+  - id: RULE-19
+    title: singletons flagged after the WSPR and WsprDaemon union
+    covers: [wspr.bronze SOURCE-16]
+    output: flag
+    flag_column: is_singleton
+    detail: >-
+      is_singleton is set when, in the reporting view united with WsprDaemon's silver spots (matched as
+      the WSPR/WsprDaemon join defines), exactly one receiver decoded this transmission: transmitter,
+      start time (timestamp, not the 2-minute cycle, which two accepted grids can share), band and
+      mode. Receivers are counted by name, and only those that are one station: a placeholder_receiver
+      or receiver_multi_field report is no receiver count (SOURCE-22), and its own row has is_singleton
+      NULL. Flag only: a genuine rare opening survives. A WsprDaemon-only decode by a second receiver
+      clears it. WsprDaemon's spots arrive eight days late, so a day's singleton flags are recomputed
+      whenever WsprDaemon's silver spots for that day arrive or change
+    test: "fixtures: one receiver only gives a singleton; a second WSPRnet receiver clears it; a second receiver only in WsprDaemon clears it; an ambiguous code 1 at :14 and one at :15 are two transmissions; K1ABC with N0CALL leaves K1ABC a singleton and N0CALL NULL"
+    status: settled
+  - id: RULE-20
+    title: crowding counted after the collapse
+    covers: [wspr.bronze SOURCE-23]
+    output: column
+    sets: [crowding]
+    detail: >-
+      crowding is the number of reporting-view rows at this receiver name, band and cycle, so several
+      reports of one transmission count once. It is NULL where the name is not one station:
+      placeholder_receiver or receiver_multi_field rows, whose decodes belong to receivers that can't
+      be told apart
+    test: "fixtures: two transmitters decoded once each and one decoded three times at one receiver in one cycle give crowding 3; an N0CALL row gives NULL"
+    status: settled
 
 defects:
   ours: []
@@ -70,6 +364,6 @@ defects:
 
 freshness: {expected_lag: "as wspr.bronze, plus the curation run", check: "silver's newest spot within a day of bronze's"}
 reconciliation:
-  - {against: wspr.bronze, how: "silver rows plus rejected rows (by class) equal bronze rows"}
+  - {against: wspr.bronze, how: "silver rows plus rejected rows (per rule) equal bronze rows, by id: each bronze id is in silver or in exactly one rule's rejects, the first rule in order that rejects it"}
 published:
   none_directly: Not published itself; ham-stats.com's WSPR figures move here from bronze.

@@ -21,7 +21,7 @@ writer:
     - {program: wsprdaemon-ingest, repo: IONIS-AI/ionis-apps, input: "the daily Parquet files, through ClickHouse's Parquet reader", scheduled: false}
 
 consumers:
-  - {name: wspr.silver (planned), use: "opportunity rows: was the receiver listening, and how noisy was the band"}
+  - {name: the opportunity table (planned, D5), use: "was the receiver listening, and how noisy was the band"}
 
 storage: {engine: MergeTree, partition_by: toYYYYMM(time), order_by: [time, site, receiver, band]}
 
