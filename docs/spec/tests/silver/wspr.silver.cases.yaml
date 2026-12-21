@@ -6,7 +6,8 @@
 # second build with bronze unchanged, so a settling-window case doesn't age), `rows_after` (bronze as it
 # stands at that build, where the case is about bronze changing) and `wsprdaemon` (WsprDaemon silver
 # spots for cross-source rules) and `balloons` (a synthetic frozen balloon list, so no case depends on
-# the production list). Every expected id is a row the case gives; a row without an id is id 1.
+# the production list). Distances are on a sphere of radius 6,371.0088 km, to the km; angles to
+# 0.01 degree, compared within 0.05. Every expected id is a row the case gives; a row without an id is id 1.
 table: wspr.silver
 base: {id: 1, timestamp: "2024-06-01 12:00:00", reporter: K1ABC, reporter_grid: FN42, callsign: G3ABC, grid: IO91, snr: -10, frequency: 14097100, frequency_precision: Hz, band: 107, power: 37, drift: 0, code: 1, version: "WSJT-X 2.6.1", source: archive}
 cases:
@@ -62,6 +63,8 @@ cases:
   - {rule: RULE-13, name: a northern path at high geomagnetic latitude, fires: true, rows: [{grid: KP20, reporter_grid: JP90}], expect: [{id: 1, high_latitude: true}]}
   - {rule: RULE-13, name: a southern path at high geomagnetic latitude, fires: true, rows: [{grid: QE37, reporter_grid: QC49}], expect: [{id: 1, high_latitude: true}]}
   - {rule: RULE-13, name: a mid-latitude path, fires: true, rows: [{grid: IO91, reporter_grid: IN80}], expect: [{id: 1, high_latitude: false}]}
+  - {rule: RULE-13, name: long-path midpoint on the great circle, fires: true, rows: [{grid: DN13, reporter_grid: PM95}], expect: [{id: 1, distance_km: 8353, mid_lat: 53.17, mid_lon: -173.22}]}
+  - {rule: RULE-13, name: midpoint across the date line, fires: true, rows: [{grid: QF56, reporter_grid: DM04}], expect: [{id: 1, distance_km: 12033, mid_lat: 0.71, mid_lon: -164.34}]}
   - {rule: RULE-13, name: same square, fires: true, rows: [{grid: FN42, reporter_grid: FN42ab}], expect: [{id: 1, path_class: same_square, distance_km: 0, azimuth: null}]}
   - {rule: RULE-13, name: midpoint at the North Pole, fires: true, rows: [{grid: FN42, reporter_grid: ON42, band: 106, frequency: 10140100}], expect: [{id: 1, mid_lat: 90, mid_lon: null, mid_solar_hour: null, path_class: short}]}
   - {rule: RULE-13, name: 30 m long path at midpoint noon, fires: true, rows: [{grid: FN42, reporter_grid: IO91, band: 106, frequency: 10140100, timestamp: "2024-06-01 15:00:00"}], expect: [{id: 1, path_class: long_possible}]}
