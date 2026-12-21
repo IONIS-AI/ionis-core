@@ -551,6 +551,38 @@ defects:
         keep in bronze; flag in silver as a placeholder receiver, keep the spots for path and
         propagation work, and never use the name as a station identity: excluded from anything
         per station (receiver counts, station codes, per-station aggregates)
+    - id: SOURCE-23
+      title: several reports of one transmission at one site
+      columns: [reporter, frequency, snr, version]
+      rows: 95835308
+      measured: "to 2026-12-18 00:00, scripts/bronze-checks/: rows beyond the first under (timestamp, reporter, callsign, band, code), less those that repeat another row of their group in frequency and SNR (SOURCE-14's five-field key within the group): 101,564,025 under this key, 5,728,717 of them repeats. Settled days (before 2026-09-19): 100,985,575 and 5,379,486. 17,083 of the rows are under a SOURCE-22 placeholder name"
+      detail: >-
+        One receiver name reports one transmission (transmitter, cycle, band and mode) more than
+        once, each report with its own frequency and SNR: several receivers or decoders at one
+        site, or alias decodes of a strong signal. The origin is not always resolved. WSPRnet
+        rejects a second report under that key from 2022-03-15 (found by wspr.rocks, Phil VK7JJ):
+        these rows are 1.1-1.5% of a day to 2022-03-14 and 0.006% from 2022-03-16; 94,433,856
+        before 2022-03-15 and 1,401,452 after. By year, as a share of the rows: 2008 1.06%,
+        2009 1.17%, 2010 0.49%, 2011-2015 0.01-0.19%, 2016 1.98%, 2017 3.86%, 2018 3.37%,
+        2019 2.96%, 2020 2.33%, 2021 2.41%, 2022 0.41%, 2023-2026 0.01-0.02%. On 2021-06-02
+        (83,145 groups, up to 25 rows): the receiver's locator differs in 98 groups and the source
+        in none. Two reports within 10 Hz (38.6% of the day's extra rows, mostly two software
+        versions) look like two decoders; two reports more than 10 Hz apart (28.8%, one version,
+        SNR about 10 dB apart) like two receivers; groups of three or more spread over more than
+        50 Hz (16.9%, SNR spread 28 dB, on paths half the day's average length) are alias decodes
+        of one strong transmission: one transmitter that day was decoded 11 to 17 times across
+        200 Hz by each of 12 receivers. Mode in the key separates 3,976 rows; before 2023-01-16
+        WSPRnet sent FST4W-120 and FST4W-900 as code 1, so the key can't separate those
+      curation: >-
+        keep every row in bronze. Silver's reporting view keeps one row per (timestamp, reporter,
+        callsign, band, mode), mode by day, in every era: the lowest id, WSPRnet's own rule since
+        2022-03-15. A SOURCE-22 placeholder name is never a site, so its rows are not collapsed by
+        name: each stays its own observation. The others are flagged, never deleted, and the kept row carries the group's id,
+        its members, group_n, the frequency spread, SNR minimum and maximum and the number of
+        versions; alias_suspect where group_n is 3 or more and the spread over 50 Hz. SOURCE-14's
+        five-field key stays as the re-upload flag. Trials are built per receiving device
+        (WsprDaemon's rx_id), never from the reporting view, and decode counts for crowding are
+        taken after the collapse
     - id: SOURCE-16
       title: singletons, possible false decodes
       columns: [callsign, reporter]

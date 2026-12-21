@@ -18,3 +18,19 @@ SELECT 'wspr.bronze', 'placeholder receivers, the 90 days before the horizon (se
 FROM (SELECT toString(reporter) r, count() n FROM wspr.bronze
       WHERE timestamp >= {horizon:DateTime} - INTERVAL 90 DAY AND timestamp < {horizon:DateTime}
         AND toString(reporter) IN ('N0CALL', 'NOCALL', 'AB1CDE', 'SWL', 'TEST', 'KIWISDR', 'AUTO', 'SDRNXZ', 'SWLNXZ', 'NA00SDR', 'NA001SWL', 'NA001SDR', 'NA02SDR') GROUP BY r);
+
+-- 2. Several reports of one transmission at one site (SOURCE-23): rows beyond the first under
+--    (timestamp, reporter, callsign, band, code), then how many of those repeat another row of their
+--    group in frequency and SNR (SOURCE-14's five-field key, counted within the group). Settled days exact; the 90 days before
+--    the horizon a register, as in check 1. Grouped by the sort key in its order (run.sh sets
+--    optimize_aggregation_in_order), so it streams in bounded memory; the settled count takes about
+--    45 minutes.
+SELECT 'wspr.bronze', 'several reports of one transmission (extra rows under the key; of them also five-field), settled days',
+       format('{} {}', toString(sum(n - 1)), toString(sum(n - u))), '100985575 5379486'
+FROM (SELECT count() n, uniqExact(frequency, snr) u FROM wspr.bronze
+      WHERE timestamp < {horizon:DateTime} - INTERVAL 90 DAY GROUP BY timestamp, band, callsign, reporter, code);
+SELECT 'wspr.bronze', 'several reports of one transmission (extra rows under the key; of them also five-field), the 90 days before the horizon (settling)',
+       format('{} {}', toString(sum(n - 1)), toString(sum(n - u))), ''
+FROM (SELECT count() n, uniqExact(frequency, snr) u FROM wspr.bronze
+      WHERE timestamp >= {horizon:DateTime} - INTERVAL 90 DAY AND timestamp < {horizon:DateTime}
+      GROUP BY timestamp, band, callsign, reporter, code);
