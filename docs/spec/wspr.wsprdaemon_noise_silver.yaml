@@ -1,0 +1,171 @@
+# Table spec: wspr.wsprdaemon_noise_silver (planned). Format: docs/spec/README.md.
+# Requirements: D19 and D6 (WsprDaemon noise, G3ZIL's rules) of the silver plan, M5 (the spot-noise
+# link), the V28 extract contract (E2) and ADR 0006 (4-character squares).
+
+table: wspr.wsprdaemon_noise_silver
+layer: silver
+status: planned
+changed_in: 6.0.0
+summary: >-
+  Every WsprDaemon noise measurement from wspr.wsprdaemon_noise, one row per receiver, band and
+  two-minute interval: the evidence that a receiver was listening, and how noisy its band was. Not
+  built yet. Levels are relative (each receiver's own calibration), kept as measured, and never added
+  to an SNR. A level no receiver measures is unknown, and the row still shows the receiver listening.
+  A receiver here is the one wspr.wsprdaemon_silver names: site is its rx_sign, receiver its rx_id.
+
+derived_from:
+  tables: [wspr.wsprdaemon_noise, wspr.wsprdaemon_ingest_log]
+  reproducible: yes; rebuilt from wspr.wsprdaemon_noise and its load records (which days are built, RULE-1)
+
+writer:
+  target: one curation program, built to these rules, from bronze only, the same program as wspr.silver
+  today: []
+
+consumers:
+  - {name: the opportunity table, use: "listening evidence and the noise level per receiver, band and cycle (D5), with the receiver-health inputs it adds from the spots"}
+  - {name: IONIS model training (V28), use: "through the opportunity table (E2), never directly"}
+
+planned:
+  - "one row per bronze row that passes the rejects; aggregation happens only in gold"
+  - "every reject counted per rule and per defect; bronze rows = silver rows + rejected rows"
+  - "listening evidence is never a non-decode by itself (an accepted decode of the trial makes it decoded, whatever else was rejected): a receiver's spots that wspr.wsprdaemon_silver rejects (an invalid locator, telemetry, any rule) still show it heard those transmissions, and the opportunity table reads such a trial as unknown (wspr.wsprdaemon_silver's rejects, recorded by key)"
+  - "never SNR plus noise; the noise floor and any censoring near it are fitted in the model's training folds (M2), not here"
+  - "linked to a spot only by (rx_sign, rx_id) equal to the spot's, case kept, the band and the segment holding the spot's frequency: never one receiver's SNR with another's noise (M5)"
+
+columns:
+  time: {type: DateTime, unit: UTC, meaning: start of the two-minute measurement interval, values: "a whole minute; odd minutes are flagged (RULE-7)"}
+  cycle: {type: DateTime, unit: UTC, meaning: "the 2-minute cycle the interval starts in (time rounded down to an even minute)", values: an even minute}
+  rx_sign: {type: String, meaning: "the WsprDaemon site (bronze site), as served; wspr.wsprdaemon_silver's rx_sign", values: present}
+  rx_id: {type: String, meaning: "the receiver at the site (bronze receiver), as served; wspr.wsprdaemon_silver's rx_id", values: present}
+  rx_grid: {type: "Nullable(FixedString(4))", meaning: "the receiver's 4-character square, upper-case (RULE-8, ADR 0006)", values: "Maidenhead square, AA00 to RR99", empty_means: "the reported locator gives no square"}
+  rx_lat: {type: "Nullable(Float32)", unit: degrees, meaning: "centre of rx_grid", values: "-89.5 to 89.5", empty_means: "rx_grid is NULL"}
+  rx_lon: {type: "Nullable(Float32)", unit: degrees, meaning: "centre of rx_grid", values: "-179 to 179", empty_means: "rx_grid is NULL"}
+  band: {type: Int32, meaning: "IONIS band code, from WsprDaemon's band label (RULE-2)", values: "an amateur-band code, 100 and up"}
+  segment: {type: "Enum: main, eu", meaning: "which of WsprDaemon's two receive segments on 80 m or 60 m the label names: eu for 80eu and 60eu, main for every other label (RULE-2)", values: main or eu}
+  rms_level: {type: "Nullable(Float32)", unit: dBm in 1 Hz, meaning: "noise from the RMS of the quietest 50 ms between transmissions, relative (RULE-5)", values: -200 to 0, empty_means: "not measured, or a level no receiver measures"}
+  c2_level: {type: "Nullable(Float32)", unit: dBm in 1 Hz, meaning: "noise from the FFT of wsprd's c2 file, relative (RULE-5)", values: -200 to 0, empty_means: "not measured, or a level no receiver measures"}
+  ov: {type: "Nullable(UInt32)", meaning: "times the receiver set its overload flag in the interval (RULE-6)", values: 0 to 999999999, empty_means: "negative, or a billion or more: not a count"}
+  off_grid: {type: Bool, meaning: "the interval starts on an odd minute (RULE-7)", values: true or false}
+
+rules:
+  - id: RULE-1
+    title: silver follows bronze, a day rebuilt whenever bronze replaces it
+    covers: [wspr.wsprdaemon_noise SOURCE-1, wspr.wsprdaemon_noise SOURCE-2]
+    output: order
+    detail: >-
+      As wspr.wsprdaemon_silver RULE-1: silver reads bronze as it stands at the build, a day is built
+      only when its file reconciles, by the same test (bronze's current count for the file_path equal
+      to row_count and rows_read of its latest load record, rejects empty, and no row's ingested_at after that record's loaded_at) (a day that doesn't is left
+      out and recorded as partial in the gap register, so it is never listening evidence), a day is final
+      once loaded unless a -refetch or -refetch -consensus replaces its file (SOURCE-1, SOURCE-2), and
+      an incremental run rebuilds every day whose bronze rows or load record changed since the run before
+    test: "fixture: a bronze day replaced by a refetch with one more row changes silver's day by that row; a day not replaced is unchanged"
+    status: settled
+  - id: RULE-2
+    title: band from WsprDaemon's label
+    covers: [wspr.wsprdaemon_noise SOURCE-8]
+    output: column
+    sets: [band, segment]
+    detail: >-
+      The label in metres gives the IONIS band code: 2200 100, 630 101, 160 102, 80 and 80eu 103, 60
+      and 60eu 104, 40 105, 30 106, 20 107, 17 108, 15 109, 12 110, 10 111, 6 200, 4 201 (none so far), and WsprDaemon's
+      VHF and UHF labels 2 (2 m) 202, 1 (70 cm) 300 and 0 (23 cm) 302: a receiver's noise rows under
+      them fall in the same intervals as its spots at 144.49, 432.30 and 1296.50 MHz (all to
+      2026-12-11: label 0 with 866 spots at 1296 MHz, 1 with 7,845 at 432 MHz, 2 with 354 at
+      144 MHz). Every other label
+      names no amateur band and RULE-3 rejects the row. 80eu and 60eu are a second receive segment on
+      the same band, measured at the same time as 80 and 60 (2025-06-01 to 07: 737,442 rows on 80 m
+      and 694,264 on 60 m have both segments in one interval), so segment keeps them apart: a row is
+      (time, rx_sign, rx_id, band, segment), and two segments are never pooled. A spot on 80 m or 60 m
+      is linked by its frequency (wspr.wsprdaemon_silver's segment column): on 80 m below 3,582,000 Hz to main and from it to eu, on 60 m below
+      5,327,000 Hz to main and from it to eu, the midpoints between the segments' WSPR sub-bands
+      (spots measured 2025-06-01 to 07: 80 m main 3,570,000 to 3,570,200 Hz, eu 3,594,100 to 3,594,200;
+      60 m main 5,288,700 to 5,288,800, eu 5,366,100 to 5,366,300). Every other band has segment main.
+      A spot whose segment its receiver didn't measure in that interval has no noise, never the other
+      segment's
+    test: "fixtures: '0' gives 302, '1' 300, '2' 202, '4' 201; '20' gives 107, segment main; '80eu' gives 103, segment eu; '60eu' gives 104, segment eu; '6' gives 200; '80' and '80eu' in one interval give two rows"
+    status: settled
+  - id: RULE-3
+    title: reject a label that names no amateur band
+    covers: [wspr.wsprdaemon_noise SOURCE-8]
+    output: reject
+    detail: >-
+      Rejected, counted per label: 8 and 40680400Hz (8 m, outside every amateur band wspr.silver keeps,
+      as wspr.wsprdaemon_silver RULE-9 rejects 40.68 MHz spots), 22 (13.555 MHz, an ISM frequency), the
+      time-station channels (WWV_2_5 to WWV_25, CHU_3, CHU_7, CHU_14, WWVB) and 8_1 and 8_2, which name
+      no band (SOURCE-8). None can be a WSPR opportunity
+    test: "fixtures: '22' rejected; 'WWV_10' rejected; '40680400Hz' rejected; '8_1' rejected; '20' kept"
+    status: settled
+  - id: RULE-4
+    title: the receivers the spot table rejects are rejected here too
+    covers: [wspr.wsprdaemon_raw SOURCE-14]
+    output: reject
+    detail: >-
+      A site name with no letter is rejected, as wspr.wsprdaemon_silver RULE-6 rejects the spots of
+      such a receiver: its decodes are never in silver, so its noise rows must never make a trial that
+      reads as not decoded. None is in the noise table so far (to 2026-12-11)
+    test: "fixtures: site '0' rejected; site 'AC0G/B1A' kept"
+    status: settled
+  - id: RULE-5
+    title: a level no receiver measures is unknown; the row is kept
+    covers: [wspr.wsprdaemon_noise SOURCE-4]
+    output: column
+    sets: [rms_level, c2_level]
+    detail: >-
+      rms_level and c2_level are carried as measured where inside -200..0 dBm in 1 Hz, and NULL for
+      -999.9 (not measured) or any other level outside it (SOURCE-4). The row stays: the receiver was
+      listening even when a level is unknown. Both levels are kept, side by side; neither is ever
+      added to an SNR (D6)
+    test: "fixtures: c2_level -999.9 gives NULL and the row kept; rms_level 2,163 gives NULL; rms_level -9.9e11 gives NULL; rms_level -148.2 kept"
+    credit: "noise rules: Gwyn Griffiths G3ZIL"
+    status: settled
+  - id: RULE-6
+    title: an overload count too large for two minutes is unknown
+    covers: [wspr.wsprdaemon_noise SOURCE-9]
+    output: column
+    sets: [ov]
+    detail: "ov is carried where 0 or more and under a billion, and NULL otherwise: from a billion up is a saturated counter (SOURCE-9), and a negative value (none so far, but bronze's Int32 could hold one) is no count either"
+    test: "fixtures: ov 2,147,483,647 gives NULL; ov -1 gives NULL; ov 3 kept"
+    status: settled
+  - id: RULE-7
+    title: an interval starting on an odd minute, flagged
+    covers: [wspr.wsprdaemon_noise SOURCE-5]
+    output: flag
+    flag_column: off_grid
+    detail: >-
+      off_grid is set where time is an odd minute (SOURCE-5). The row is kept; the opportunity table
+      matches it, like any row, to the transmission windows its two-minute interval overlaps
+    test: "fixtures: 12:03 flagged; 12:04 not"
+    status: settled
+  - id: RULE-8
+    title: the receiver's square, where the locator gives one
+    covers: [wspr.wsprdaemon_noise SOURCE-6]
+    output: column
+    sets: [rx_grid, rx_lat, rx_lon]
+    detail: >-
+      rx_loc, compared case-insensitively: a Maidenhead locator of 4 or 6 characters gives its first
+      four, upper-case; a 5-character one gives its first four if they are a Maidenhead field and
+      square (FN30h gives FN30); anything else, empty included, gives NULL, an unknown location (ADR
+      0006). The row is kept
+    test: "fixtures: 'fn42ab' gives 'FN42'; 'FN30h' gives 'FN30'; '' gives NULL and the row kept; 'SZ42' gives NULL"
+    status: settled
+  - id: RULE-9
+    title: no noise is no observation
+    covers: [wspr.wsprdaemon_noise SOURCE-3, wspr.wsprdaemon_noise SOURCE-7]
+    output: keep
+    detail: >-
+      Days and hours with no noise at all (SOURCE-7), the whole of 2024-10 among them (SOURCE-3), are
+      gaps in the source. The gap register (D16) records them; missing noise is never evidence that a
+      receiver was listening, so the opportunity table makes no trial there
+    test: "check: every hour with no noise rows in the bronze being built is a gap in the gap register, and no opportunity row falls in one (SOURCE-7's list holds for the snapshot it was measured on)"
+    status: settled
+
+defects:
+  ours: []
+  source: []
+
+freshness: {expected_lag: "as wspr.wsprdaemon_noise (8 days), plus the curation run", check: "the newest day the build processed (by its build record, so a day with no surviving rows counts) equals the newest bronze day whose load record reconciles (RULE-1); a newer day left out is in the gap register as partial"}
+reconciliation:
+  - {against: wspr.wsprdaemon_noise, how: "on every day built (its load record reconciles, RULE-1), silver rows plus rejected rows (per rule) equal bronze rows, by bronze's key (time, site, receiver, band label): each bronze row is in silver or in exactly one rule's rejects. A day left out is counted apart, with its bronze rows, as partial in the gap register"}
+published:
+  none_directly: Not published.

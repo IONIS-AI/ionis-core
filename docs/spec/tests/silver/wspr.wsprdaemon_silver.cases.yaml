@@ -1,0 +1,93 @@
+# Known-answer cases for wspr.wsprdaemon_silver's rules (docs/spec/wspr.wsprdaemon_silver.yaml). Each
+# case gives wspr.wsprdaemon_raw rows as the differences from `base`, and what silver must do with them,
+# as wspr.silver.cases.yaml does: `fires` says whether the case's rule acts, and every reject, flag and
+# column rule has a case each way (docs/spec/cases.py checks that). Optional per case: `run`
+# (incremental or full), `rows_after` (bronze as it stands at the build, where the case is about bronze
+# changing), `balloons` and `balloons_after` (a synthetic frozen balloon list, and a new version of it
+# at the build), `load_reconciled` (false: the day's file doesn't reconcile; true when absent), `load_log` (the
+# file's latest load record: row_count, rows_read, loaded_at; the rows' ingested_at is given per row) and
+# `gaps` (UTC hours, between the case's rows, that the gap register must hold as gaps, with no
+# opportunity row in them). Distances are on a sphere of radius
+# 6,371.0088 km, to the km; angles to 0.01 degree, compared within 0.05. A row without an id is id 1.
+table: wspr.wsprdaemon_silver
+base: {id: 1, time: "2024-06-01 12:00:00", rx_sign: K1ABC, rx_id: K1ABC, rx_loc: FN42, rx_lat: 42.4, rx_lon: -71.1, tx_sign: G3ABC, tx_loc: IO91, tx_lat: 51.4, tx_lon: -1.1, band: 20, band_m: 20, frequency: 14097100, frequency_mhz: 14.0971, snr: -10, power: 37, drift: 0, dt: 0.3, code: 1, c2_noise: -150.0, rms_noise: -149.0, sync_quality: 50, decode_cycles: 100, blocksize: 1, metric: 100, osd_decode: 0, nhardmin: 0, ipass: 1, jitter: 0, ov_count: 0, proxy_upload: 0}
+cases:
+  - {rule: RULE-1, name: a refetched day with one more spot, fires: true, run: incremental, rows: [{id: 1}], rows_after: [{id: 1}, {id: 2, rx_sign: W1XYZ, rx_id: W1XYZ, rx_loc: FN31}], expect: [{id: 2, in_silver: true}]}
+  - {rule: RULE-1, name: a day bronze didn't replace, fires: false, run: incremental, rows: [{id: 1}], rows_after: [{id: 1}], expect: [{id: 1, snr: -10, rebuilt: false}]}
+  - {rule: RULE-1, name: a new balloon-list version refuses an incremental run, fires: true, run: incremental, balloons: [{callsign: K7BAL, flag_reason: type2_telemetry, flag_date: "1970-01-01"}], balloons_after: [{callsign: G3ABC, flag_reason: type2_telemetry, flag_date: "1970-01-01"}], rows: [{id: 1}], rows_after: [{id: 1}], expect: [{id: 1, refused: true}]}
+  - {rule: RULE-1, name: "rows newer than the load record are left out", fires: true, load_log: {row_count: 1, rows_read: 1, loaded_at: "2024-06-08 03:00:00"}, rows: [{id: 1, ingested_at: "2024-06-09 03:00:05"}], expect: [{id: 1, in_silver: false, gap: partial}]}
+  - {rule: RULE-1, name: "a load record with rejects is left out", fires: true, load_log: {row_count: 1, rows_read: 2, loaded_at: "2024-06-08 03:00:02", rejects: {bad_value: 1}}, rows: [{id: 1, ingested_at: "2024-06-08 03:00:01"}], expect: [{id: 1, in_silver: false, gap: partial}]}
+  - {rule: RULE-1, name: "rows loaded just before their record reconcile", fires: false, load_log: {row_count: 1, rows_read: 1, loaded_at: "2024-06-08 03:00:02"}, rows: [{id: 1, ingested_at: "2024-06-08 03:00:01"}], expect: [{id: 1, in_silver: true}]}
+  - {rule: RULE-1, name: "an interrupted refetch with a stale load record is left out", fires: true, load_reconciled: false, rows: [{id: 1}], rows_after: [{id: 1}], expect: [{id: 1, in_silver: false, gap: partial}]}
+  - {rule: RULE-1, name: a day whose load did not reconcile is left out, fires: true, load_reconciled: false, rows: [{id: 1}], expect: [{id: 1, in_silver: false, gap: partial}]}
+  - {rule: RULE-2, name: code 2 before the renumbering is WSPR-15, fires: true, rows: [{code: 2, time: "2024-12-01 12:15:00"}], expect: [{id: 1, mode: WSPR-15, code: 2}]}
+  - {rule: RULE-2, name: code 2 after the renumbering is WSPR-2, fires: true, rows: [{code: 2, time: "2025-06-01 12:02:00"}], expect: [{id: 1, mode: WSPR-2, mode_ambiguous: false}]}
+  - {rule: RULE-2, name: code 16 is FST4W-900, fires: true, rows: [{code: 16, time: "2025-06-01 12:15:00"}], expect: [{id: 1, mode: FST4W-900}]}
+  - {rule: RULE-2, name: code 5 before 2025-04-09 keeps its old meaning, fires: true, rows: [{code: 5, time: "2025-03-01 12:15:00"}], expect: [{id: 1, mode: FST4W-900}]}
+  - {rule: RULE-2, name: code 1 before 2023-01-16 is ambiguous, fires: true, rows: [{time: "2023-01-15 23:58:00"}], expect: [{id: 1, mode: WSPR-2, mode_ambiguous: true}]}
+  - {rule: RULE-2, name: code 1 at minute 45 before 2023-01-16 stays ambiguous WSPR-2 as in wspr.silver, fires: true, rows: [{time: "2022-06-01 12:45:00"}], expect: [{id: 1, mode: WSPR-2, mode_ambiguous: true}]}
+  - {rule: RULE-2, name: "an FST4W code with the WSPR decoder's fields is ambiguous", fires: true, rows: [{code: 16, time: "2025-06-01 12:15:00", sync_quality: 0, ipass: 1}], expect: [{id: 1, mode: FST4W-900, mode_ambiguous: true}]}
+  - {rule: RULE-2, name: "a WSPR code with the FST4W decoder's fields is ambiguous", fires: true, rows: [{code: 2, time: "2025-06-01 12:02:00", sync_quality: 50, ipass: 0}], expect: [{id: 1, mode: WSPR-2, mode_ambiguous: true}]}
+  - {rule: RULE-2, name: "an out-of-range pass is no evidence of the other decoder", fires: false, rows: [{code: 16, time: "2025-06-01 12:15:00", sync_quality: 0, ipass: 80}], expect: [{id: 1, mode: FST4W-900, mode_ambiguous: false, ipass: null}]}
+  - {rule: RULE-7, name: "an ambiguous reject matches the modes starting at its minute", fires: true, rows: [{code: 16, time: "2025-06-01 12:15:00", sync_quality: 0, ipass: 1, tx_loc: IO9}], expect: [{id: 1, rejected_by: RULE-7, mode_ambiguous: true, unknown_modes: [WSPR-15, FST4W-300, FST4W-900], not_unknown: [WSPR-2]}]}
+  - {rule: RULE-2, name: "an accepted ambiguous spot decodes no trial", fires: true, rows: [{code: 3, time: "2025-06-01 12:02:00", sync_quality: 0, ipass: 1}], expect: [{id: 1, in_silver: true, mode: FST4W-120, mode_ambiguous: true, unknown_modes: [WSPR-2, FST4W-120], decoded_modes: []}]}
+  - {rule: RULE-2, name: "an ambiguous code 1 at minute 45 decodes no WSPR-2 trial", fires: true, rows: [{time: "2022-06-01 12:45:00"}], expect: [{id: 1, in_silver: true, mode: WSPR-2, mode_ambiguous: true, decoded_modes: [], unknown_modes: [WSPR-15, FST4W-300, FST4W-900]}]}
+  - {rule: RULE-2, name: code 1 in 2024 is plain WSPR-2, fires: false, rows: [{}], expect: [{id: 1, mode: WSPR-2, mode_ambiguous: false}]}
+  - {rule: RULE-3, name: band 40 meaning 40 m after 2025-05-04, fires: true, rows: [{time: "2025-06-01 12:00:00", code: 2, band: 40, band_m: 0, frequency: 7040100, frequency_mhz: 7.0401}], expect: [{id: 1, band: 105, frequency_hz: 7040100}]}
+  - {rule: RULE-3, name: band 10 meaning 30 m after 2025-05-04, fires: true, rows: [{time: "2025-06-01 12:00:00", code: 2, band: 10, band_m: 0, frequency: 10140200, frequency_mhz: 10.1402}], expect: [{id: 1, band: 106}]}
+  - {rule: RULE-3, name: 80 m main segment, fires: true, rows: [{band: 80, band_m: 80, frequency: 3570100, frequency_mhz: 3.5701}], expect: [{id: 1, band: 103, segment: main}]}
+  - {rule: RULE-3, name: 80 m eu segment, fires: true, rows: [{band: 80, band_m: 80, frequency: 3594100, frequency_mhz: 3.5941}], expect: [{id: 1, band: 103, segment: eu}]}
+  - {rule: RULE-3, name: the 80 m split itself, fires: true, rows: [{id: 1, band: 80, band_m: 80, frequency: 3581999, frequency_mhz: 3.581999}, {id: 2, rx_sign: W1XYZ, rx_id: W1XYZ, rx_loc: FN31, band: 80, band_m: 80, frequency: 3582000, frequency_mhz: 3.582}], expect: [{id: 1, segment: main}, {id: 2, segment: eu}]}
+  - {rule: RULE-3, name: 60 m main segment, fires: true, rows: [{band: 60, band_m: 60, frequency: 5288700, frequency_mhz: 5.2887}], expect: [{id: 1, band: 104, segment: main}]}
+  - {rule: RULE-3, name: 60 m eu segment, fires: true, rows: [{band: 60, band_m: 60, frequency: 5366200, frequency_mhz: 5.3662}], expect: [{id: 1, band: 104, segment: eu}]}
+  - {rule: RULE-3, name: the 60 m split itself, fires: true, rows: [{id: 1, band: 60, band_m: 60, frequency: 5326999, frequency_mhz: 5.326999}, {id: 2, rx_sign: W1XYZ, rx_id: W1XYZ, rx_loc: FN31, band: 60, band_m: 60, frequency: 5327000, frequency_mhz: 5.327}], expect: [{id: 1, segment: main}, {id: 2, segment: eu}]}
+  - {rule: RULE-3, name: band in metres agreeing with frequency, fires: false, rows: [{}], expect: [{id: 1, band: 107, frequency_hz: 14097100, segment: main}]}
+  - {rule: RULE-5, name: WSPR-2 on an odd minute, fires: true, rows: [{time: "2024-06-01 12:03:00"}], expect: [{id: 1, rejected_by: RULE-5}]}
+  - {rule: RULE-5, name: code -1 names no mode, fires: true, rows: [{code: -1, time: "2025-11-01 12:04:00"}], expect: [{id: 1, rejected_by: RULE-5}]}
+  - {rule: RULE-5, name: code 5 after 2025-04-08 names no mode, fires: true, rows: [{code: 5, time: "2025-06-01 12:15:00"}], expect: [{id: 1, rejected_by: RULE-5}]}
+  - {rule: RULE-5, name: code 1 after 2026-02-23 names no mode, fires: true, rows: [{code: 1, time: "2026-03-01 12:00:00"}], expect: [{id: 1, rejected_by: RULE-5}]}
+  - {rule: RULE-5, name: FST4W-300 on a 5-minute mark, fires: false, rows: [{code: 6, time: "2025-06-01 12:05:00"}], expect: [{id: 1, in_silver: true, mode: FST4W-300}]}
+  - {rule: RULE-5, name: ambiguous code 1 at minute 45, fires: false, rows: [{time: "2022-06-01 12:45:00"}], expect: [{id: 1, in_silver: true, mode_ambiguous: true}]}
+  - {rule: RULE-4, name: bracketed transmitter, fires: true, rows: [{tx_sign: "<HB9BPG>"}], expect: [{id: 1, tx_call: HB9BPG, tx_hashed: true}]}
+  - {rule: RULE-4, name: plain transmitter unchanged, fires: false, rows: [{}], expect: [{id: 1, tx_call: G3ABC, tx_hashed: false}]}
+  - {rule: RULE-6, name: receiver called 0, fires: true, rows: [{rx_sign: "0", rx_id: "0"}], expect: [{id: 1, rejected_by: RULE-6}]}
+  - {rule: RULE-6, name: receiver called -999, fires: true, rows: [{rx_sign: "-999", rx_id: "-999"}], expect: [{id: 1, rejected_by: RULE-6}]}
+  - {rule: RULE-6, name: telemetry transmitter, fires: true, rows: [{tx_sign: Q12ABC}], expect: [{id: 1, rejected_by: RULE-6}]}
+  - {rule: RULE-6, name: bracketed name that is no callsign, fires: true, rows: [{tx_sign: "<X>"}], expect: [{id: 1, rejected_by: RULE-6}]}
+  - {rule: RULE-6, name: balloon on its flag date, fires: true, balloons: [{callsign: K7BAL, flag_reason: velocity_day, flag_date: "2024-06-01"}], rows: [{tx_sign: K7BAL}], expect: [{id: 1, rejected_by: RULE-6}]}
+  - {rule: RULE-6, name: a WsprDaemon site name WSPRnet's shape refuses, fires: false, rows: [{rx_sign: w7wkr-2, rx_id: w7wkr-2}], expect: [{id: 1, in_silver: true, rx_sign: w7wkr-2}]}
+  - {rule: RULE-6, name: a long site suffix, fires: false, rows: [{rx_sign: AB4EJ-RX888, rx_id: AB4EJ}], expect: [{id: 1, in_silver: true, rx_sign: AB4EJ-RX888, rx_id: AB4EJ}]}
+  - {rule: RULE-6, name: maritime mobile transmitter, fires: false, rows: [{tx_sign: G3ABC/MM}], expect: [{id: 1, in_silver: true, tx_call: G3ABC/MM}]}
+  - {rule: RULE-7, name: transmitter locator too short, fires: true, rows: [{tx_loc: IO9}], expect: [{id: 1, rejected_by: RULE-7}]}
+  - {rule: RULE-7, name: receiver field past R, fires: true, rows: [{rx_loc: SZ42}], expect: [{id: 1, rejected_by: RULE-7}]}
+  - {rule: RULE-7, name: "a rejected spot keeps its trial in the reject record", fires: true, rows: [{tx_sign: "<G3ABC>", tx_loc: IO9, band: 80, band_m: 80, frequency: 3594100, frequency_mhz: 3.5941}], expect: [{id: 1, rejected_by: RULE-7, tx_call: G3ABC, rx_sign: K1ABC, rx_id: K1ABC, band: 103, segment: eu, mode: WSPR-2, cycle: "2024-06-01 12:00:00"}]}
+  - {rule: RULE-5, name: "an off-grid reject keeps its cycle and no mode", fires: true, rows: [{code: -1, time: "2025-11-01 12:03:00"}], expect: [{id: 1, rejected_by: RULE-5, mode: null, cycle: "2025-11-01 12:02:00"}]}
+  - {rule: RULE-7, name: lower-case six-character locator, fires: false, rows: [{rx_loc: fn42ab}], expect: [{id: 1, rx_grid: FN42}]}
+  - {rule: RULE-8, name: SNR 51, fires: true, rows: [{snr: 51}], expect: [{id: 1, rejected_by: RULE-8}]}
+  - {rule: RULE-8, name: power -1, fires: true, rows: [{power: -1}], expect: [{id: 1, rejected_by: RULE-8}]}
+  - {rule: RULE-8, name: drift -5, fires: true, rows: [{drift: -5}], expect: [{id: 1, rejected_by: RULE-8}]}
+  - {rule: RULE-8, name: time offset 12.5 s, fires: true, rows: [{dt: 12.5}], expect: [{id: 1, rejected_by: RULE-8}]}
+  - {rule: RULE-8, name: the limits themselves, fires: false, rows: [{snr: -50, power: 60, drift: 4, dt: -10.0}], expect: [{id: 1, in_silver: true}]}
+  - {rule: RULE-9, name: 13.555 MHz ISM, fires: true, rows: [{band: 9999, band_m: 9999, frequency: 13555400, frequency_mhz: 13.5554}], expect: [{id: 1, rejected_by: RULE-9}]}
+  - {rule: RULE-9, name: 40.68 MHz, fires: true, rows: [{band: 9999, band_m: 9999, frequency: 40680400, frequency_mhz: 40.6804}], expect: [{id: 1, rejected_by: RULE-9}]}
+  - {rule: RULE-9, name: 20 m, fires: false, rows: [{}], expect: [{id: 1, in_silver: true, band: 107}]}
+  - {rule: RULE-10, name: "served position unknown, geometry from the squares", fires: true, rows: [{rx_lat: -999, rx_lon: -999, tx_lat: -999, tx_lon: -999}], expect: [{id: 1, rx_lat: 42.5, rx_lon: -71.0, tx_lat: 51.5, tx_lon: -1.0, distance_km: 5194, azimuth: 288}]}
+  - {rule: RULE-10, name: served position out of range ignored, fires: true, rows: [{rx_lat: 361.5}], expect: [{id: 1, rx_lat: 42.5, distance_km: 5194}]}
+  - {rule: RULE-10, name: same square, fires: true, rows: [{tx_loc: FN42ab, rx_loc: FN42cd}], expect: [{id: 1, path_class: same_square, distance_km: 0, azimuth: null}]}
+  - {rule: RULE-10, name: served position agreeing with the square, fires: false, rows: [{rx_lat: 42.5, rx_lon: -71.0, tx_lat: 51.5, tx_lon: -1.0}], expect: [{id: 1, distance_km: 5194, path_class: short}]}
+  - {rule: RULE-11, name: c2_noise not measured, fires: true, rows: [{c2_noise: -999.0}], expect: [{id: 1, c2_noise: null, rms_noise: -149.0}]}
+  - {rule: RULE-11, name: rms_noise out of range, fires: true, rows: [{rms_noise: 2200.0}], expect: [{id: 1, rms_noise: null}]}
+  - {rule: RULE-11, name: both measured, fires: false, rows: [{c2_noise: -151.5}], expect: [{id: 1, c2_noise: -151.5, rms_noise: -149.0}]}
+  - {rule: RULE-12, name: saturated overload counter, fires: true, rows: [{ov_count: 2147483646}], expect: [{id: 1, ov_count: null}]}
+  - {rule: RULE-12, name: FST4W placeholder zeros are unknown, fires: true, rows: [{code: 6, time: "2025-06-01 12:05:00", drift: 0, ipass: 0, blocksize: 0, decode_cycles: 0, jitter: 0, osd_decode: 0, sync_quality: 812}], expect: [{id: 1, drift: null, ipass: null, blocksize: null, decode_cycles: null, jitter: null, osd_decode: null, sync_quality: 812}]}
+  - {rule: RULE-12, name: "an ambiguous code 1 at minute 45 is cleaned as FST4W", fires: true, rows: [{time: "2022-06-01 12:45:00", drift: 0, ipass: 0, blocksize: 0, decode_cycles: 0, jitter: 0, osd_decode: 0, sync_quality: 640}], expect: [{id: 1, mode: WSPR-2, mode_ambiguous: true, ipass: null, drift: null, sync_quality: 640}]}
+  - {rule: RULE-12, name: "a decoder-mismatch spot keeps its zeros", fires: false, rows: [{code: 16, time: "2025-06-01 12:15:00", sync_quality: 0, ipass: 1, drift: 0}], expect: [{id: 1, mode_ambiguous: true, sync_quality: 0, ipass: 1, drift: 0}]}
+  - {rule: RULE-12, name: WSPR sync_quality placeholder is unknown, fires: true, rows: [{sync_quality: 0}], expect: [{id: 1, sync_quality: null, ipass: 1, drift: 0}]}
+  - {rule: RULE-12, name: jitter and proxy flag out of range, fires: true, rows: [{jitter: 101, proxy_upload: 2}], expect: [{id: 1, jitter: null, proxy_upload: null, in_silver: true}]}
+  - {rule: RULE-12, name: decoder pass out of range, fires: true, rows: [{ipass: 80}], expect: [{id: 1, ipass: null, in_silver: true}]}
+  - {rule: RULE-12, name: "figures in range, with a WsprDaemon 4.0 metric", fires: false, rows: [{ipass: 2, metric: -378000, time: "2026-06-01 12:00:00", code: 2}], expect: [{id: 1, ipass: 2, metric: -378000, ov_count: 0, jitter: 0, proxy_upload: 0, sync_quality: 50}]}
+  - {rule: RULE-13, name: two receivers of one site decode one transmission, fires: true, rows: [{id: 1, rx_sign: AC0G/B1A, rx_id: ac0g-b1-a, rx_loc: EM38}, {id: 2, rx_sign: AC0G/B1A, rx_id: rx888, rx_loc: EM38}], expect: [{id: 1, in_silver: true, rx_id: ac0g-b1-a}, {id: 2, in_silver: true, rx_id: rx888}]}
+  - {rule: RULE-13, name: bracketed and plain transmitter at one receiver and time, fires: true, rows: [{id: 1, tx_sign: "<G3ABC>"}, {id: 2}], expect: [{id: 1, in_silver: true, tx_call: G3ABC, tx_sign: "<G3ABC>"}, {id: 2, in_silver: true, tx_call: G3ABC, tx_sign: G3ABC}]}
+  - {rule: RULE-13, name: one 40 m spot served as band 7 and band 40, fires: true, rows: [{id: 1, time: "2025-06-01 12:00:00", code: 2, band: 7, band_m: 0, frequency: 7040100, frequency_mhz: 7.0401}, {id: 2, time: "2025-06-01 12:00:00", code: 2, band: 40, band_m: 0, frequency: 7040100, frequency_mhz: 7.0401}], expect: [{id: 1, in_silver: true, band: 105, wd_band: 7}, {id: 2, in_silver: true, band: 105, wd_band: 40}]}
+  - {rule: RULE-14, name: the step day keeps every receiver's spots, fires: true, rows: [{id: 1, time: "2024-05-11 12:00:00"}, {id: 2, time: "2024-05-11 12:00:00", rx_sign: W1XYZ, rx_id: W1XYZ, rx_loc: FN31}], expect: [{id: 1, in_silver: true}, {id: 2, in_silver: true}]}
+  - {rule: RULE-15, name: a spot beside a gap hour, fires: true, rows: [{time: "2024-12-02 12:58:00"}, {id: 2, time: "2024-12-02 15:00:00"}], gaps: ["2024-12-02 13:00:00", "2024-12-02 14:00:00"], expect: [{id: 1, in_silver: true}, {id: 2, in_silver: true}]}

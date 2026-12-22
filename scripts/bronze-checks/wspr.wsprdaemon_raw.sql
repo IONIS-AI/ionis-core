@@ -58,10 +58,10 @@ SELECT 'wspr.wsprdaemon_raw', 'noise -999; other noise outside -200 to 0 (rows, 
 FROM wspr.wsprdaemon_raw WHERE fetched_day < toDate({horizon:DateTime});
 
 -- 7. Power and SNR (SOURCE-5); metric, dt and drift (SOURCE-13); receiver 0 (SOURCE-14).
-SELECT 'wspr.wsprdaemon_raw', 'power or SNR out; metric, dt, drift out; rx_sign 0', format('{}; {} {} {}; {}',
+SELECT 'wspr.wsprdaemon_raw', 'power or SNR out; metric, dt, drift out; rx_sign with no letter', format('{}; {} {} {}; {}',
          toString(countIf(power < 0 OR power > 60 OR abs(snr) > 50)),
          toString(countIf(metric < -1000 OR metric > 100000)), toString(countIf(abs(dt) > 10)), toString(countIf(abs(drift) > 4)),
-         toString(countIf(rx_sign = '0'))), '103137; 28139458 692 1921; 1047'
+         toString(countIf(NOT match(rx_sign, '[A-Za-z]')))), '103137; 28139458 692 1921; 2652'
 FROM wspr.wsprdaemon_raw WHERE fetched_day < toDate({horizon:DateTime});
 
 -- 7b. The extremes SOURCE-13 states: dt (s), and metric on version 4.0.
