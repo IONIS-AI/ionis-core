@@ -143,6 +143,7 @@ defects:
     title: not scheduled
     detail: loaded once (2026-09-24); a day NCEI adds or reprocesses doesn't reach the table
     fix: run the download and ingest on a schedule
+    silver: {none: no-silver-consequence, why: "silver reads what bronze holds; the archive ended 2026-06-29, and a schedule would only bring a reprocessed day in"}
   source:
   - id: SOURCE-1
     title: one day in two processing versions
@@ -168,6 +169,7 @@ defects:
     - alpha_temperature
     detail: NOAA publishes it as -99999 in every file (2017, 2021, 2025 checked); stored as NULL
     curation: none; the columns stay NULL
+    silver: {none: no-silver-consequence, why: "silver reads proton values only"}
 freshness:
   expected_lag: 'none: the archive ends 2026-06-29'
   check: every file NCEI lists is loaded

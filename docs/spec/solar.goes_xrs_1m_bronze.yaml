@@ -243,6 +243,7 @@ defects:
     rows: 1440
     detail: GOES-17's 2020-07-20 file writes -999 and -940.06 instead of its declared fill value -9999
     curation: read as missing
+    silver: {none: no-silver-consequence, why: "silver reads the X-ray flux, not roll_angle"}
 freshness:
   expected_lag: about 2 days (NCEI's processing)
   check: the newest minute is within 4 days

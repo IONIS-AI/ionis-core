@@ -6,6 +6,18 @@ rule changes.
 
 ## Unreleased
 
+solar.silver, rewritten (D9, M8). Minor: five rules, and the spec is planned, as contest.silver's is:
+the installed 3-hourly table, stale since 2026-09-21, is replaced when this build and its DDL ship
+together, so it leaves expected-schema.tsv and its own OURS-1 to 3 leave the ledger. Every series at its
+native resolution, one row per observation and version, never aggregated. The as-of value of a versioned
+series at t is the version with the greatest copy_order among those first seen by t; a withdrawn latest
+version means no value, never an older one; the join may run in silver or the extract. Every SFI reading
+kept, a burst flagged above 1.5 times its day's median. GOES X-ray: one satellite per minute, the
+primary by a dated list (NOAA publishes none), the latest processing version. The real-time solar wind
+read with FINAL, its spacecraft named; the NCEI archive by latest file, quality-0 minutes. New
+solar.dscovr SOURCE-6: the real-time density reads about a quarter of OMNI's in March 2026 while speed
+and Bt agree, so V28 reads density from the archive only. Uncovered defects fall from 26 to 3.
+
 contest.silver, rewritten (D11, M9). Minor: eight rules over contest.bronze. Unreadable lines are
 rejected and every row keeps its bronze file, line and patches; a QSO outside its contest's 72-hour
 window (from the day before the busiest day) is a logger clock and is rejected, off-year rows included,

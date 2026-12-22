@@ -1,117 +1,144 @@
-# Table spec: solar.silver. Format: docs/spec/README.md.
-# Measured figures come from the field audit of 2026-12-10 unless a line says otherwise.
+# Table spec: solar.silver (planned). Format: docs/spec/README.md.
+# Requirements: D9 and M8 (solar time resolutions and as-of semantics) of the silver plan. Figures
+# measured 2026-12-22 unless a line says otherwise.
 
 table: solar.silver
 layer: silver
-status: active
-changed_in: 1.0.0
-summary: 'The curated solar record, one row per 3-hour Kp interval since 1932: Kp, ap, the day''s 10.7
-  cm flux and sunspot number, and the interval''s X-ray peak. The table every signature joins for its
-  solar conditions. About 277,000 rows, stale since 2026-09-21.'
-open: 'It can''t be rebuilt (its X-ray input was retired) and nothing reads it yet: the signature builds
-  that should are broken. The published solar-indices dataset (v1.0, SourceForge) was exported from the
-  former solar.bronze, not from this table; v2 publishes from here.'
-planned:
-- the daily flux is the burst-screened median of the day's DRAO readings, never the mean; a burst flag
-  where a reading exceeds 1.5 × the day's median
-- 'the X-ray peak from solar.goes_xrs_1m_bronze: latest processing version, primary satellite'
-- NULL, never 0, for anything missing
-- built daily, so it is never more than 2 days behind
-- a definitive or provisional flag per value, from GFZ and SIDC
+status: planned
+changed_in: 6.0.0
+summary: >-
+  Every solar and geomagnetic observation at its native resolution, one row per series, time and
+  version: Kp and ap every 3 hours, Hp30 and ap30 every 30 minutes, NOAA's estimated Kp, each DRAO
+  10.7 cm flux reading, SIDC's daily sunspot number, GOES X-ray flux and L1 solar wind by the minute.
+  Never aggregated: a daily flux, an interval's X-ray peak or an hourly mean is a reader's. Versioned
+  series keep every version with when it was first seen, so a value can be read as of any time. Not
+  built yet: the installed solar.silver is the old 3-hourly table, stale since 2026-09-21, which this
+  spec replaces when its build and DDL ship together.
+
 derived_from:
-  tables:
-  - solar.kp_bronze
-  - solar.sfi_bronze
-  - solar.ssn_bronze
-  - solar.xray_bronze (retired)
-  reproducible: no; its X-ray input is retired
+  tables: [solar.kp_versions, solar.kp_noaa_versions, solar.hp30_versions, solar.sfi_versions, solar.ssn_versions, solar.goes_xrs_1m_bronze, solar.dscovr, solar.dscovr_m1m_bronze, solar.dscovr_f1m_bronze]
+  reproducible: "yes; rebuilt from the versions and bronze tables at any time"
+
 writer:
-  target: ionis-core scripts/populate_solar_silver.sh, scheduled daily
-  today:
-  - program: populate_solar_silver.sh
-    repo: IONIS-AI/ionis-core
-    input: solar.kp_bronze, sfi_bronze, ssn_bronze, the retired xray_bronze
-    scheduled: false
+  target: one curation program, built to these rules, daily
+  today: []
+
 consumers:
-- name: none
-  use: nothing reads it; the signature builds that join it are broken
-storage:
-  engine: ReplacingMergeTree
-  partition_by: decade of observed_at
-  order_by:
-  - observed_at
+  - {name: IONIS model training (V28), use: "SFI, Kp and Hp30 as of each observation, the solar wind and X-ray as hindcast to that time (RULE-1; the extract, E2)"}
+  - {name: signature builds, use: "solar conditions per signature"}
+  - {name: gold solar tables, use: "the published solar datasets and ham-stats.com's figures, built from here (solar.dscovr OURS-4)"}
+
+planned:
+  - "one row per observation and version; aggregation happens only in a reader or gold"
+  - "the as-of join (RULE-1) can run here or in the extract (E2): the rule fixes its result, not its place"
+  - "a missing value is NULL, never 0; a minute or interval with no row is no observation"
+  - "the primary GOES X-ray satellite by date (RULE-3): g16 to 2025-04-07, its last day in the archive and the day NCEI dates GOES-19's takeover of GOES-East; g18 from 2025-04-08, SWPC's primary in services.swpc.noaa.gov/json/goes/instrument-sources.json (read 2026-12-22). NOAA publishes no dated history; a dated one replaces this list"
+
+storage: {engine: MergeTree, partition_by: "series, toYear(observed_at)", order_by: [series, observed_at, source]}
+
 columns:
-  observed_at:
-    type: DateTime64(0)
-    meaning: start of the 3-hour Kp interval, UTC
-    values: on the 3-hour grid
-    unit: UTC
-  kp:
-    type: Nullable(Float32)
-    meaning: planetary Kp, real-valued, 0-9 in thirds
-    values: 0-9
-  ap:
-    type: Nullable(UInt16)
-    meaning: linear equivalent of Kp (GFZ table)
-    values: 0-400
-  sfi_observed:
-    type: Nullable(Float32)
-    meaning: the day's 10.7 cm flux at DRAO; today the MEAN of the day's readings, bursts included (OURS-2)
-    values: within the physical daily range (50-400 sfu)
-    unit: solar flux units
-  sfi_adjusted:
-    type: Nullable(Float32)
-    meaning: the day's 10.7 cm flux normalised to 1 AU, sfu
-    values: within 50-400 sfu
-    unit: solar flux units
-  ssn:
-    type: Nullable(Int16)
-    meaning: daily total sunspot number (SIDC)
-    values: 0-600
-  xray_short_max:
-    type: Nullable(Float64)
-    meaning: 0.05-0.4 nm X-ray peak in the interval, W/m2
-    values: positive and below 1e-2
-    unit: W/m²
-  xray_long_max:
-    type: Nullable(Float64)
-    meaning: 0.1-0.8 nm X-ray peak in the interval (flare class), W/m2
-    values: positive and below 1e-2
-    unit: W/m²
-  built_at:
-    type: DateTime
-    meaning: when the row was built
-    values: not in the future
+  series: {type: LowCardinality(String), meaning: "the quantity: kp, ap, kp_noaa, hp30, ap30, sfi_observed, sfi_adjusted, ssn, xrs_long, xrs_short, bt, bx_gsm, by_gsm, bz_gsm, speed, density, temperature", values: one of these}
+  observed_at: {type: "DateTime64(3, 'UTC')", unit: UTC, meaning: "start of the interval (Kp, Hp30, minute), the reading time as DRAO publishes it (SFI, fluxdate + fluxtime), or 00:00 of the day (SSN)", values: "by series: SSN from 1818, Kp from 1932, Hp30 from 1985, SFI from 2004, X-ray from 2017, solar wind from 2016"}
+  interval_s: {type: UInt32, unit: seconds, meaning: "the series' native interval", values: "10800, 1800, 60, 86400; 0 for an SFI reading"}
+  source: {type: LowCardinality(String), meaning: "who measured it: gfz, noaa, drao, sidc, a GOES satellite (g16 to g19), or the solar-wind feed and spacecraft (rtsw-7day, rtsw-SOLAR1, rtsw-ACE, ncei-dscovr)", values: present}
+  value: {type: "Nullable(Float64)", meaning: "the value as published, in the series' unit (sfu, W/m², nT, km/s, cm⁻³, K)", values: as published, empty_means: "missing, or withdrawn (RULE-1)"}
+  julian: {type: "Nullable(Float64)", meaning: "an SFI reading's julian date, part of its key (solar.sfi_versions)", values: as sent, empty_means: "not an SFI series"}
+  carrington: {type: "Nullable(Float64)", meaning: "an SFI reading's Carrington time, part of its key (solar.sfi_versions)", values: as sent, empty_means: "not an SFI series"}
+  definitive: {type: "Nullable(UInt8)", meaning: "1 definitive, 0 provisional, as the source flags it", values: "0, 1", empty_means: "the source flags none"}
+  first_seen: {type: "Nullable(DateTime64(3, 'UTC'))", meaning: "when this version was first seen, from the versions table (RULE-1)", values: "2026-12-11 on", empty_means: "a series without versions"}
+  copy_order: {type: "Nullable(DateTime64(3, 'UTC'))", meaning: "orders the versions of one key, newest last (RULE-1)", values: "2026-12-11 on", empty_means: "a series without versions"}
+  asof_known: {type: "Nullable(UInt8)", meaning: "1: first_seen is when it appeared; 0: it was in the first kept copy, published earlier at an unknown time", values: "0, 1", empty_means: "a series without versions"}
+  withdrawn: {type: Bool, meaning: "this version is the key's removal from the source (RULE-1)", values: true or false}
+  is_latest: {type: Bool, meaning: "the key's version with the greatest copy_order: the hindcast value (RULE-1)", values: true or false}
+  burst: {type: Bool, meaning: "an SFI reading above 1.5 times its day's median reading (RULE-2)", values: true or false}
+  xrs_fallback: {type: Bool, meaning: "an X-ray minute taken from the other satellite because the primary had none (RULE-3)", values: true or false}
+
 defects:
   ours:
-  - id: OURS-1
-    title: stale and can't be rebuilt
-    detail: newest interval 2026-09-21; the build needs solar.xray_bronze, retired on 2026-09-25
-    fix: build from goes_xrs_1m_bronze, daily
-  - id: OURS-2
-    title: the daily flux averages radio bursts in
-    columns:
-    - sfi_observed
-    - sfi_adjusted
-    rows: 69
-    detail: '69 days differ from the median of their readings by more than 5%, and 16 rows exceed 400
-      sfu. 2019-09-17, at solar minimum, stores 593.6, the mean of 68.1, 67.5 and a 1645.2 burst. The
-      reference is the daily median, not the 20 UT reading, which can itself be the burst (2011-03-07:
-      938.6 at 20 UT).'
-    fix: the burst-screened daily median with a burst flag (planned); a V28 input requirement
-  - id: OURS-3
-    title: one of two readings for an hour kept
-    and it was the burst: null
-    detail: built before sfi_bronze kept both lines of a day-hour (50 such)
-    fix: the daily median over every reading
+    - {id: OURS-1, title: stale and can't be rebuilt, detail: "the installed table: newest interval 2026-09-21; its build needs solar.xray_bronze, retired on 2026-09-25", fix: "replaced by this spec's build, from goes_xrs_1m_bronze"}
+    - {id: OURS-2, title: the daily flux averages radio bursts in, detail: "the installed table: 69 days differ from the median of their readings by more than 5%; 2019-09-17 stores 593.6, the mean of 68.1, 67.5 and a 1645.2 burst", fix: "every reading kept with a burst flag (RULE-2)"}
+    - {id: OURS-3, title: one of two readings for an hour kept, detail: "the installed table: built before sfi_bronze kept both lines of a day-hour", fix: "every reading kept (RULE-2)"}
   source: []
-freshness:
-  expected_lag: 1 day
-  check: the newest interval is within 2 days
+
+rules:
+  - id: RULE-1
+    title: every version kept; the as-of value
+    covers: [solar.kp_versions SOURCE-1, solar.kp_noaa_versions SOURCE-1, solar.hp30_versions SOURCE-1, solar.sfi_versions SOURCE-1, solar.ssn_versions SOURCE-1]
+    output: keep
+    detail: >-
+      Kp, ap, NOAA's Kp, Hp30, ap30, SFI and SSN come from their versions tables, one row per version.
+      The value of a key as of time t is the version with the greatest copy_order among those with
+      first_seen at or before t. If that version is withdrawn, the key has no value at t: an older
+      version is never taken in its place, so a withdrawn value is never resurrected. A key with no
+      version first seen by t has no as-of value; a hindcast reader takes is_latest instead and says
+      so. asof_known 0 marks a version that was already published when kept copies began (the
+      SOURCE-1 of each versions table): its first_seen is an upper bound, and an as-of read before it
+      is a hindcast. The X-ray and solar-wind minutes have no versions: they are hindcast only, the
+      latest processing, and an as-of read at t takes a minute only once it has ended (observed_at
+      plus 60 seconds at or before t). The join to an
+      observation's time can run here or in the extract (E2); either gives these values
+    test: "fixtures: a minute starting 12:00 is read as of 12:01, not as of 12:00:15; two versions first seen 12-12 and 12-15 give the first as of 12-14 and the second as of 12-16; a withdrawal first seen 12-18 gives no value as of 12-19, not the 12-15 version, and is the latest; without it, as of 12-11 there is no value; a copy ordered later wins once both are first seen, even with the earlier first_seen"
+    status: settled
+  - id: RULE-2
+    title: every SFI reading kept, bursts flagged
+    covers: [solar.sfi_bronze SOURCE-1, solar.sfi_bronze SOURCE-2]
+    output: flag
+    flag_column: burst
+    detail: >-
+      Each DRAO reading is its own row, keyed as solar.sfi_versions keys it (time, julian date and
+      Carrington time), so two readings in one hour are both kept (SOURCE-2: 50 such lines). burst
+      is set where a reading's observed flux exceeds 1.5 times the median of its UTC day's readings,
+      latest versions: a radio burst, a real measurement but not the quiet-Sun flux (SOURCE-1, up to
+      1645.2 sfu). The stored flag is the hindcast's; an as-of read at t recomputes it from the day's
+      readings as of t (RULE-1), so a later correction never changes what was known then. A reader's
+      daily flux is the median of the day's readings without a burst. The adjusted flux of a burst
+      reading is flagged with it
+    test: "fixtures: readings of 68.1, 67.5 and 1645.2 on one day flag only the 1645.2; two readings in one hour are both kept; a day of 150, 152 and 149 flags none"
+    status: settled
+  - id: RULE-3
+    title: GOES X-ray, one satellite per minute, the latest version
+    covers: [solar.goes_xrs_1m_bronze SOURCE-1]
+    output: flag
+    flag_column: xrs_fallback
+    detail: >-
+      The X-ray flux (xrsb, 0.1-0.8 nm, as xrs_long; xrsa, 0.05-0.4 nm, as xrs_short) is one row per
+      minute: the latest processing version of the satellite's day (v2-2-2 over v2-2-1, SOURCE-1)
+      from the primary satellite on that date in planned; where the primary has no record that
+      minute, the next in the order g19, g18, g17, g16 (the newest first, the primary left out) that
+      has one, with xrs_fallback set. NOAA publishes no dated history of its
+      primary X-ray satellite, so the dates in planned are ours, with their sources
+    test: "fixtures: a g16 minute in 2024 in both versions gives one row from v2-2-2; a 2024 minute g16 lacks, with g18 and g19 both present, takes g19 with xrs_fallback; a 2026 minute takes g18"
+    status: settled
+  - id: RULE-4
+    title: the real-time solar wind, read with FINAL, by spacecraft
+    covers: [solar.dscovr SOURCE-1, solar.dscovr SOURCE-4, solar.dscovr SOURCE-6]
+    output: column
+    sets: [source]
+    detail: >-
+      solar.dscovr is read with FINAL, so a minute two spacecraft reported before a merge is one row
+      (SOURCE-1), and its source names the feed and spacecraft from source_file (rtsw-7day before
+      2026-07; rtsw-SOLAR1 or rtsw-ACE from 2026-09-05). A NULL stays NULL, a minute with nothing is no
+      row, and Bt is as sent, never computed from the components (SOURCE-4). The real-time density
+      reads about a quarter of an independent one (SOURCE-6), so it is kept as sent under its source,
+      never pooled with the archive's, and V28 reads density from the archive only
+    test: "fixtures: two rows for one minute read with FINAL give the later updated_at's; a rtsw-1m/ACE row gives source rtsw-ACE; a null speed stays NULL"
+    status: settled
+  - id: RULE-5
+    title: the NCEI archive, latest version, good minutes
+    covers: [solar.dscovr_m1m_bronze SOURCE-1, solar.dscovr_f1m_bronze SOURCE-1]
+    output: keep
+    detail: >-
+      The NCEI magnetometer and Faraday-cup minutes (2016-07-26 to 2026-06-29) come from the latest
+      file of each day, by its production date (SOURCE-1: 69 days published twice), as source
+      ncei-dscovr. A minute whose overall_quality isn't 0 has NULL values. Where the real-time feed
+      and the archive both hold a minute, both rows are kept under their own source; a reader picks
+      one and never averages them
+    test: "fixtures: a day in files produced 06-27 and 06-28 takes the 06-28 file; a quality-1 minute has NULL values; a minute in both the archive and the real-time feed is two rows"
+    status: settled
+
+freshness: {expected_lag: "1 day", check: "every series' newest row is within 2 days of its source's"}
 reconciliation:
-- against: solar.kp_bronze
-  how: one row per Kp interval, Kp and ap equal
-- against: solar.sfi_bronze
-  how: each day's flux equals the median of its readings
+  - {against: "the versions tables", how: "silver holds each version row of each, once"}
+  - {against: solar.goes_xrs_1m_bronze, how: "one row per series and minute where any satellite has a record"}
 published:
-  none_directly: Not published directly today (see open).
+  none_directly: "Never published: the public solar datasets and figures come from gold tables built on it."
