@@ -805,7 +805,8 @@ ionis-core scripts/populate_dxpedition_catalog.sh, with derive_dxpedition_window
 
 | Consumer | Use |
 |---|---|
-| rbn.dxpedition_paths build | which RBN spots are DXpeditions, and when |
+| rbn.dxpedition_paths build | which RBN spots are DXpeditions, and when, until that build reads rbn.silver |
+| rbn.silver | is_dxpedition, which RBN spots are DXpeditions, and when (its RULE-8); never its grid as a position (RULE-7) |
 | validation.dxpedition_contest_paths build | the same, for contest logs |
 | service-intelligence | monitoring |
 
@@ -829,10 +830,10 @@ MergeTree, partitioned by `none`, ordered by `(callsign, start_ts)`.
 
 | Id | Defect | Rows | Detail | Fix |
 |---|---|--:|---|---|
-| OURS-1 | 49 entries aren't a single callsign | 49 | annotations or lists ('1A0C (2012)', '3D22, 3D2V', '5R8..'); the builds split on ', ' but annotated entries never matched a spot, and the contest build, which doesn't split, matched no listed entry. Found again by the bronze audit (C14-01, 2026-12-19) | done 2026-12-19: one callsign per row, 398 rows. A year in brackets is dropped (the year column has it); a list becomes a row per call. Where GDXF's list names no whole call or uses shorthand, the calls are those its operation page lists: 5R8.. (2022) is 5R8CG, 5R8MM, 5R8PA, 5R8WG and 5R8WP; MD/DL-TEAM (2016) the seven MD/ calls; VP2V/SP... (2014) five VP2V/SP calls and VP2VAK, used in the CQ WW WPX contest; CB0ZA, ZEW, ZW (2024) is CB0ZA, CB0ZEW and CB0ZW. The previous file is in git history |
-| OURS-2 | E51M's window two years late | 1 | year 2012, window 2014-03-28 to 04-10. GDXF's own page carries both: 2012 in its header and list, 2014 in its dates. Our RBN spots settle it: 5,075 from 2012-03-28 04:10 to 04-10 09:43, none in 2014. (The bronze audit, C14-01, read it the other way, the year wrong) | done 2026-12-19, the window 2012-03-28 04:11 to 2012-04-10 10:00 (GDXF's times), year 2012 |
+| OURS-1 | 49 entries aren't a single callsign | 49 | annotations or lists ('1A0C (2012)', '3D22, 3D2V', '5R8..'); the builds split on ', ' but annotated entries never matched a spot, and the contest build, which doesn't split, matched no listed entry. Found again by the bronze audit (C14-01, 2026-12-19) | done 2026-12-19: one callsign per row, 398 rows. A year in brackets is dropped (the year column has it); a list becomes a row per call. Where GDXF's list names no whole call or uses shorthand, the calls are those its operation page lists: 5R8.. (2022) is 5R8CG, 5R8MM, 5R8PA, 5R8WG and 5R8WP; MD/DL-TEAM (2016) the seven MD/ calls; VP2V/SP... (2014) five VP2V/SP calls and VP2VAK, used in the CQ WW WPX contest; CB0ZA, ZEW, ZW (2024) is CB0ZA, CB0ZEW and CB0ZW. The previous file is in git history Silver: no rule (fixed-in-bronze): done 2026-12-19: one callsign per row |
+| OURS-2 | E51M's window two years late | 1 | year 2012, window 2014-03-28 to 04-10. GDXF's own page carries both: 2012 in its header and list, 2014 in its dates. Our RBN spots settle it: 5,075 from 2012-03-28 04:10 to 04-10 09:43, none in 2014. (The bronze audit, C14-01, read it the other way, the year wrong) | done 2026-12-19, the window 2012-03-28 04:11 to 2012-04-10 10:00 (GDXF's times), year 2012 Silver: no rule (fixed-in-bronze): done 2026-12-19: E51M's 2012 window |
 | OURS-3 | grid is the entity's, not the operation's |  | one grid per DXCC entity; see rbn.dxpedition_signatures OURS-3 | the operating location where known, flagged where it's the entity's |
-| OURS-4 | every GDXF window 6 or 7 hours late | 332 | GDXF gives times in UTC; the catalogue read them as US Mountain time and converted them, so every window from GDXF started and ended 6 hours late (summer) or 7 (winter), and a window GDXF gives as dates only ran 06:00 to 05:59:59 the next day. Found 2026-12-19 while fixing C14-01. The 14 windows of 2026, taken from our spots, were right. CB0ZA's also started 40 hours late: GDXF's operation page and our RBN spots both start it 2024-02-11 15:16, before its list's 02-13 00:45 | done 2026-12-19: GDXF's UTC times, and 00:00:00 to 23:59:59 where it gives dates only. For the same calls our RBN spots inside the windows rise from 5,069,900 to 5,149,986: 231 rows gain, 22 lose a tail after GDXF's stated end |
+| OURS-4 | every GDXF window 6 or 7 hours late | 332 | GDXF gives times in UTC; the catalogue read them as US Mountain time and converted them, so every window from GDXF started and ended 6 hours late (summer) or 7 (winter), and a window GDXF gives as dates only ran 06:00 to 05:59:59 the next day. Found 2026-12-19 while fixing C14-01. The 14 windows of 2026, taken from our spots, were right. CB0ZA's also started 40 hours late: GDXF's operation page and our RBN spots both start it 2024-02-11 15:16, before its list's 02-13 00:45 | done 2026-12-19: GDXF's UTC times, and 00:00:00 to 23:59:59 where it gives dates only. For the same calls our RBN spots inside the windows rise from 5,069,900 to 5,149,986: 231 rows gain, 22 lose a tail after GDXF's stated end Silver: no rule (fixed-in-bronze): done 2026-12-19: GDXF's UTC times |
 
 ### Freshness
 
@@ -1413,14 +1414,14 @@ MergeTree, partitioned by `toYYYYMM(timestamp)`, ordered by `(timestamp, band, d
 
 | Id | Defect | Rows | Detail | Fix |
 |---|---|--:|---|---|
-| OURS-1 | frequency drops RBN's tenth of a kHz | 1,586,796,704 | RBN sends 0.1 kHz (7032.9); the loader truncates to whole kHz on purpose, recorded only in a code comment. 67% of spots lose a tenth. band is unaffected. Anything matching RBN spots to contest QSO frequencies loses the skimmer's real resolution. Recoverable from the raw files. | frequency in Hz, UInt64 (2.0.0). An existing table is reloaded from the daily files and swapped in (a reload playbook) |
-| OURS-2 | 2026-01-01 to 02-18 loaded more than once | 58,078,732 | 2026-01-01 to 02-12 is held three times, 02-13 to 02-18 twice. The load log keeps one row per file and each reload replaced the previous record, so the log can't show it happened. | the reload holds each day once. rbn-ingest now refuses a file whose time range the table already holds without a log record: the old --full meant to drop the day first but looked for rbndata-YYYYMMDD.zip, which RBN files are not called, so it never dropped anything |
-| OURS-3 | a negative speed is stored as 0 |  | the source value is lost | speed Int16, kept as sent (2.0.0), with the reload |
-| OURS-4 | the DDL calls the truncated frequency "RBN native" |  | RBN's native form has tenths | corrected in src/10 (2.0.0) |
-| OURS-6 | 2009-02-26 was never loaded and 2009-02-25 is held twice | 11,558 | 20090226.zip carries two CSVs, 20090225.csv (a byte-identical copy of 20090225.zip) and then 20090226.csv. The loader read only the first member, so 2009-02-25 was loaded twice (5,627 rows) and 2009-02-26's 5,931 spots never. | rbn-ingest loads the member named for the zip's own day and counts the other as a reject; the reload applies it |
-| OURS-7 | a spot exactly on a band edge can be put outside the band | 8 | The loader divided the kHz value in floating point, so 5287.2 kHz became 5.287199999... MHz, just below 60 m's lower edge (5.2872 in the WSPR segment table), and band was coded as outside every allocation. 8 spots, on 2021-11-27 and 2026-11-23 among others; the frequency is right. | band is computed from the exact integer Hz (5287200 / 1e6 is exactly 60 m's edge, 5.2872), not from kHz divided in floating point; the reload applies it |
-| OURS-8 | the table comment still describes the v1 archive |  | 'RBN bulk archive spots v1 — 2.2B spots, 2009-2026'; found by the bronze re-audit | src/10 says what the table is (this change); the live table takes it with ALTER TABLE rbn.bronze MODIFY COMMENT, or at a reload |
-| OURS-5 | ham-stats.com publishes its RBN totals from this bronze table |  | published figures come only from gold tables, without station identifiers (the spec's privacy rule) | the totals come from a gold table (#67) |
+| OURS-1 | frequency drops RBN's tenth of a kHz | 1,586,796,704 | RBN sends 0.1 kHz (7032.9); the loader truncates to whole kHz on purpose, recorded only in a code comment. 67% of spots lose a tenth. band is unaffected. Anything matching RBN spots to contest QSO frequencies loses the skimmer's real resolution. Recoverable from the raw files. | frequency in Hz, UInt64 (2.0.0). An existing table is reloaded from the daily files and swapped in (a reload playbook) Silver: no rule (fixed-in-bronze): the 2.0.0 reload holds frequency in Hz as RBN sent it |
+| OURS-2 | 2026-01-01 to 02-18 loaded more than once | 58,078,732 | 2026-01-01 to 02-12 is held three times, 02-13 to 02-18 twice. The load log keeps one row per file and each reload replaced the previous record, so the log can't show it happened. | the reload holds each day once. rbn-ingest now refuses a file whose time range the table already holds without a log record: the old --full meant to drop the day first but looked for rbndata-YYYYMMDD.zip, which RBN files are not called, so it never dropped anything Silver: no rule (fixed-in-bronze): the reload holds each day once, and rbn-ingest refuses a second load; the gap register marks a day partial if it recurs (data_mgmt.gap_register RULE-4) |
+| OURS-3 | a negative speed is stored as 0 |  | the source value is lost | speed Int16, kept as sent (2.0.0), with the reload Silver: no rule (fixed-in-bronze): speed is Int16 as sent since the 2.0.0 reload; silver reads a negative speed as unknown (rbn.silver RULE-5) |
+| OURS-4 | the DDL calls the truncated frequency "RBN native" |  | RBN's native form has tenths | corrected in src/10 (2.0.0) Silver: no rule (no-silver-consequence): a comment in the DDL; silver reads the values |
+| OURS-6 | 2009-02-26 was never loaded and 2009-02-25 is held twice | 11,558 | 20090226.zip carries two CSVs, 20090225.csv (a byte-identical copy of 20090225.zip) and then 20090226.csv. The loader read only the first member, so 2009-02-25 was loaded twice (5,627 rows) and 2009-02-26's 5,931 spots never. | rbn-ingest loads the member named for the zip's own day and counts the other as a reject; the reload applies it Silver: no rule (fixed-in-bronze): the reload holds 2009-02-25 once and 2009-02-26 from its own member (5,627 and 5,931 rows, 2026-12-22) |
+| OURS-7 | a spot exactly on a band edge can be put outside the band | 8 | The loader divided the kHz value in floating point, so 5287.2 kHz became 5.287199999... MHz, just below 60 m's lower edge (5.2872 in the WSPR segment table), and band was coded as outside every allocation. 8 spots, on 2021-11-27 and 2026-11-23 among others; the frequency is right. | band is computed from the exact integer Hz (5287200 / 1e6 is exactly 60 m's edge, 5.2872), not from kHz divided in floating point; the reload applies it Silver: no rule (fixed-in-bronze): band is computed from the exact Hz, so a band-edge spot is in its band |
+| OURS-8 | the table comment still describes the v1 archive |  | 'RBN bulk archive spots v1 — 2.2B spots, 2009-2026'; found by the bronze re-audit | src/10 says what the table is (this change); the live table takes it with ALTER TABLE rbn.bronze MODIFY COMMENT, or at a reload Silver: no rule (no-silver-consequence): a table comment; silver reads the rows |
+| OURS-5 | ham-stats.com publishes its RBN totals from this bronze table |  | published figures come only from gold tables, without station identifiers (the spec's privacy rule) | the totals come from a gold table (#67) Silver: no rule (gold-only): the published totals move to a gold table (#67) |
 
 ### Defects: source (garbage in, handled by curation)
 
@@ -1520,67 +1521,85 @@ Not published itself; its signatures are.
 
 ## `rbn.silver`
 
-**Layer:** silver · **Status:** planned · **Changed in:** 1.0.0
+**Layer:** silver · **Status:** planned · **Changed in:** 6.0.0
 
-Every RBN spot that's a real observation, one row per spot, cleaned and flagged but never aggregated: the input to every RBN signature. Not built yet.
+Every RBN spot that's a real observation, one row per spot, cleaned and flagged but never aggregated: the input to every RBN signature and to the DXpedition paths. Not built yet. RBN sends no positions, so a station's square is attached only where WSPR measured it; no grid is invented. An RBN spot without both squares has no path, so it gives a model SNR by band and time only: about 2.7% of spots had both on 2025-06-01 (7,383 of 275,249). SNR is RBN's own measure, never pooled with WSPR's or PSK Reporter's without its own normalisation. RBN records only decodes, so it makes no trials.
 
 ### Planned (not built yet)
 
 The fix package builds to this:
 
 - one row per spot; aggregation happens only in gold
-- rejected (not in silver, counted per class): junk callsigns, SNR outside -50 to 100, off-band frequencies, rows from the 2026-01 to 02 duplicate loads
-- flagged (kept): same square (groundwave), speed above 100, a spot RBN repeated
-- frequency at RBN's full 0.1 kHz resolution, from the raw files
-- station identity kept on every row; positions only where measured, with the source of each
-- SNR kept as RBN's own measure, labelled so it is never pooled with WSPR or PSK Reporter SNR without its own normalisation
-- no opportunity rows: RBN records only decodes, so reliability is not computable from it
+- the NCDXF/IARU beacons and their sites, from NCDXF's beacon locations page (www.ncdxf.org/beacon/beaconlocations.html, read 2026-12-22), the 4-character square of each published locator: 4U1UN FN30, VE8AT CP38, W6WX CM97, KH6RS BL10, ZL6B RE78, VK6RBP OF87, JA2IGY PM84, RR9O NO14, VR2B OL72, 4S7B MJ96, ZS6DN KG33, 5Z4B KI88, 4X6TU KM72, OH2B KP20, CS3B IM12, LU4AA GF05, OA4B FH17, YV5B FK60. Their 3-minute rotation is a schedule a run can test against (DC5, M2), not silver's
+- rejects in rule order: a row two rules reject belongs to the first; bronze rows of the days built = silver rows + rejected rows, per rule; RULE-2's per-field counts are diagnostics, outside that sum
 
 ### Derived from
 
-- Tables: `rbn.bronze`
+- Tables: `rbn.bronze`, `data_mgmt.gap_register`, `wspr.callsign_square`, `dxpedition.catalog`
 
-**Reproducible:** yes; rebuilt from bronze at any time
+**Reproducible:** yes; rebuilt from bronze, the register build and the versions of wspr.callsign_square and the catalogue it names
 
 ### Writer
 
-one curation program, defined by the fix package, from bronze only
+one curation program, built to these rules, from bronze only
 
 ### Consumers
 
 | Consumer | Use |
 |---|---|
-| RBN signature builds (v2) | the only input to rbn.signatures and the DXpedition paths |
-| IONIS model training (V28) | spot-level skimmer SNR |
+| RBN signature builds (v2) | the only input to rbn.signatures |
+| rbn.dxpedition_paths | its rows: rbn.silver's spots with is_dxpedition set (RULE-8) |
+| IONIS model training (V28) | spot-level skimmer SNR (E2 Tier B), with geometry where both squares are measured |
+
+### Storage
+
+MergeTree, partitioned by `toYYYYMM(timestamp)`, ordered by `(timestamp, band, dx_call)`. 
 
 ### Columns
 
 | Column | Type | Unit | Meaning | Values | Empty / zero means | Checked against source |
 |---|---|---|---|---|---|---|
 | `timestamp` | DateTime | UTC | spot time | 2009-02-21 to now |  |  |
-| `skimmer_call` | String |  | the skimmer | a real callsign's structure |  |  |
-| `dx_call` | String |  | the spotted station | a real callsign's structure |  |  |
-| `skimmer_grid` | Nullable(FixedString(6)) |  | the skimmer's position | Maidenhead 4 or 6 | NULL: no measured position |  |
-| `dx_grid` | Nullable(FixedString(6)) |  | the station's position | Maidenhead 4 or 6 | NULL: no measured position |  |
-| `grid_source` | Enum: wspr, contest_log, catalogue_entity, none |  | where the positions came from | one of the four |  |  |
-| `band` | Int32 |  | IONIS band code | an amateur band |  |  |
-| `frequency_hz` | UInt64 | Hz | frequency at RBN's 0.1 kHz resolution | inside the band |  |  |
-| `mode` | LowCardinality(String) |  | mode as RBN sends it | CW, RTTY, PSK31 and others; empty before 2011 |  |  |
+| `skimmer_call` | String |  | the skimmer, rbn.bronze de_call as sent | passes RULE-2 |  |  |
+| `dx_call` | String |  | the spotted station, as sent | passes RULE-2 |  |  |
+| `band` | Int32 |  | IONIS band code | an amateur band (RULE-4) |  |  |
+| `frequency_hz` | UInt64 | Hz | frequency as RBN sent it, a tenth of a kHz or finer (rbn.bronze frequency) | inside the band |  |  |
+| `tx_mode` | LowCardinality(String) |  | mode as RBN sends it | CW, RTTY, PSK31 and others | RBN sent no mode (before 2011) |  |
 | `spot_type` | LowCardinality(String) |  | what the skimmer heard | CQ, BEACON, DX or NCDXF B |  |  |
-| `snr` | Int16 | dB | skimmer SNR, RBN's own measure | -50 to 100 |  |  |
-| `speed` | Nullable(Int16) |  | CW wpm or RTTY baud, as sent | any | NULL: absent |  |
-| `distance_km` | Nullable(UInt32) | km | great-circle distance between the positions | 0 to 20038 |  |  |
-| `is_same_square` | Bool |  | both stations in the same 4-character square (groundwave) | true or false |  |  |
-| `is_repeat` | Bool |  | RBN sent the same spot more than once | true or false |  |  |
+| `snr` | Int16 | dB | skimmer SNR, RBN's own measure (RULE-3) | -50 to 100 |  |  |
+| `speed` | Nullable(Int16) |  | CW wpm or RTTY baud, as sent (RULE-5) | 1 and up | 0 or negative as sent: absent or unknown |  |
+| `speed_suspect` | Bool |  | speed above 100 (RULE-5) | true or false |  |  |
+| `is_repeat` | Bool |  | a repeat of another row in RBN's own file (RULE-6) | true or false |  |  |
+| `skimmer_grid` | Nullable(FixedString(4)) |  | the skimmer's square where WSPR measured it (RULE-7, ADR 0006) | Maidenhead square, AA00 to RR99 | no measured position |  |
+| `skimmer_grid_share` | Nullable(Float32) |  | wspr.callsign_square top_share for skimmer_grid: how much of its WSPR life the square holds | above 0 to 1 | skimmer_grid is NULL |  |
+| `dx_grid` | Nullable(FixedString(4)) |  | the spotted station's square where WSPR measured it (RULE-7) | Maidenhead square, AA00 to RR99 | no measured position |  |
+| `dx_grid_share` | Nullable(Float32) |  | wspr.callsign_square top_share for dx_grid | above 0 to 1 | dx_grid is NULL, or an NCDXF beacon's published site |  |
+| `is_ncdxf` | Bool |  | an NCDXF/IARU beacon spot: spot_type 'NCDXF B' and one of the 18 beacons (RULE-7) | true or false |  |  |
+| `distance_km` | Nullable(UInt32) | km | short-path great-circle distance between the square centres (RULE-7) | 0 to 20038 | a square is missing |  |
+| `is_same_square` | Nullable(Bool) |  | both stations in one square: groundwave possible (RULE-7) | true or false | a square is missing |  |
+| `is_dxpedition` | Bool |  | dx_call is a catalogued DXpedition callsign and the spot is inside its window (RULE-8) | true or false |  |  |
+
+### Silver rules
+
+| Id | Rule | Covers | Output | Test | Credit | Status |
+|---|---|---|---|---|---|---|
+| RULE-1 | **a day is built only when the register shows it whole.** rbn.silver builds a UTC day from rbn.bronze only when the gap register build it names marks feed rbn observed or gap for every hour of the day, never partial (data_mgmt.gap_register RULE-4: a day whose bronze rows don't equal its file's own count, such as a load held twice). A partial day is left out and counted, and rebuilt when it reconciles. Hours that are gaps hold no spot and make no row: no observation, never a closed band. The register, wspr.callsign_square and the catalogue come first | rbn.bronze SOURCE-8 | order | fixtures: a reconciled day is built; a day the register marks partial is left out and counted; a day with gap hours is built with its other hours |  | settled |
+| RULE-2 | **junk callsigns rejected.** A spot is rejected when its skimmer_call or dx_call isn't a callsign: a character outside A-Z, 0-9 and '/' (a space, '<', '+', a tab and the rest of SOURCE-1), fewer than 3 characters, or no digit (letters and slashes only, such as GRID or CQ/DX). A skimmer may end in '-' and digits, RBN's mark of a second skimmer at one station: the checks apply to the name before it, and the name is kept whole. Counted per call field | rbn.bronze SOURCE-1 | reject | fixtures: a dx_call with two spaces is rejected; 'CQ/DX' is rejected; 'K1' is rejected; skimmer 'KM3T-2' is kept; 'VP2V/SP9X' is kept |  | settled |
+| RULE-3 | **SNR outside -50 to 100 rejected.** A spot whose snr is outside -50 to 100 dB is rejected and counted (SOURCE-2: all above 100, up to 553). The skimmer's SNR is its own measure, kept as sent inside the range | rbn.bronze SOURCE-2 | reject | fixtures: snr 101 is rejected; snr 100 is kept; snr -50 is kept |  | settled |
+| RULE-4 | **off-band spots rejected.** A spot whose band is 3, 4 or 5 (outside every amateur band, from the exact Hz, SOURCE-4) is rejected and counted. A spot exactly on a band edge is in the band | rbn.bronze SOURCE-4 | reject | fixtures: band 5 is rejected; 5287.2 kHz (60 m's lower edge) is kept |  | settled |
+| RULE-5 | **speed kept, absent or impossible speeds marked.** speed is NULL where bronze holds 0 (absent) or a negative value (unknown, SOURCE-3); otherwise kept as sent. speed_suspect is set above 100 wpm or baud: the spot may be real, the speed unlikely. The spot is kept either way | rbn.bronze SOURCE-3 | flag | fixtures: speed 120 is kept with speed_suspect; speed 30 is not; speed -4 gives NULL; speed 0 gives NULL |  | settled |
+| RULE-6 | **RBN's own repeats flagged, one kept.** Rows of one day sharing timestamp, skimmer_call, dx_call, frequency_hz and snr are one spot sent more than once in RBN's file (SOURCE-6). One is kept unflagged, the lowest by spot_type, tx_mode and speed (NULL last); every other has is_repeat set. The rows stay; a count of spots leaves the repeats out. Conservation: rows = unflagged + repeats, by the key | rbn.bronze SOURCE-6 | flag | fixtures: two rows equal on the five fields give one flagged; equal but for snr, none flagged; equal on the five but for speed, the one with the lower speed kept |  | settled |
+| RULE-7 | **positions only where measured, and their geometry.** A station's square is wspr.callsign_square's grid_4 for the same callsign, with its top_share; a skimmer is looked up by its base name, without the '-N' suffix. An NCDXF/IARU beacon is the exception: is_ncdxf is set where spot_type is 'NCDXF B' and dx_call is one of the 18 beacons, and dx_grid is then the beacon's published site from the list in planned (share NULL); a plain 'BEACON' spot gets no special position. A callsign WSPR never measured has NULL: no grid is invented, never a DXCC entity's or the catalogue's entity grid (dxpedition.catalog OURS-3), never a contest log's. A reader judges a station that moved by the share, and by square_count in wspr.callsign_square. distance_km and is_same_square come from the two square centres as wspr.silver RULE-13 computes them, NULL where either square is missing | dxpedition.catalog OURS-3, rbn.dxpedition_paths OURS-2 | column | fixtures: a skimmer and station both in wspr.callsign_square get both squares and a distance; KM3T-2 takes KM3T's square; a station WSPR never measured has NULL dx_grid, distance and is_same_square; a DXpedition call never gets the catalogue's grid; an NCDXF B spot of 4X6TU gets KM72 and is_ncdxf; a BEACON spot of 4X6TU gets neither |  | settled |
+| RULE-8 | **DXpedition spots flagged, and the paths built from silver.** is_dxpedition is set where dx_call is a dxpedition.catalog callsign and timestamp is inside that callsign's [start_ts, end_ts]. rbn.dxpedition_paths is these rows of rbn.silver on HF (bands 102 to 111), never a separate pass over bronze: they pass silver's rejects and the HF limit (rbn.dxpedition_paths OURS-1), hold each day once (OURS-3) and take silver's measured squares (RULE-7), NULL where unmeasured. It keeps rbn.silver's columns and adds the catalogue's entity; its current schema (whole kHz, the entity's grid) retires with its build. A 6 m spot stays in silver, flagged, and is no path | rbn.dxpedition_paths OURS-1, rbn.dxpedition_paths OURS-3 | flag | fixtures: E51M inside 2012-03-28 04:11 to 04-10 10:00 is flagged; one second after the end is not; a 6 m spot inside the window is flagged and is no path |  | settled |
 
 ### Freshness
 
 - **Expected lag:** as rbn.bronze, plus the curation run
-- **Check:** silver's newest spot within a day of bronze's
+- **Check:** every day the register marks whole is built, from the current bronze (RULE-1); a new wspr.callsign_square or catalogue version rebuilds every day, so an incremental build equals a full one
 
 ### Reconciliation
 
-- Against **rbn.bronze:** silver rows plus rejected rows (by class) equal bronze rows
+- Against **rbn.bronze:** for every day built, silver rows plus rejected rows (per rule) equal bronze rows; days left out are counted (RULE-1)
 
 ### Published
 
@@ -4349,7 +4368,7 @@ one program, built to these rules, from wspr.silver only; the only writer
 | Consumer | Use |
 |---|---|
 | RBN and contest signature builds | places skimmers and stations by callsign, with square_count and top_share to judge it, once each moves from wspr.callsign_grid; a silver table that reads this one names it in its own derived_from and is built after it |
-| rbn.dxpedition_paths | the skimmer's square (skimmer_grid) |
+| rbn.silver | the skimmer's and the spotted station's squares, with top_share (its RULE-7); rbn.dxpedition_paths takes them from there |
 
 ### Storage
 

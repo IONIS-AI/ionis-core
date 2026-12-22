@@ -1,0 +1,39 @@
+# Known-answer cases for rbn.silver's rules (docs/spec/rbn.silver.yaml). Each case gives rbn.bronze rows
+# as the differences from `base`, and what silver must do with them, as wspr.silver.cases.yaml does:
+# `fires` says whether the case's rule acts, and every reject, flag and column rule has a case each way
+# (docs/spec/cases.py checks that). Optional per case: `register` (the gap register's state for feed
+# rbn on the rows' day: observed when absent, partial, or a list of gap hours), `squares`
+# (wspr.callsign_square rows: callsign, grid_4, top_share) and `catalog` (dxpedition.catalog rows:
+# callsign, grid, start_ts, end_ts). An expectation's `in_dxpedition_paths` says whether the row is one
+# of rbn.dxpedition_paths'. Distances are on a sphere of radius 6,371.0088 km, to the km. A row
+# without an id is id 1.
+table: rbn.silver
+base: {id: 1, timestamp: '2025-06-01 12:00:00', de_call: KM3T, dx_call: G3ABC, frequency: 14025100, band: 107, tx_mode: CW, spot_type: CQ, snr: 18, speed: 26}
+cases:
+  - {rule: RULE-1, name: a reconciled day is built, fires: true, rows: [{id: 1}], expect: [{id: 1, in_silver: true}]}
+  - {rule: RULE-1, name: a day the register marks partial is left out, fires: true, register: partial, rows: [{id: 1}], expect: [{id: 1, in_silver: false}]}
+  - {rule: RULE-1, name: a day with gap hours is built with its other hours, fires: true, register: [3, 4], rows: [{id: 1}], expect: [{id: 1, in_silver: true}]}
+  - {rule: RULE-2, name: a dx_call padded with spaces is rejected, fires: true, rows: [{dx_call: 'G3ABC  '}], expect: [{id: 1, rejected_by: RULE-2}]}
+  - {rule: RULE-2, name: "CQ/DX is rejected", fires: true, rows: [{dx_call: CQ/DX}], expect: [{id: 1, rejected_by: RULE-2}]}
+  - {rule: RULE-2, name: a two-character call is rejected, fires: true, rows: [{dx_call: K1}], expect: [{id: 1, rejected_by: RULE-2}]}
+  - {rule: RULE-2, name: "a suffixed skimmer and a portable call are kept", fires: false, rows: [{de_call: KM3T-2, dx_call: VP2V/SP9X}], expect: [{id: 1, skimmer_call: KM3T-2, dx_call: VP2V/SP9X}]}
+  - {rule: RULE-3, name: snr 101 is rejected, fires: true, rows: [{snr: 101}], expect: [{id: 1, rejected_by: RULE-3}]}
+  - {rule: RULE-3, name: snr 100 and -50 are kept, fires: false, rows: [{id: 1, snr: 100}, {id: 2, snr: -50, dx_call: F5XYZ}], expect: [{id: 1, snr: 100}, {id: 2, snr: -50}]}
+  - {rule: RULE-4, name: band 5 is rejected, fires: true, rows: [{band: 5, frequency: 13555000}], expect: [{id: 1, rejected_by: RULE-4}]}
+  - {rule: RULE-4, name: "60 m's lower edge is kept", fires: false, rows: [{band: 104, frequency: 5287200}], expect: [{id: 1, band: 104}]}
+  - {rule: RULE-5, name: speed 120 is kept and flagged, fires: true, rows: [{speed: 120}], expect: [{id: 1, speed: 120, speed_suspect: true}]}
+  - {rule: RULE-5, name: speed 30 is not flagged, fires: false, rows: [{speed: 30}], expect: [{id: 1, speed: 30, speed_suspect: false}]}
+  - {rule: RULE-5, name: a negative or zero speed is NULL, fires: false, rows: [{id: 1, speed: -4}, {id: 2, speed: 0, dx_call: F5XYZ}], expect: [{id: 1, speed: null, speed_suspect: false}, {id: 2, speed: null, speed_suspect: false}]}
+  - {rule: RULE-6, name: two rows equal on the five fields give one flagged, fires: true, rows: [{id: 1, spot_type: CQ}, {id: 2, spot_type: BEACON}], expect: [{id: 2, is_repeat: false}, {id: 1, is_repeat: true}]}
+  - {rule: RULE-6, name: equal but for snr none flagged, fires: false, rows: [{id: 1}, {id: 2, snr: 19}], expect: [{id: 1, is_repeat: false}, {id: 2, is_repeat: false}]}
+  - {rule: RULE-6, name: the lower speed is kept, fires: true, rows: [{id: 1, speed: 28}, {id: 2, speed: 26}], expect: [{id: 2, is_repeat: false}, {id: 1, is_repeat: true}]}
+  - {rule: RULE-7, name: both squares measured give a distance, fires: true, squares: [{callsign: KM3T, grid_4: FN42, top_share: 0.98}, {callsign: G3ABC, grid_4: IO91, top_share: 1.0}], rows: [{id: 1}], expect: [{id: 1, skimmer_grid: FN42, skimmer_grid_share: 0.98, dx_grid: IO91, distance_km: 5194, is_same_square: false}]}
+  - {rule: RULE-7, name: "a suffixed skimmer takes its station's square", fires: true, squares: [{callsign: KM3T, grid_4: FN42, top_share: 0.98}], rows: [{de_call: KM3T-2}], expect: [{id: 1, skimmer_grid: FN42}]}
+  - {rule: RULE-7, name: a station WSPR never measured has no square, fires: false, squares: [{callsign: KM3T, grid_4: FN42, top_share: 0.98}], rows: [{id: 1}], expect: [{id: 1, skimmer_grid: FN42, dx_grid: null, distance_km: null, is_same_square: null}]}
+  - {rule: RULE-7, name: "a DXpedition never gets the catalogue's grid", fires: false, catalog: [{callsign: E51M, grid: AH79, start_ts: '2012-03-28 04:11:00', end_ts: '2012-04-10 10:00:00'}], rows: [{timestamp: '2012-04-01 12:00:00', dx_call: E51M}], expect: [{id: 1, dx_grid: null, is_dxpedition: true}]}
+  - {rule: RULE-8, name: E51M inside its window is flagged, fires: true, catalog: [{callsign: E51M, start_ts: '2012-03-28 04:11:00', end_ts: '2012-04-10 10:00:00'}], rows: [{timestamp: '2012-04-10 10:00:00', dx_call: E51M}], expect: [{id: 1, is_dxpedition: true, in_dxpedition_paths: true}]}
+  - {rule: RULE-8, name: one second after the end is not, fires: false, catalog: [{callsign: E51M, start_ts: '2012-03-28 04:11:00', end_ts: '2012-04-10 10:00:00'}], rows: [{timestamp: '2012-04-10 10:00:01', dx_call: E51M}], expect: [{id: 1, is_dxpedition: false}]}
+  - {rule: RULE-8, name: a 6 m spot inside the window is flagged and is no path, fires: true, catalog: [{callsign: E51M, start_ts: '2012-03-28 04:11:00', end_ts: '2012-04-10 10:00:00'}], rows: [{timestamp: '2012-04-01 12:00:00', dx_call: E51M, band: 200, frequency: 50090000}], expect: [{id: 1, is_dxpedition: true, in_dxpedition_paths: false}]}
+  - {rule: RULE-2, name: "a suffixed non-callsign skimmer is rejected", fires: true, rows: [{de_call: GRID-2}], expect: [{id: 1, rejected_by: RULE-2}]}
+  - {rule: RULE-7, name: an NCDXF B spot of 4X6TU gets its published square, fires: true, squares: [{callsign: KM3T, grid_4: FN42, top_share: 0.98}], rows: [{dx_call: 4X6TU, spot_type: NCDXF B, frequency: 14100000}], expect: [{id: 1, is_ncdxf: true, dx_grid: KM72, dx_grid_share: null}]}
+  - {rule: RULE-7, name: a plain BEACON spot of 4X6TU gets no special square, fires: false, rows: [{dx_call: 4X6TU, spot_type: BEACON, frequency: 14100000}], expect: [{id: 1, is_ncdxf: false, dx_grid: null}]}

@@ -54,6 +54,7 @@ defects:
         a code comment. 67% of spots lose a tenth. band is unaffected. Anything matching RBN spots to
         contest QSO frequencies loses the skimmer's real resolution. Recoverable from the raw files.
       fix: "frequency in Hz, UInt64 (2.0.0). An existing table is reloaded from the daily files and swapped in (a reload playbook)"
+      silver: {none: fixed-in-bronze, why: "the 2.0.0 reload holds frequency in Hz as RBN sent it"}
     - id: OURS-2
       title: 2026-01-01 to 02-18 loaded more than once
       rows: 58078732
@@ -61,8 +62,9 @@ defects:
         2026-01-01 to 02-12 is held three times, 02-13 to 02-18 twice. The load log keeps one row
         per file and each reload replaced the previous record, so the log can't show it happened.
       fix: "the reload holds each day once. rbn-ingest now refuses a file whose time range the table already holds without a log record: the old --full meant to drop the day first but looked for rbndata-YYYYMMDD.zip, which RBN files are not called, so it never dropped anything"
-    - {id: OURS-3, title: a negative speed is stored as 0, columns: [speed], detail: "the source value is lost", fix: "speed Int16, kept as sent (2.0.0), with the reload"}
-    - {id: OURS-4, title: the DDL calls the truncated frequency "RBN native", columns: [frequency], detail: "RBN's native form has tenths", fix: "corrected in src/10 (2.0.0)"}
+      silver: {none: fixed-in-bronze, why: "the reload holds each day once, and rbn-ingest refuses a second load; the gap register marks a day partial if it recurs (data_mgmt.gap_register RULE-4)"}
+    - {id: OURS-3, title: a negative speed is stored as 0, columns: [speed], detail: "the source value is lost", fix: "speed Int16, kept as sent (2.0.0), with the reload", silver: {none: fixed-in-bronze, why: "speed is Int16 as sent since the 2.0.0 reload; silver reads a negative speed as unknown (rbn.silver RULE-5)"}}
+    - {id: OURS-4, title: the DDL calls the truncated frequency "RBN native", columns: [frequency], detail: "RBN's native form has tenths", fix: "corrected in src/10 (2.0.0)", silver: {none: no-silver-consequence, why: "a comment in the DDL; silver reads the values"}}
     - id: OURS-6
       title: 2009-02-26 was never loaded and 2009-02-25 is held twice
       rows: 11558
@@ -71,6 +73,7 @@ defects:
         20090226.csv. The loader read only the first member, so 2009-02-25 was loaded twice (5,627
         rows) and 2009-02-26's 5,931 spots never.
       fix: rbn-ingest loads the member named for the zip's own day and counts the other as a reject; the reload applies it
+      silver: {none: fixed-in-bronze, why: "the reload holds 2009-02-25 once and 2009-02-26 from its own member (5,627 and 5,931 rows, 2026-12-22)"}
     - id: OURS-7
       title: a spot exactly on a band edge can be put outside the band
       columns: [band]
@@ -80,8 +83,9 @@ defects:
         just below 60 m's lower edge (5.2872 in the WSPR segment table), and band was coded as outside
         every allocation. 8 spots, on 2021-11-27 and 2026-11-23 among others; the frequency is right.
       fix: "band is computed from the exact integer Hz (5287200 / 1e6 is exactly 60 m's edge, 5.2872), not from kHz divided in floating point; the reload applies it"
-    - {id: OURS-8, title: "the table comment still describes the v1 archive", detail: "'RBN bulk archive spots v1 — 2.2B spots, 2009-2026'; found by the bronze re-audit", fix: "src/10 says what the table is (this change); the live table takes it with ALTER TABLE rbn.bronze MODIFY COMMENT, or at a reload"}
-    - {id: OURS-5, title: "ham-stats.com publishes its RBN totals from this bronze table", detail: "published figures come only from gold tables, without station identifiers (the spec's privacy rule)", fix: "the totals come from a gold table (#67)"}
+      silver: {none: fixed-in-bronze, why: "band is computed from the exact Hz, so a band-edge spot is in its band"}
+    - {id: OURS-8, title: "the table comment still describes the v1 archive", detail: "'RBN bulk archive spots v1 — 2.2B spots, 2009-2026'; found by the bronze re-audit", fix: "src/10 says what the table is (this change); the live table takes it with ALTER TABLE rbn.bronze MODIFY COMMENT, or at a reload", silver: {none: no-silver-consequence, why: "a table comment; silver reads the rows"}}
+    - {id: OURS-5, title: "ham-stats.com publishes its RBN totals from this bronze table", detail: "published figures come only from gold tables, without station identifiers (the spec's privacy rule)", fix: "the totals come from a gold table (#67)", silver: {none: gold-only, why: "the published totals move to a gold table (#67)"}}
   source:
     - {id: SOURCE-1, title: "station calls with characters no callsign has", columns: [dx_call], rows: 86683, measured: "a character outside A-Z, 0-9 and /, to 2026-12-17, the final bronze re-audit 2026-12-19 (C14-R1) and scripts/bronze-checks/", detail: "from 44 skimmers (de_call), not one. 85,240 hold a space: 85,222 of them a call, a run of two spaces or more, and more characters (71 of them ending '<') from 26 skimmers, most of them from two skimmers in 2016-05 to 08 and on 2021-05-01. The other 1,443 have no space but '<>', a backslash, '<', '+', a tab, '@' or '_'. Examples: 20160510.csv line 50,548 and 20210501.csv line 231,299 (padded, two skimmers); 20220415.csv line 100,708 (plus signs). Silver's junk-call rule also catches calls of the right characters that aren't callsigns: 283 under 3 characters and 138 of letters and slashes only, such as GRID or CQ/DX", curation: reject from silver}
     - {id: SOURCE-2, title: SNR outside -50 to 100, columns: [snr], rows: 38031, measured: "to 2026-12-17, bronze re-audit 2026-12-19; all above 100, up to 553 (the lowest SNR is -46)", curation: reject from silver}

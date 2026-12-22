@@ -22,7 +22,9 @@ writer:
     scheduled: false
 consumers:
 - name: rbn.dxpedition_paths build
-  use: which RBN spots are DXpeditions, and when
+  use: which RBN spots are DXpeditions, and when, until that build reads rbn.silver
+- name: rbn.silver
+  use: is_dxpedition, which RBN spots are DXpeditions, and when (its RULE-8); never its grid as a position (RULE-7)
 - name: validation.dxpedition_contest_paths build
   use: the same, for contest logs
 - name: service-intelligence
@@ -80,6 +82,9 @@ defects:
       5R8WG and 5R8WP; MD/DL-TEAM (2016) the seven MD/ calls; VP2V/SP... (2014) five VP2V/SP calls
       and VP2VAK, used in the CQ WW WPX contest; CB0ZA, ZEW, ZW (2024) is CB0ZA, CB0ZEW and CB0ZW.
       The previous file is in git history'
+    silver:
+      none: fixed-in-bronze
+      why: "done 2026-12-19: one callsign per row"
   - id: OURS-2
     title: E51M's window two years late
     columns:
@@ -90,6 +95,9 @@ defects:
       and list, 2014 in its dates. Our RBN spots settle it: 5,075 from 2012-03-28 04:10 to 04-10
       09:43, none in 2014. (The bronze audit, C14-01, read it the other way, the year wrong)'
     fix: done 2026-12-19, the window 2012-03-28 04:11 to 2012-04-10 10:00 (GDXF's times), year 2012
+    silver:
+      none: fixed-in-bronze
+      why: "done 2026-12-19: E51M's 2012 window"
   - id: OURS-3
     title: grid is the entity's, not the operation's
     columns:
@@ -111,6 +119,9 @@ defects:
     fix: 'done 2026-12-19: GDXF''s UTC times, and 00:00:00 to 23:59:59 where it gives dates only. For
       the same calls our RBN spots inside the windows rise from 5,069,900 to 5,149,986: 231 rows
       gain, 22 lose a tail after GDXF''s stated end'
+    silver:
+      none: fixed-in-bronze
+      why: "done 2026-12-19: GDXF's UTC times"
   source: []
 freshness:
   expected_lag: none; updated by hand
