@@ -26,7 +26,7 @@ columns:
 
 defects:
   ours:
-    - {id: OURS-1, title: "inherits wspr.bronze's defects", detail: "the same rows minus minutes 0-9", fix: as wspr.bronze}
+    - {id: OURS-1, title: "inherits wspr.bronze's defects", detail: "the same rows minus minutes 0-9", fix: as wspr.bronze, silver: {none: no-silver-consequence, why: "silver reads wspr.bronze, whose defects its own rules cover; nothing reads this view"}}
     - id: OURS-2
       title: the view keeps the columns it was made with
       detail: >-
@@ -34,8 +34,9 @@ defects:
         missing, so after wspr.bronze was replaced the view would have kept the 17-column layout
         (version FixedString(8), code UInt8: a longer version fails, -1 reads as 255)
       fix: "Done (5.0.0): CREATE OR REPLACE VIEW; whenever wspr.bronze is replaced, 01-wspr_schema_v2.sql (v_data_integrity) and 38-wspr_bronze_uniform.sql are run again"
+      silver: {none: fixed-in-bronze, why: "the view's columns equal wspr.bronze's, in order and type (checked 2026-12-22)"}
   source:
-    - {id: SOURCE-1, title: "inherits wspr.bronze's source classes", curation: as wspr.bronze}
+    - {id: SOURCE-1, title: "inherits wspr.bronze's source classes", curation: as wspr.bronze, silver: {none: no-silver-consequence, why: "silver reads wspr.bronze, whose source classes its own rules cover"}}
 
 freshness: {expected_lag: as wspr.bronze, check: as wspr.bronze}
 reconciliation:

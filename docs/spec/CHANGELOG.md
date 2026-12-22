@@ -6,6 +6,18 @@ rule changes.
 
 ## Unreleased
 
+Path geometry and solar features, specified (D2). Minor: docs/spec/GEOMETRY.md gives every feature
+from first principles, with unit, range, the paths it isn't defined for and the tolerance an
+implementation must meet: distance, initial bearing, the great-circle midpoint (never the average of the
+two latitudes and longitudes), the poleward-most latitude on the path, the Sun's geometric elevation at
+both ends and the midpoint (NOAA's solar position), apparent local solar time at the midpoint, day,
+twilight or night at each, and the high-latitude flag from the IGRF-14 centred dipole.
+tests/geometry.cases.yaml holds 13 known paths (D2's three, the same square, near-antipodal both ways
+and antipodal centres, both high latitudes, a midpoint at the pole, a bearing that rounds to north, a
+mid-latitude control, a two-hop path at 4,000.44 km), and geometry.py reproduces them in `make test`. wspr.silver RULE-13 now points
+to it and adds the three solar elevations. wspr.bronze_uniform's three defects say why they need no
+silver rule; solar.dscovr OURS-2 records the cause of its 66-day gap. Uncovered defects fall from 3 to 0.
+
 solar.silver, rewritten (D9, M8). Minor: five rules, and the spec is planned, as contest.silver's is:
 the installed 3-hourly table, stale since 2026-09-21, is replaced when this build and its DDL ship
 together, so it leaves expected-schema.tsv and its own OURS-1 to 3 leave the ledger. Every series at its
