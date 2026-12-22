@@ -24,7 +24,7 @@ writer:
     - {program: pskr-capture-ingest, repo: IONIS-AI/ionis-apps, input: "the capture files; with -standby, the standby files", scheduled: true}
 
 consumers:
-  - {name: none yet, use: "pskr.silver will be built from it; only health checks read it today"}
+  - {name: pskr.silver build, use: "its capture era (planned)"}
 
 storage:
   engine: MergeTree
@@ -61,9 +61,9 @@ columns:
 
 defects:
   ours:
-    - {id: OURS-1, title: a JSON null is also filed under extra, columns: [extra], rows: 106991392, detail: "for 'rp':null or 'ra':null the column rightly holds NULL, but extra also gets the key, which hides any genuinely new field", fix: "a null for a field with a column is that column's NULL only (3.1.0); the 106,991,392 rows with a null in extra are reloaded without it"}
-    - {id: OURS-2, title: a negative t_tx wraps to 2106, columns: [t_tx], rows: 1, detail: "the feed sent -15; an unsigned DateTime wrapped it", fix: "a time DateTime can't hold is NULL with the value in extra, never wrapped (3.1.0); the row is reloaded so"}
-    - {id: OURS-3, title: ingested_at has no column comment, columns: [ingested_at], fix: "added in src/50 (3.1.0); the reload builds the table from it"}
+    - {id: OURS-1, title: a JSON null is also filed under extra, columns: [extra], rows: 106991392, detail: "for 'rp':null or 'ra':null the column rightly holds NULL, but extra also gets the key, which hides any genuinely new field", fix: "a null for a field with a column is that column's NULL only (3.1.0); the 106,991,392 rows with a null in extra are reloaded without it", silver: {none: fixed-in-bronze, why: "no row holds a null under extra (checked 2026-12-22)"}}
+    - {id: OURS-2, title: a negative t_tx wraps to 2106, columns: [t_tx], rows: 1, detail: "the feed sent -15; an unsigned DateTime wrapped it", fix: "a time DateTime can't hold is NULL with the value in extra, never wrapped (3.1.0); the row is reloaded so", silver: {none: fixed-in-bronze, why: "no t_tx after 2100 (checked 2026-12-22)"}}
+    - {id: OURS-3, title: ingested_at has no column comment, columns: [ingested_at], fix: "added in src/50 (3.1.0); the reload builds the table from it", silver: {none: fixed-in-bronze, why: "the comment is on the live table"}}
     - id: OURS-4
       title: a 93-second gap on 2026-12-10, counted by sq
       columns: [sq]
@@ -116,6 +116,7 @@ defects:
         under the reject reason bridge_event; the loader has since named them standby_event, which
         is what pskr.capture_ingest_log's contract lists
       fix: "none to the data: the row stands as logged, and bridge_event reads as standby_event"
+      silver: {none: no-silver-consequence, why: "an ingest-log label; the events are not messages (pskr.silver RULE-4)"}
   source:
     - {id: SOURCE-1, title: locators that aren't Maidenhead-shaped, columns: [sl, rl], rows: 393038, measured: "to 2026-12-19 00:00, scripts/bronze-checks/: a non-empty locator that is not 4 to 10 characters of Maidenhead pairs (A-R and digits, then optionally A-X, digits, A-X, any case)", detail: "226,764 sender, 166,304 receiver, 30 rows both. The 358,659 recorded before was a narrower test", curation: "position NULL in silver; the spot is kept"}
     - {id: SOURCE-2, title: a report time sent as 0, columns: [t], rows: 1, curation: "use rx; flag"}

@@ -936,6 +936,7 @@ none (frozen 2026-09-26; pskr-capture replaced it)
 |---|---|
 | ham-stats.com | PSK Reporter spot counts and activity figures |
 | pskr.signatures build | its input (February 2026 only) |
+| pskr.silver build | its collector era, report times before 2026-09-26 14:12:00 (planned) |
 | service-intelligence and the daily health check | monitoring |
 
 ### Storage
@@ -964,15 +965,16 @@ MergeTree, partitioned by `toYYYYMM(timestamp)`, ordered by `(band, timestamp, s
 | OURS-2 | 5 of the feed's 13 fields dropped |  | sequence number, DXCC entities, report and transmit times among them; lost for this era | none for this era; pskr.capture_bronze keeps all of them |
 | OURS-3 | a 7¼-hour gap on 2026-02-25 |  | The collector's file spots-130635 stops mid-write (a truncated gzip): its last line is 13:51:45, the latest spot time in it 13:53:45; the next file, spots-210645, begins 21:06:45. Counted on timestamp (the spot time; the collector kept no receive time) over the window after 13:53:45 and before 21:06:45, both excluded: 45,956 rows, 45,954 of them late reports in the next file. The same window holds 13,451,576 rows on 02-24 and 12,757,592 on 02-26, so about 13.06 million spots were never recorded (the mean less the 45,956); 10 million was said before this was counted | none; a stated gap |
 | OURS-4 | HF only |  | the collector discarded every other band | none for this era |
-| OURS-5 | ham-stats.com publishes its PSK Reporter totals from this bronze table |  | published figures come only from gold tables, without station identifiers (the spec's privacy rule) | the totals come from a gold table (#67) |
+| OURS-5 | ham-stats.com publishes its PSK Reporter totals from this bronze table |  | published figures come only from gold tables, without station identifiers (the spec's privacy rule) | the totals come from a gold table (#67) Silver: no rule (gold-only): published figures are gold's; pskr.silver is never published as rows |
 | OURS-6 | a 7-hour gap on 2026-05-07/08 |  | The collector stalled: its file spots-175111 stops at 18:28:15 in file order (the latest spot time in it 18:28:46) and was closed only when the collector was restarted at 01:33:22 on 05-08; the next file, spots-013322, begins then. The collector left no reason. Counted on timestamp over the window after 18:28:46 and before 05-08 01:33:22, both excluded: 58,547 rows, 58,544 of them late reports in the next file. The same window holds 10,074,323 rows a day before and 10,375,538 a day after, so about 10.17 million spots were never recorded | none; a stated gap |
+| OURS-7 | every spot written twice, 2026-05-09 19:02 to 05-12 22:13 | 109,044,403 | For about 75 hours the collector wrote each spot twice into its own files; each file was loaded once and pskr.ingest_log agrees with the files, so bronze holds both copies. An hour outside the window has 7 identical rows in 1.22 million | none in bronze, which equals the files; silver counts each spot once (pskr.silver RULE-4) |
 
 ### Defects: source (garbage in, handled by curation)
 
 | Id | What arrives | Columns | Rows | Curation |
 |---|---|---|--:|---|
 | SOURCE-1 | reporters' clocks 74 at epoch zero, 11 dated 2023 to 2025 | timestamp | 85 | reject from silver |
-| SOURCE-2 | SNR outside ±50 | snr | 97,636 | reject from silver |
+| SOURCE-2 | SNR outside ±50 | snr | 97,636 | kept in silver with snr NULL: a heard message is an observation (pskr.silver RULE-6) |
 
 ### Freshness
 
@@ -1014,7 +1016,7 @@ pskr-capture (files), then pskr-capture-ingest (this table)
 
 | Consumer | Use |
 |---|---|
-| none yet | pskr.silver will be built from it; only health checks read it today |
+| pskr.silver build | its capture era (planned) |
 
 ### Storage
 
@@ -1055,12 +1057,12 @@ MergeTree, partitioned by `toYYYYMM(rx)`, ordered by `(file_path, line_no)`.
 
 | Id | Defect | Rows | Detail | Fix |
 |---|---|--:|---|---|
-| OURS-1 | a JSON null is also filed under extra | 106,991,392 | for 'rp':null or 'ra':null the column rightly holds NULL, but extra also gets the key, which hides any genuinely new field | a null for a field with a column is that column's NULL only (3.1.0); the 106,991,392 rows with a null in extra are reloaded without it |
-| OURS-2 | a negative t_tx wraps to 2106 | 1 | the feed sent -15; an unsigned DateTime wrapped it | a time DateTime can't hold is NULL with the value in extra, never wrapped (3.1.0); the row is reloaded so |
-| OURS-3 | ingested_at has no column comment |  |  | added in src/50 (3.1.0); the reload builds the table from it |
+| OURS-1 | a JSON null is also filed under extra | 106,991,392 | for 'rp':null or 'ra':null the column rightly holds NULL, but extra also gets the key, which hides any genuinely new field | a null for a field with a column is that column's NULL only (3.1.0); the 106,991,392 rows with a null in extra are reloaded without it Silver: no rule (fixed-in-bronze): no row holds a null under extra (checked 2026-12-22) |
+| OURS-2 | a negative t_tx wraps to 2106 | 1 | the feed sent -15; an unsigned DateTime wrapped it | a time DateTime can't hold is NULL with the value in extra, never wrapped (3.1.0); the row is reloaded so Silver: no rule (fixed-in-bronze): no t_tx after 2100 (checked 2026-12-22) |
+| OURS-3 | ingested_at has no column comment |  |  | added in src/50 (3.1.0); the reload builds the table from it Silver: no rule (fixed-in-bronze): the comment is on the live table |
 | OURS-4 | a 93-second gap on 2026-12-10, counted by sq |  | The capture host was restarted for an OS update. Its capture stopped at 11:22:57.36 (last sq 75780272665) and resumed at 11:26:37.37 (first sq 75780365218). The feed's sq is not dense: either side of the gap 99.1% of numbers carry a message, so a range is not a count. A second capture on another machine, started beforehand, received 53,661 messages in sq 75780272666 to 75780326771 (11:23:01 to 11:25:04), kept raw apart from the capture files; its other 78,915 are all in this table. Its network went through the restarted host, so it dropped too: sq 75780326772 to 75780365217 (11:25:04.31 to 11:26:37.34, 93 s, a range 38,446 wide) were received by neither, about 38,100 messages at that density | The second capture's 53,661 messages are loaded (2026-12-16) from its file, sha256 c649d4fbf58f393ac4daa0dabe143434a09f13564920722d05738ed6e264e817, kept read-only in a raw folder beside the capture root, which their file_path names; the 78,915 it shares with this table were left out by sq, and its 13 connection events too, as its pskr.capture_ingest_log row records. The rest is a stated gap. For planned work, capture is to move to a standby machine whose network does not go through the capture host |
 | OURS-5 | gaps in which PSK Reporter sent and the capture received nothing, 2026-09-27 to 12-17 | a sequence range of 7,482,487 across 77 gaps; at the 99% density seen near OURS-4, about 7.4 million messages | 2026-12-17 16:39:48 to 18:56:10, sq range 3,825,122: the broker stopped delivering on our subscription while the connection stayed up (keepalive passing, no connection_lost), and the capture wrote "silent" at 16:44:50 and waited until delivery came back by itself. 2026-11-15 16:31:45 to 17:30:27, 2,382,391. 2026-10-30 10:19:26 to 10:41:30, 507,329. 2026-10-23 20:26 to 21:57, four gaps, 207,931. Daily at 05:50 from 2026-09-27 to 10-14, 18 gaps of 1.5 to 5 minutes, 3,681 to 33,990 each, 243,385 in all; none since. And 52 shorter gaps of 1 to 2 minutes, 2 to 71,348 each, 316,329 in all, most of them between 20 and 31 minutes past an hour, from 09-28 to 12-02 (date, last and next receipt UTC, sq range): 09-28 20:20-20:21 (570); 09-30 00:24-00:25 (86); 09-30 13:23-13:24 (3); 09-30 16:50-16:52 (2015); 09-30 19:30-19:31 (1010); 09-30 21:27-21:28 (7754); 10-01 18:22-18:23 (348); 10-02 14:22-14:23 (108); 10-03 11:27-11:29 (2004); 10-03 12:27-12:29 (2049); 10-03 21:22-21:24 (2186); 10-03 22:27-22:28 (2004); 10-03 23:20-23:22 (29); 10-04 00:28-00:30 (353); 10-04 11:24-11:26 (759); 10-04 11:41-11:43 (663); 10-04 12:28-12:29 (1007); 10-04 13:29-13:30 (2011); 10-04 14:26-14:28 (524); 10-04 15:27-15:28 (1115); 10-04 16:31-16:32 (1004); 10-04 18:31-18:32 (3044); 10-04 19:22-19:23 (96); 10-04 20:27-20:28 (2053); 10-06 02:48-02:49 (20071); 10-07 05:25-05:26 (3603); 10-09 17:21-17:23 (17); 10-09 20:50-20:51 (1128); 10-10 09:29-09:30 (17); 10-10 21:20-21:21 (60); 10-11 13:22-13:24 (160); 10-11 17:23-17:24 (821); 10-11 20:23-20:24 (9); 10-11 21:22-21:23 (1283); 10-11 22:20-22:21 (65); 10-12 11:31-11:32 (1021); 10-13 18:22-18:23 (590); 10-13 19:22-19:23 (127); 10-13 20:20-20:22 (2); 10-13 23:20-23:22 (23); 10-14 04:16-04:17 (12946); 10-14 13:32-13:34 (4888); 10-14 17:23-17:25 (1024); 10-14 22:19-22:21 (46); 10-16 23:17-23:20 (6622); 10-19 19:11-19:13 (71348); 10-25 16:21-16:23 (23346); 10-29 09:21-09:23 (50664); 11-04 00:30-00:32 (10191); 11-13 01:39-01:42 (50340); 11-27 22:27-22:30 (1037); 12-02 04:20-04:22 (22085). The causes of all but 12-17 are not known: the capture recorded no events before they were added on 2026-12-17. No standby capture ran in any of these windows (the standby runs only for planned work), so none can be filled | For 12-17's cause, pskr-capture restarts for a fresh client and subscription when the feed is silent for 5 minutes with the connection up (ionis-apps 4.29.0). The gaps are stated, not filled; silver reads a gap as no observation |
-| OURS-6 | a standby load logged its connection events as bridge_event | 1 | The 2026-12-16 load of the 12-10 standby file (OURS-4) recorded its 13 connection events under the reject reason bridge_event; the loader has since named them standby_event, which is what pskr.capture_ingest_log's contract lists | none to the data: the row stands as logged, and bridge_event reads as standby_event |
+| OURS-6 | a standby load logged its connection events as bridge_event | 1 | The 2026-12-16 load of the 12-10 standby file (OURS-4) recorded its 13 connection events under the reject reason bridge_event; the loader has since named them standby_event, which is what pskr.capture_ingest_log's contract lists | none to the data: the row stands as logged, and bridge_event reads as standby_event Silver: no rule (no-silver-consequence): an ingest-log label; the events are not messages (pskr.silver RULE-4) |
 
 ### Defects: source (garbage in, handled by curation)
 
@@ -1089,68 +1091,83 @@ Not published yet; pskr.silver will feed the public figures.
 
 ## `pskr.silver`
 
-**Layer:** silver · **Status:** planned · **Changed in:** 1.1.0
+**Layer:** silver · **Status:** planned · **Changed in:** 6.0.0
 
-Every PSK Reporter spot that's a real observation, one row per spot, cleaned and flagged but never aggregated, with what's known about it stated per era. Not built yet. A separate, noisier source than WSPR: never pooled with WSPR SNR.
+Every PSK Reporter message that's a real observation, one row per message, cleaned and flagged but never aggregated, from two recordings: the former collector (pskr.bronze, report times before the seam, 2026-09-26 14:12:00) and the capture (pskr.capture_bronze, from the seam on). Not built yet. PSK Reporter is used for heard or not heard: its SNR comes from many decoders on different scales, and V28 doesn't read it. No grid is invented: a position lost in the collector era stays NULL.
 
 ### Planned (not built yet)
 
 The fix package builds to this:
 
-- one row per spot; aggregation happens only in gold
-- era stated on every row: 'capture' (2026-09-26 on: every field as sent, all bands, full locators) or 'collector' (2026-02-10 to 09-26: HF only, 8 fields, grids partly erased)
-- what v2 can recover, by era. Capture: everything, from the files. Collector: callsigns, time, frequency, mode and SNR as recorded; an erased grid is lost and can only be imputed from the same station's capture-era or other measured position, flagged as imputed; the 5 dropped fields and the 2026-02-25 gap stay lost
-- rejected (not in silver, counted per class): clocks off by years or at epoch zero, SNR outside ±50, off every amateur band, unparsable lines, capture event lines
-- flagged (kept): position imputed, position missing, singleton, a repeat of the same spot
-- SNR labelled with its mode; the decoder isn't in the feed, so the mix is stated, not corrected
+- one row per message; aggregation happens only in gold
+- rejects in rule order: a row two rules reject belongs to the first; each era's bronze rows = silver rows + rejected rows, per rule
 - station identity kept on every row, for internal use only (training, analysis); never published, plain or hashed (PSK Reporter permission, see pskr.signatures)
 
 ### Derived from
 
-- Tables: `pskr.capture_bronze`, `pskr.bronze`
+- Tables: `pskr.bronze`, `pskr.capture_bronze`, `data_mgmt.gap_register`
 
-**Reproducible:** yes; rebuilt from the two bronze tables at any time
+**Reproducible:** yes; rebuilt from the two bronze tables and the register build it names
 
 ### Writer
 
-one curation program, defined by the fix package
+one curation program, built to these rules, from bronze only
 
 ### Consumers
 
 | Consumer | Use |
 |---|---|
 | PSKR signature build (v2) | its only input |
-| ham-stats.com | public PSK Reporter figures, instead of bronze |
+| ham-stats.com | public PSK Reporter figures, as aggregates, instead of bronze |
+| IONIS model training (V28) | heard or not heard, never the SNR (F5) |
+
+### Storage
+
+MergeTree, partitioned by `toYYYYMM(timestamp)`, ordered by `(timestamp, band, sender_call)`. 
 
 ### Columns
 
 | Column | Type | Unit | Meaning | Values | Empty / zero means | Checked against source |
 |---|---|---|---|---|---|---|
-| `era` | Enum: capture, collector |  | which recording the row comes from | one of the two |  |  |
-| `timestamp` | DateTime | UTC | report time (rx where the report time is missing) | 2026-02-10 to now |  |  |
-| `sequence` | Nullable(UInt64) |  | PSK Reporter's sequence number | capture era only | NULL: collector era, not kept |  |
-| `sender_call` | String |  | transmitting station | present |  |  |
-| `receiver_call` | String |  | receiving station | present |  |  |
-| `sender_grid` | Nullable(FixedString(10)) |  | sender's locator | Maidenhead 4 to 10 | NULL: not known |  |
-| `receiver_grid` | Nullable(FixedString(10)) |  | receiver's locator | Maidenhead 4 to 10 | NULL: not known |  |
-| `grid_quality` | Enum: measured, imputed, missing |  | for the pair: measured as sent, imputed from another record of the station, or missing | one of the three |  |  |
-| `sender_dxcc` | Nullable(UInt16) |  | sender's ADIF DXCC entity | 1-522 | NULL: collector era |  |
-| `receiver_dxcc` | Nullable(UInt16) |  | receiver's ADIF DXCC entity | 1-522 | NULL: collector era |  |
-| `frequency_hz` | UInt64 | Hz | received frequency | inside an amateur band |  |  |
-| `band` | Int32 |  | IONIS band code | an amateur band |  |  |
+| `era` | Enum: collector, capture |  | which recording the row comes from (RULE-1) | one of the two |  |  |
+| `timestamp` | DateTime | UTC | the report time: pskr.bronze timestamp, or the capture's t (RULE-3) | 2026-02-10 to now |  |  |
+| `time_from_rx` | Bool |  | the report time was sent as 0 or not at all, so timestamp is the receive time truncated to the second (RULE-3) | true or false |  |  |
+| `rx` | Nullable(DateTime64(9, 'UTC')) |  | when the capture received the message, kept for the gap register's receive-time coverage (RULE-3) | 2026-09-26 on | collector era: not kept (pskr.bronze OURS-2) |  |
+| `sq` | Nullable(UInt64) |  | PSK Reporter's sequence number, one row per value (RULE-4) | unique | collector era: not kept |  |
+| `sender_call` | String |  | transmitting station, as sent | present |  |  |
+| `receiver_call` | String |  | receiving station, as sent | present |  |  |
+| `sender_grid` | Nullable(FixedString(4)) |  | the sender's 4-character square, upper-case (RULE-5, ADR 0006) | Maidenhead square, AA00 to RR99 | not known: not sent or not Maidenhead-shaped (capture), erased or not sent (collector, which can't tell them apart) |  |
+| `receiver_grid` | Nullable(FixedString(4)) |  | the receiver's 4-character square, upper-case (RULE-5) | Maidenhead square, AA00 to RR99 | as sender_grid |  |
+| `sender_dxcc` | Nullable(UInt16) |  | sender's ADIF DXCC entity, as sent | 1-522 | collector era, or not sent |  |
+| `receiver_dxcc` | Nullable(UInt16) |  | receiver's ADIF DXCC entity, as sent | 1-522 | collector era, or not sent |  |
+| `frequency_hz` | UInt64 | Hz | received frequency | inside an amateur band (RULE-4) |  |  |
+| `band` | Int32 |  | IONIS band code, from frequency | an amateur band; 102 to 111 in the collector era |  |  |
 | `mode` | LowCardinality(String) |  | mode as sent | FT8, FT4, WSPR, CW, JS8 and others |  |  |
-| `snr` | Int8 | dB | SNR as the receiving software reported it; decoders differ | -50 to 50 |  |  |
-| `distance_km` | Nullable(UInt32) | km | distance between the locators | 0 to 20038 | NULL: a position missing |  |
-| `is_singleton` | Bool |  | only receiver of this sender in its cycle and band | true or false |  |  |
+| `snr` | Nullable(Int8) | dB | the report as the receiving software measured it; decoders differ, so never pooled and never read by V28 (RULE-6) | -50 to 50 | sent as null, or outside -50 to 50 |  |
+| `distance_km` | Nullable(UInt32) | km | short-path great-circle distance between the square centres (RULE-5) | 0 to 20038 | a square is missing |  |
+| `placeholder_receiver` | Bool |  | receiver_call is a placeholder or generic name, never a station identity (RULE-7) | true or false |  |  |
+
+### Silver rules
+
+| Id | Rule | Covers | Output | Test | Credit | Status |
+|---|---|---|---|---|---|---|
+| RULE-1 | **two eras, one owner per message, at the seam.** The collector era is pskr.bronze's rows with a report time before the seam, 2026-09-26 14:12:00, the first whole minute after the capture's first message (received 14:11:30); the capture era is pskr.capture_bronze's messages with a report time from the seam on, the report time being timestamp as RULE-3 sets it (rx where t was sent as 0 or not at all). Both recorded 14:12 to 15:24:48, so a row on the other side of the seam is rejected, reason 'seam', and no message is in both eras: 1,778,498 collector rows and 49,182 capture messages. One clock decides: the collector's timestamp is the feed's report time (all 90,843 collector rows of 14:15 to 14:20 match a capture message on t, sender, receiver and frequency). era is stated on every row. The collector kept 8 fields and HF only (OURS-2, OURS-4): rx, sq and the DXCC entities are NULL in its era, and a reader comparing the eras keeps to bands 102 to 111. A day the gap register marks partial for either feed is built and its partial span read as such by readers, never as silence | pskr.bronze OURS-2, pskr.bronze OURS-4 | reject | fixtures: a collector row at 14:11:59 is kept; one at 14:12:00 is rejected 'seam'; a capture message with t 14:11:50 received at 14:12:05 is rejected 'seam'; one with t 14:12:00 is kept; a collector row has NULL rx and sq |  | settled |
+| RULE-2 | **impossible report times rejected, in both eras.** The collector kept no receive time, so its report time is checked against its era: a row dated before 2026-02-10, the collector's first day (74 at epoch zero, 11 in 2023 to 2025, SOURCE-1), is rejected. A capture message is checked against its rx: a report time more than an hour after rx or more than 24 hours before it is a reporter's clock, not a late report, and is rejected (to 2026-12-22, 340 messages more than a day early and none more than an hour ahead, of 3.05 billion; 88,423 were reported 1 to 24 hours late and are kept). Rejections are counted per era, reason 'clock'. A capture t that is NULL with its value under extra['t'] (a time DateTime can't hold) is such a clock, rejected, never replaced by rx | pskr.bronze SOURCE-1 | reject | fixtures: a collector row at 1970-01-01 is rejected; one dated 2024-05-01 is rejected; one at 2026-02-10 00:00:05 is kept; a capture t two days before rx is rejected; t three hours before rx is kept |  | settled |
+| RULE-3 | **report time, or the receive time where none was sent; rx kept.** A capture message's timestamp is its t. Where t was sent as 0 (1970-01-01, SOURCE-2) or not at all, timestamp is rx truncated to the second and time_from_rx is set. rx is kept on every capture row: the gap register measures the capture's coverage on receive time (its RULE-5), and a reader joins this era to it on rx, never on the report time | pskr.capture_bronze SOURCE-2 | flag | fixtures: t 12:00:00 received 12:00:09.3 gives timestamp 12:00:00, time_from_rx false and rx kept; t sent as 0 received 12:00:09.3 gives 12:00:09 and time_from_rx true |  | settled |
+| RULE-4 | **one row per message; events, unparsed lines and off-band rejected.** A capture message is counted once per sq: where the broker delivered one twice (SOURCE-4: 3,708 after a restart) or two files hold it, the first received is kept (lowest rx, then file_path, line_no) and the others are rejected, reason 'repeat delivery'. A collector row identical on all eight fields to another is the same spot written twice (OURS-7: 109,044,403, 2026-05-09 19:02 to 05-12 22:13): one is kept, the rest rejected, reason 'repeat delivery'. An event line (topic empty) is not a message, and a line with a parse_error can't be read: both are rejected and counted. A message whose frequency is in no amateur band (the capture keeps every band) is rejected, reason 'off band' | pskr.capture_bronze SOURCE-4, pskr.bronze OURS-7 | reject | fixtures: two deliveries of one sq keep the earlier, the later rejected 'repeat delivery'; two different sq both kept; a collector row written twice is counted once; a connect event is rejected; 13.555 MHz is rejected 'off band' |  | settled |
+| RULE-5 | **squares only where sent and Maidenhead-shaped; none invented.** A square is the first four characters of the locator sent, upper-cased, when the locator is 4 to 10 characters of Maidenhead pairs (SOURCE-1's test); otherwise NULL, and the message is kept. A collector-era grid the collector erased (OURS-1) can't be told from one never sent, and stays NULL: silver imputes no position, so any square a later reader imputes is that reader's, flagged there as imputed, never here as measured. distance_km is computed from the two square centres as wspr.silver RULE-13 computes it, NULL where either is missing | pskr.capture_bronze SOURCE-1, pskr.bronze OURS-1 | column | fixtures: 'fn42ab' gives FN42; 'FN4' gives NULL; 'FN42AB12CD' gives FN42; 'ZZ99' gives NULL; a collector row with an empty sender_grid gives NULL and no distance |  | settled |
+| RULE-6 | **the report kept where in range, never used across decoders.** snr is the report as sent where it is -50 to 50; outside that (97,636 collector rows, SOURCE-2, and the capture's -127 to 127) it is NULL and the message is kept: a message heard is an observation whatever its report says. V28 reads no PSK Reporter SNR (F5) | pskr.bronze SOURCE-2 | column | fixtures: a report of -12 is kept; 63 gives NULL and the row kept; a null report gives NULL |  | settled |
+| RULE-7 | **placeholder receivers flagged.** placeholder_receiver is set where receiver_call is exactly one of wspr.bronze SOURCE-22's names (N0CALL, SWL, AUTO, NOCALL, TEST, KIWISDR and the rest), in either era. The row stays; such a name is never a station identity, gets no station code (D17) and counts as no receiver | pskr.capture_bronze SOURCE-5 | flag | fixtures: rc N0CALL is flagged; rc K1ABC is not |  | settled |
 
 ### Freshness
 
 - **Expected lag:** as pskr.capture_bronze, plus the curation run
-- **Check:** silver's newest spot within a day of capture's
+- **Check:** every day the capture holds is built; the collector era is frozen
 
 ### Reconciliation
 
-- Against **pskr.capture_bronze and pskr.bronze:** silver rows plus rejected rows (by class) equal the two bronze tables' message rows
+- Against **pskr.bronze:** its rows = collector-era silver rows + rejected rows (seam, clock, repeat delivery), per rule
+- Against **pskr.capture_bronze:** its lines = capture-era silver rows + rejected rows (seam, clock, repeat delivery, events, unparsed, off band), per rule; sq is unique in silver
 
 ### Published
 
@@ -1169,7 +1186,7 @@ PSK Reporter propagation signatures for February 2026 only: every sender square,
 The fix package builds to this:
 
 - v2 has a PSK Reporter set (decided 2026-12-10), built from pskr.silver's capture era (every field as sent)
-- collector-era rows go in only where grid_quality is measured; imputed grids stay out of signatures (flagged in silver, usable for analysis, never presented as measured)
+- collector-era rows go in only where both squares are present in pskr.silver; silver imputes none, and a square a reader imputes stays out of signatures, never presented as measured
 - the set grows as the capture accumulates (about 34 million lines a day), so each release states its date range
 - kept a separate source: PSK Reporter SNR mixes WSJT-X, JTDX and other decoders and is never pooled with WSPR SNR without its own normalisation
 - per signature: distinct senders, distinct receivers, the top station's share, a coverage count; counts only

@@ -1,0 +1,42 @@
+# Known-answer cases for pskr.silver's rules (docs/spec/pskr.silver.yaml). Each case gives bronze rows as
+# the differences from `base`, and what silver must do with them, as wspr.silver.cases.yaml does:
+# `fires` says whether the case's rule acts, and every reject, flag and column rule has a case each way
+# (docs/spec/cases.py checks that). A row's `era` names its bronze table and its base: `base` is a
+# pskr.capture_bronze message, `base_collector` a pskr.bronze row, and a row with era collector is the
+# differences from base_collector. Distances are on a sphere of radius 6,371.0088 km, to
+# the km. A row without an id is id 1.
+table: pskr.silver
+base: {id: 1, era: capture, rx: '2026-12-01 12:00:09.3', t: '2026-12-01 12:00:00', sq: 75000000000, sc: K1ABC, sl: FN42, rc: G3XYZ, rl: IO91, f: 14075500, md: FT8, rp: -12, topic: pskr/filter/v2/20m/FT8, event: ''}
+base_collector: {id: 1, era: collector, sender_call: K1ABC, sender_grid: FN42, receiver_call: G3XYZ, receiver_grid: IO91, frequency: 14075500, band: 107, mode: FT8, snr: -12}
+cases:
+  - {rule: RULE-1, name: a collector row before the seam is kept, fires: false, rows: [{era: collector, timestamp: '2026-09-26 14:11:59'}], expect: [{id: 1, era: collector, rx: null, sq: null}]}
+  - {rule: RULE-1, name: a collector row at the seam is rejected, fires: true, rows: [{era: collector, timestamp: '2026-09-26 14:12:00'}], expect: [{id: 1, rejected_by: RULE-1, reason: seam}]}
+  - {rule: RULE-1, name: a capture message reported before the seam is rejected, fires: true, rows: [{t: '2026-09-26 14:11:50', rx: '2026-09-26 14:12:05'}], expect: [{id: 1, rejected_by: RULE-1, reason: seam}]}
+  - {rule: RULE-1, name: a capture message reported at the seam is kept, fires: false, rows: [{t: '2026-09-26 14:12:00', rx: '2026-09-26 14:12:04'}], expect: [{id: 1, era: capture}]}
+  - {rule: RULE-2, name: a collector row at epoch zero is rejected, fires: true, rows: [{era: collector, timestamp: '1970-01-01 00:00:00'}], expect: [{id: 1, rejected_by: RULE-2}]}
+  - {rule: RULE-2, name: a collector row dated 2024 is rejected, fires: true, rows: [{era: collector, timestamp: '2024-05-01 10:00:00'}], expect: [{id: 1, rejected_by: RULE-2}]}
+  - {rule: RULE-2, name: a collector row on its first day is kept, fires: false, rows: [{era: collector, timestamp: '2026-02-10 00:00:05'}], expect: [{id: 1, timestamp: '2026-02-10 00:00:05'}]}
+  - {rule: RULE-2, name: a capture report time two days before rx is rejected, fires: true, rows: [{t: '2026-11-29 12:00:00'}], expect: [{id: 1, rejected_by: RULE-2, reason: clock}]}
+  - {rule: RULE-2, name: a capture report three hours late is kept, fires: false, rows: [{t: '2026-12-01 09:00:09'}], expect: [{id: 1, timestamp: '2026-12-01 09:00:09'}]}
+  - {rule: RULE-1, name: a report time sent as 0 after the seam is kept on rx, fires: false, rows: [{t: '1970-01-01 00:00:00', rx: '2026-09-26 14:12:05.0'}], expect: [{id: 1, era: capture, time_from_rx: true}]}
+  - {rule: RULE-1, name: a report time missing before the seam is rejected on rx, fires: true, rows: [{t: null, rx: '2026-09-26 14:11:58.0'}], expect: [{id: 1, rejected_by: RULE-1, reason: seam}]}
+  - {rule: RULE-3, name: a sent report time is used and rx kept, fires: false, rows: [{id: 1}], expect: [{id: 1, timestamp: '2026-12-01 12:00:00', time_from_rx: false, rx: '2026-12-01 12:00:09.3'}]}
+  - {rule: RULE-3, name: a report time sent as 0 takes rx, fires: true, rows: [{t: '1970-01-01 00:00:00'}], expect: [{id: 1, timestamp: '2026-12-01 12:00:09', time_from_rx: true}]}
+  - {rule: RULE-4, name: a second delivery of one sq is rejected, fires: true, rows: [{id: 1}, {id: 2, rx: '2026-12-01 12:00:16.0'}], expect: [{id: 1, sq: 75000000000}, {id: 2, rejected_by: RULE-4, reason: repeat delivery}]}
+  - {rule: RULE-4, name: two different sq are both kept, fires: false, rows: [{id: 1}, {id: 2, sq: 75000000001}], expect: [{id: 1, sq: 75000000000}, {id: 2, sq: 75000000001}]}
+  - {rule: RULE-4, name: a connect event is rejected, fires: true, rows: [{topic: '', event: connect, sq: null}], expect: [{id: 1, rejected_by: RULE-4}]}
+  - {rule: RULE-4, name: 13.555 MHz is rejected off band, fires: true, rows: [{f: 13555000}], expect: [{id: 1, rejected_by: RULE-4, reason: off band}]}
+  - {rule: RULE-5, name: a lower-case six-character locator gives its square, fires: true, rows: [{sl: fn42ab}], expect: [{id: 1, sender_grid: FN42, receiver_grid: IO91, distance_km: 5194}]}
+  - {rule: RULE-5, name: a ten-character locator gives its square, fires: true, rows: [{sl: FN42AB12CD}], expect: [{id: 1, sender_grid: FN42}]}
+  - {rule: RULE-5, name: a three-character locator gives NULL and the spot is kept, fires: false, rows: [{sl: FN4}], expect: [{id: 1, sender_grid: null, distance_km: null}]}
+  - {rule: RULE-5, name: ZZ99 is not Maidenhead and gives NULL, fires: false, rows: [{sl: ZZ99}], expect: [{id: 1, sender_grid: null}]}
+  - {rule: RULE-5, name: a collector row with an erased grid stays NULL, fires: false, rows: [{era: collector, sender_grid: '', receiver_grid: IO91}], expect: [{id: 1, sender_grid: null, receiver_grid: IO91, distance_km: null}]}
+  - {rule: RULE-6, name: a report of -12 is kept, fires: false, rows: [{rp: -12}], expect: [{id: 1, snr: -12}]}
+  - {rule: RULE-6, name: a report of 63 gives NULL and the row is kept, fires: true, rows: [{rp: 63}], expect: [{id: 1, snr: null}]}
+  - {rule: RULE-6, name: a null report gives NULL, fires: true, rows: [{rp: null}], expect: [{id: 1, snr: null}]}
+  - {rule: RULE-7, name: N0CALL as receiver is flagged, fires: true, rows: [{rc: N0CALL}], expect: [{id: 1, placeholder_receiver: true}]}
+  - {rule: RULE-7, name: a real receiver is not flagged, fires: false, rows: [{rc: G3XYZ}], expect: [{id: 1, placeholder_receiver: false}]}
+  - {rule: RULE-6, name: a collector report of -60 gives NULL and the row is kept, fires: true, rows: [{era: collector, snr: -60}], expect: [{id: 1, snr: null, era: collector}]}
+  - {rule: RULE-2, name: a capture t held in extra is rejected and not replaced by rx, fires: true, rows: [{t: null, extra: {t: '-15'}}], expect: [{id: 1, rejected_by: RULE-2, reason: clock}]}
+  - {rule: RULE-4, name: a collector row written twice is counted once, fires: true, rows: [{id: 1, era: collector, timestamp: '2026-05-10 00:00:00'}, {id: 2, era: collector, timestamp: '2026-05-10 00:00:00'}], expect: [{id: 1, era: collector}, {id: 2, rejected_by: RULE-4, reason: repeat delivery}]}
+  - {rule: RULE-4, name: two collector rows differing in snr are both kept, fires: false, rows: [{id: 1, era: collector}, {id: 2, era: collector, snr: -13}], expect: [{id: 1, snr: -12}, {id: 2, snr: -13}]}

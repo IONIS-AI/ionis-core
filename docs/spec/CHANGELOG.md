@@ -6,6 +6,19 @@ rule changes.
 
 ## Unreleased
 
+pskr.silver, rewritten (D21, M9). Minor: seven rules over both eras. The seam is 2026-09-26
+14:12:00 by report time: pskr.bronze owns the messages before it, pskr.capture_bronze those from it on,
+so no message is in both; the two share one clock (every collector row of 14:15 to 14:20 matches a
+capture message on report time). Collector clocks before 2026-02-10 are rejected; the capture's report time
+falls back to rx where sent as 0, and rx is kept for the gap register; a message is counted once per sq;
+events, unparsed lines and off-band messages are rejected; squares are the 4-character square of a
+Maidenhead-shaped locator, none imputed; SNR outside -50 to 50 is NULL, the message kept, and V28 reads
+no PSK Reporter SNR; placeholder receivers are flagged. pskr.bronze gains OURS-7, the collector's
+75 hours of every spot written twice (109,044,403 rows, 2026-05-09 19:02 to 05-12 22:13), counted once in silver;
+its SOURCE-2 rows are now kept with SNR NULL, not rejected. pskr.capture_bronze OURS-1, 2 and 3 are fixed in
+bronze, OURS-6 has no silver consequence, pskr.bronze OURS-5 is gold's. Uncovered defects fall from 56 to
+42.
+
 rbn.silver, rewritten (D20, M9). Minor: eight rules over rbn.bronze. A day is built only when the gap
 register shows it whole; junk callsigns on either side, SNR outside -50 to 100 and off-band spots are
 rejected; speed is NULL where absent or negative and flagged above 100; RBN's own repeats are flagged,
