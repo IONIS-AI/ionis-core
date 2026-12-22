@@ -25,6 +25,9 @@ and reruns the reconciliation against the rows it freezes; each version's build 
 register build. The WsprDaemon silver tables build a day only when the named register build covers
 it and doesn't mark it partial.
 
+wspr.wsprdaemon_ingest_log: a known limit recorded. Patch: the log keeps no content hash, so a
+refetched file of the same size and footer count but other rows is not detected.
+
 wspr.balloon_list and wspr.callsign_square, new (M4). Minor: two planned silver tables that
 replace wspr.balloon_callsigns_v2 and wspr.callsign_grid and break the circle between them and silver.
 The build order is now wspr.bronze, then the balloon list, then wspr.silver and

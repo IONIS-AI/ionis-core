@@ -77,38 +77,18 @@ rules:
     sets: [state, reason, evidence, precision]
     detail: >-
       feed wspr, spot time. An hour with no wspr.bronze row is a gap, reason 'no spots' (SOURCE-24:
-      42 hours in 10 runs). A UTC day is partial, reason 'not reconciled', when its per-day
-      reconciliation record finds ids that differ or a snapshot piece that doesn't check, and 'not
-      settled' when they agree but the day or its snapshot is too recent (below). The record passes
-      when it compares bronze's ids against the ids of that day in the union of every
-      input wspr.bronze took it from (its derived_from: the WSPRnet monthly archive, wspr.live's
-      daily and refetch files, the 2026-05 export), after wspr.bronze's own merge and reject rules,
-      both ways and exactly, with no exception (wspr.bronze's own reconciliation); and, since the inputs can be short together (wspr.bronze OURS-12),
-      every id wspr.live holds for the day is in bronze or has a merge or reject outcome of
-      wspr.bronze's own rules applied to wspr.live's copy itself (a duplicate collapsed, SOURCE-18;
-      the copy rejected; the snapshot keeps wspr.live's rows for ids bronze lacks, since a rejected
-      archive copy says nothing of a live copy that differs, OURS-4), never only a
-      documented difference between sources, since a late upload wspr.live has and our files lack
-      (SOURCE-21) is a short day; and every bronze id wspr.live lacks is accounted to a source
-      difference wspr.bronze records (SOURCE-17). A loss of our own (an OURS defect, such as OURS-12's short loads) never
-      accounts for one: the day stays partial until it is repaired. wspr.live's ids come
-      from a kept, dated snapshot, fetched in pieces whose boundaries tile the UTC day with no hole or overlap, each counted by
-      wspr.live separately and checked against its own count, every row's time inside its piece
-      (as wspr.bronze OURS-11's check does) (a piece missing fails the day as a
-      short one does) (a piece cut short without an error, as OURS-11 found, fails
-      the day); a day passes only on a snapshot taken after the day settled
-      (more than 90 days after it), and is 'not settled' on an earlier one: a rebuild with the same cutoff replays the snapshot the build named, and a
-      new ask is a new snapshot, named by the build that uses it. The record is this build's, kept in the register as substream 'reconciliation' of feed wspr:
-      one interval per UTC day, [day, next day), day precision, state observed where the day passes
-      and partial where it doesn't, its evidence the ids missing each way and the defects that
-      account for them. Its lifetime is its own, in whole UTC days: from 2008-03-11 to the start of the
-      day holding the feed's end, so a day is recorded only once it is whole. wspr.balloon_list's
-      freeze reads that substream and no other. Inside a day that is partial, no hour is computed as a gap: the day is partial as a whole. A day still
-      inside wspr.bronze's settling (the 90 days before the cutoff, as its freshness check counts them) is partial, reason 'not settled'. Substream
-      'minutes 0-9', minute precision: minutes 0 to 9 of every hour in the months wspr.bronze
-      SOURCE-1 depletes, taken from the calendar as wspr.silver RULE-1 takes them (2023-10 through
-      2025-05, every day, except 2025-01), are partial, reason 'WSPRnet minutes 0-9 depleted' (D8). These apply to readers of
-      wspr.silver only, never to trials from WsprDaemon's own spots
+      42 hours in 10 runs). A UTC day is partial, reason 'not reconciled', when wspr.bronze's own
+      reconciliation fails for it, against its inputs and against wspr.live's ids read from a kept,
+      dated snapshot the build names, complete only when its pieces tile the day and each matches
+      wspr.live's own count; a difference is accounted only by a source difference wspr.bronze
+      records or by bronze's merge and reject rules applied to the live copy itself, never by a loss
+      of ours. A day inside the 90-day
+      settle window (wspr.bronze's freshness), or checked on a snapshot taken inside it, is partial,
+      reason 'not settled'. Inside a partial day no hour is a gap. Substream 'reconciliation' holds
+      one interval per whole UTC day from 2008-03-11, observed or partial, the ids missing each way
+      as evidence; wspr.balloon_list's freeze reads it. Substream 'minutes 0-9', minute precision:
+      minutes 0 to 9 of every hour in the months SOURCE-1 depletes (2023-10 through 2025-05, except
+      2025-01) are partial, reason 'WSPRnet minutes 0-9 depleted' (D8), for wspr.silver readers only
     test: "fixtures: an hour with no row is a gap; an hour with one row is observed; a day whose record fails is partial; minute 5 of an hour in 2024-03 is partial in 'minutes 0-9' and minute 15 is not; minute 5 in 2025-01 is not"
     status: settled
   - id: RULE-3
@@ -150,39 +130,18 @@ rules:
     output: column
     sets: [state, reason, evidence, precision]
     detail: >-
-      feed pskr_capture, receive time (rx), second precision; messages are ordered by rx, then
-      file_path and line_no, so tied receipts order alike in every build. A reader joins this feed
-      on receive time, never report time, so pskr.silver, whose rules aren't written yet, must keep
-      the receive time of the delivery it keeps. A capture file without a load record
-      matching its lines, counted from the file itself (the capture ingest verifier's line count,
-      kept in the build evidence), with bronze holding that many rows of it and its line numbers
-      1 to that count with none missing (a standby file by its own reject-aware reconciliation), or a file the file tree
-      lists with no load record at all, is partial, reason 'not reconciled', from its start (the time
-      its name gives) to the next file's start in the same stream (the capture's own files, or one
-      standby's; a standby's files never end a capture file's span), and at most an hour after its own start,
-      since the files close hourly, whatever rows of it survive, since they can't show what it covered; no gap is
-      computed inside that span, and none across it: receipts are compared only within reconciled
-      spans: an unreconciled span's start and end act as edges, so silence of 60 seconds or more
-      between a receipt and such an edge, or between two such edges, is a gap too, its sequence range unknown, and a receipt on
-      either side of the span never measures a gap across it. Otherwise, a gap starts at the earlier receipt
-      rounded up to the next whole second and ends at the later receipt truncated to its second, so
-      neither receipt is inside it. Between two message lines consecutive
-      in rx with 60 seconds or more between them (normal running carries thousands a minute), the
-      span is a gap, reason 'no messages received', with the missing sequence range as evidence: the
-      next sq less the highest sq received before it, less 1 (taken from the high-water mark, unlike
-      the bronze audit's count, which subtracts the previous receipt's; so numbers a reconnect replays, pskr.capture_bronze SOURCE-4, never
-      inflate it); where sq doesn't pass the high-water mark the gap stands and its range is
-      unknown. The load log records no file's
-      closing time and a file can stop early, so the feed ends one second after its last receipt's whole second (a receipt at 12:01:33.3
-      ends it at 12:01:34): silence after that is no interval, hence no trial, until a later message shows the span and its range. Whether the feed or the capture fell silent is the finding of the defects that record
-      these spans (SOURCE-3 'feed silent'; OURS-4 and OURS-5 'capture lost messages'), not the
-      register's: the register holds the measured span and its sequence range, which is what a reader
-      needs. A line with no usable rx (a parse error, kept in raw_line) makes the span between the usable
-      receipts either side of it, in file and line order, partial, reason 'unparsed lines': a
-      message came in that the register can't place. A partial span is widened outward to whole
-      seconds (its start truncated, its end rounded up), so it holds at least one second; a gap is
-      narrowed inward, as above. A minute holding a dropped event (event_count) is partial, reason
-      'buffer dropped'. Spot time is never used for this feed's coverage
+      feed pskr_capture, receive time (rx), second precision, ordered by rx, then file and line.
+      Within reconciled files, 60 seconds or more between consecutive message receipts, or a
+      receipt and an unreconciled span's edge, is a gap, reason 'no
+      messages received', from the second after the earlier receipt to the later receipt's second,
+      its evidence the missing sequence range (the next sq less the high-water mark, less 1; unknown
+      where sq doesn't pass it). A capture file that fails pskr.capture_bronze's reconciliation, or
+      that the file tree lists with no load record, is partial, reason 'not reconciled', from the
+      time its name gives to the next file in its stream, at most an hour; no gap is measured across
+      it. The span between the usable receipts either side of an unparsed line, in file and line
+      order, widened to whole seconds, is partial, reason 'unparsed lines', and a minute holding a
+      dropped event, reason 'buffer dropped'. The feed ends one second after its last receipt. Spot
+      time is never used. pskr.silver must keep the receive time of the delivery it keeps
     test: "fixtures: two messages 93 s apart give a gap 'no messages received' with missing range 3,825,121; 59 s apart give none; the receipts at 12:00:00.4 and 12:01:33.3 lie outside a gap of [12:00:01, 12:01:33); nothing after the last message has an interval; a minute with a dropped event is partial"
     status: settled
   - id: RULE-6
@@ -204,17 +163,13 @@ rules:
     sets: [state, reason, evidence, precision]
     detail: >-
       feed dscovr, spot time, minute precision: a minute with no solar.dscovr row, or whose row holds
-      no measurement at all (SOURCE-3's all-null minutes), is a gap, reason 'no minute' (SOURCE-2: 1,632 whole hours, OURS-2's 66 days among them, and 5,680 minutes in 966
-      hours held in part). The feed ends one minute after its newest row's minute, since the feed
-      delivers late: a minute not yet received is no interval, not a gap. Substreams 'f1m' and 'm1m', file day: a day NCEI's archive listing (as the
-      download fetched it) has no file for, and bronze no rows for, is a gap, reason 'no file' (51
-      each); a day the listing lacks but bronze or the load log holds is partial, reason 'not
-      reconciled', since the listing and the load disagree; a day it lists
-      is reconciled by file path and processing version: its latest listed version loaded with a
-      record matching the file's rows, and 1,440 minutes in it (the NCEI bronze reconciliations'
-      count), is needed, and no newer unlisted version in bronze (a reader
-      takes the latest, so an unverified one fails the day) (SOURCE-1: 69 days published twice); a day whose
-      latest version isn't so loaded, an older one only, is partial, reason 'not reconciled'. A gap is no observation, never a quiet solar wind
+      no measurement (SOURCE-3), is a gap, reason 'no minute' (SOURCE-2, OURS-2's 66 days among
+      them). The feed ends one minute after its newest row: a minute not yet received is no
+      interval. Substreams 'f1m' and 'm1m', file day: a day NCEI's archive listing has no file for,
+      and bronze no rows for, is a gap, reason 'no file' (51 each). A day is partial, reason 'not
+      reconciled', when the listing and bronze or the load log disagree, or its latest listed version
+      fails the NCEI bronze tables' reconciliation (a reader takes the latest of SOURCE-1's
+      twice-published days). A gap is no observation, never a quiet solar wind
     test: "fixtures: a minute with no row is a gap; 2026-08-01 is a gap (OURS-2); a day with no f1m file is a gap in 'f1m' only"
     status: settled
   - id: RULE-8
@@ -222,18 +177,14 @@ rules:
     covers: [pskr.bronze OURS-3, pskr.bronze OURS-6, rbn.bronze SOURCE-5, rbn.bronze SOURCE-7]
     output: keep
     detail: >-
-      An outage a defect records with an exact window, that no refetch can fill, enters as that
-      defect gives it: the legacy collector's stalls (pskr.bronze OURS-3, [2026-02-25 13:53:46,
-      21:06:45), after its last spot and to the next file's start; OURS-6, [2026-05-07 18:28:47,
-      2026-05-08 01:33:22)) and the days RBN never published (rbn.bronze SOURCE-5, whole UTC days; and 2009-02-24, whose
-      file holds the day before, SOURCE-7), each a gap, not a partial day.
-      A defect's open window (after one time, before another) becomes [the second after, the second
-      before excluded), so an observed boundary spot is never in a gap. Each is state gap, reason 'collector stalled' (the stalls) or 'not published' (RBN's days), its id as
-      evidence, and wins inside its window. Every other recorded gap (WSPR, WsprDaemon, DSCOVR's,
-      whose sources can serve a day again, and the live capture's, which RULE-5 measures) is
-      recomputed from the current inputs, so a refetch that fills an hour ends its gap; the defect's
-      own list holds for the snapshot it was measured on. A computed gap no defect records is still
-      a gap: the register is how a new one is seen
+      An outage a defect records with an exact window, that no refetch can fill, enters as recorded:
+      a gap that wins inside its window, its defect id as evidence. The legacy collector's stalls
+      (pskr.bronze OURS-3, [2026-02-25 13:53:46, 21:06:45); OURS-6, [2026-05-07 18:28:47,
+      2026-05-08 01:33:22)) have reason 'collector stalled'; the days RBN never published (rbn.bronze
+      SOURCE-5, and 2009-02-24 by SOURCE-7) have reason 'not published'. An open window becomes the
+      whole seconds strictly between its bounds. Every other recorded gap is recomputed from the
+      current inputs, so a refetch that fills an hour ends it; a computed gap no defect records is
+      still a gap
     test: "check: every outage this rule lists is a gap interval covering exactly its window, cut to its feed's lifetime and end; every other recorded gap is a gap in a build over the snapshot its defect measured; no moment has two states"
     status: settled
   - id: RULE-9

@@ -3,7 +3,7 @@
 table: wspr.wsprdaemon_ingest_log
 layer: meta
 status: active
-changed_in: 4.1.0
+changed_in: 6.0.0
 summary: The load log for wspr.wsprdaemon_raw and wspr.wsprdaemon_noise, one row per WsprDaemon file, so a file isn't loaded twice and every file reconciles.
 
 derived_from:
@@ -38,7 +38,7 @@ defects:
 
 freshness: {expected_lag: as the WsprDaemon tables, check: none}
 reconciliation:
-  - {against: the file itself, how: "rows_read (the footer's count, read before the insert) = row_count, and the table holds exactly row_count rows with that file_path; the loader records nothing otherwise"}
+  - {against: the file itself, how: "rows_read (the footer's count, read before the insert) = row_count, and the table holds exactly row_count rows with that file_path; the loader records nothing otherwise. Known limit: the log keeps no content hash, so a refetched file of the same size and footer count but other rows is not detected; it is improbable and changes no propagation"}
   - {against: "wspr.wsprdaemon_raw and wspr.wsprdaemon_noise", how: "row counts sum to the two tables' rows"}
 published:
   none_directly: Not published.
