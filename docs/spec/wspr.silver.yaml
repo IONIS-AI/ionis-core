@@ -16,7 +16,7 @@ summary: >-
   unknown) are the opportunity table's, never rows here.
 
 derived_from:
-  tables: [wspr.bronze, wspr.balloon_callsigns_v2, "WsprDaemon's silver spots (the singleton flag only)"]
+  tables: [wspr.bronze, wspr.balloon_list, "WsprDaemon's silver spots (the singleton flag only)"]
   reproducible: >-
     yes; rebuilt from wspr.bronze, a frozen version of the balloon list (RULE-8), and WsprDaemon's
     silver spots for the singleton flag only (RULE-19)
@@ -180,11 +180,12 @@ rules:
     detail: >-
       A transmitter callsign starting with Q or 0 is rejected. One starting with 1 is rejected unless
       it is 1A, a digit and one to four letters or digits (1A is a DXCC entity; no other 1 prefix is
-      a station). Also rejected: every callsign on the balloon list as of the frozen version the build
-      names (wspr.balloon_callsigns_v2), by its own dates: a velocity_day entry on its flag_date only (UTC), a type2_telemetry entry on
-      every day. The list is never regenerated from this
+      a station). Also rejected: every callsign on the balloon list of the frozen version the build
+      names (wspr.balloon_list list_version), by its own dates: a velocity_day entry on its flag_date only (UTC), a type2_telemetry entry on
+      every day through the version's bronze_through (a later spot waits for a version that has seen
+      it, since its station may since have been heard with a locator). The list is never regenerated from this
       silver build (D12 review, must-fix 4); its own spec says how a new version is made
-    test: "fixtures: 'Q12ABC' and '0A1BCD' rejected; '1A0KM' kept; '1X2ABC' rejected; with a synthetic frozen list, a velocity_day callsign rejected on its flag_date and kept the day after, a type2_telemetry callsign rejected on any day"
+    test: "fixtures: 'Q12ABC' and '0A1BCD' rejected; '1A0KM' kept; '1X2ABC' rejected; with a synthetic frozen list, a velocity_day callsign rejected on its flag_date and kept the day after, a type2_telemetry callsign rejected on any day through bronze_through and kept after it"
     credit: "wspr.rocks (Phil VK7JJ)"
     status: settled
   - id: RULE-9

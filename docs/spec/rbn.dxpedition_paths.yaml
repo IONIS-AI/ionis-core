@@ -40,7 +40,7 @@ columns:
 defects:
   ours:
     - {id: OURS-1, title: no HF or SNR filter, columns: [band, frequency, snr], rows: 436, detail: "213 rows off HF, 179 frequencies outside 1.8-30 MHz, 44 SNRs outside -50 to 100: bronze's garbage passes through", fix: "build from rbn.silver"}
-    - {id: OURS-2, title: skimmer squares come from wspr.callsign_grid, columns: [skimmer_grid], detail: "inheriting its contest-log grids (wspr.callsign_grid OURS-1)", fix: measured positions only}
+    - {id: OURS-2, title: skimmer squares come from wspr.callsign_grid, columns: [skimmer_grid], detail: "inheriting its contest-log grids and its latest-seen locator (wspr.callsign_grid OURS-1, OURS-3)", fix: "measured positions only: read wspr.callsign_square's grid_4, with its top_share, once that is built; covered by the rule that moves this table's build"}
     - {id: OURS-3, title: "no guard against rbn.bronze's triple load", detail: "built with no date limit; no row falls in 2026-01-01 to 02-18 today, but a rebuild after a DXpedition in a duplicated window would count it up to three times (rbn.bronze OURS-2)", fix: "fix rbn.bronze OURS-2; build from silver"}
 
 freshness: {expected_lag: none; rebuilt by hand, check: none}

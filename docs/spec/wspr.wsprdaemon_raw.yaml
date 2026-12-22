@@ -29,7 +29,8 @@ writer:
     - {program: wsprdaemon-ingest, repo: IONIS-AI/ionis-apps, input: "the daily Parquet files, through ClickHouse's Parquet reader", scheduled: false}
 
 consumers:
-  - {name: wspr.wsprdaemon_silver (planned), use: "the curated WsprDaemon spots, its only reader in silver; its minute 0-9 spots stay there, never in wspr.bronze or wspr.silver (D8)"}
+  - {name: wspr.wsprdaemon_silver (planned), use: "the curated WsprDaemon spots, its only reader of spots in silver; its minute 0-9 spots stay there, never in wspr.bronze or wspr.silver (D8)"}
+  - {name: wspr.balloon_list (planned), use: "location evidence only: a callsign with a valid locator here is not type-2 telemetry (its RULE-3)"}
 
 storage: {engine: MergeTree, partition_by: toYYYYMM(time), order_by: [time, rx_sign, tx_sign]}
 

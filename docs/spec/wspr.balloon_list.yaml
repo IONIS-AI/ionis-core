@@ -1,0 +1,114 @@
+# Table spec: wspr.balloon_list (planned). Format: docs/spec/README.md.
+# Requirements: M4 (a non-circular build order: the list from independent evidence, frozen and
+# versioned) of the silver plan, wspr.silver RULE-8 and wspr.wsprdaemon_silver RULE-6.
+
+table: wspr.balloon_list
+layer: silver
+status: planned
+changed_in: 6.0.0
+summary: >-
+  Transmitters that are balloons or telemetry, for the silver builds to leave out beside their
+  callsign-prefix rule. Two kinds: a callsign heard from 45 or more 4-character squares in one UTC
+  day (it's moving), and a callsign never heard with a valid locator (type-2 telemetry). Built from
+  bronze alone (wspr.bronze, and wspr.wsprdaemon_raw as location evidence), in numbered versions that are never changed once made; each silver build names
+  the version it read. Replaces wspr.balloon_callsigns_v2, which read wspr.callsign_grid and so
+  depended on what silver feeds. Not built yet.
+
+derived_from:
+  tables: [wspr.bronze, wspr.wsprdaemon_raw, wspr.wsprdaemon_ingest_log]
+  reproducible: >-
+    yes; a version is rebuilt from wspr.bronze and wspr.wsprdaemon_raw through its bronze_through
+    day, and gives the same rows while they hold the same rows for those days
+
+writer:
+  target: "one program, built to these rules, from bronze only (wspr.bronze, and wspr.wsprdaemon_raw as location evidence); it runs before the silver builds"
+  today: []
+
+consumers:
+  - {name: wspr.silver, use: "rejects the listed transmitters (its RULE-8), from the version the build names"}
+  - {name: wspr.wsprdaemon_silver, use: "the same, by the same version (its RULE-6)"}
+
+planned:
+  - "the build order is wspr.bronze, then this list, then wspr.silver and wspr.wsprdaemon_silver, then wspr.callsign_square: nothing here reads silver or anything built from it (M4)"
+  - "a version is frozen: never rebuilt in place, never changed; a new version gets the next list_version and every older one is kept, so any silver build can be repeated"
+  - "never published: the method is published instead, in this spec and the docs (wspr.balloon_callsigns_v2 OURS-1)"
+
+storage: {engine: MergeTree, partition_by: none, order_by: [list_version, callsign, flag_date]}
+
+columns:
+  list_version: {type: UInt32, meaning: "the list's version, 1 and up; a silver build names one (RULE-1)", values: "1 and up"}
+  bronze_through: {type: Date, meaning: "the last UTC day of wspr.bronze this version read; every row of the version carries the same day", values: "a day bronze held when the version was built"}
+  callsign: {type: String, meaning: "the transmitter, wspr.bronze callsign with null bytes stripped, exactly as silver compares it (RULE-2)", values: "passes wspr.silver RULE-7: ^[A-Z0-9/]{3,12}$"}
+  flag_reason: {type: LowCardinality(String), meaning: "why it's listed (RULE-2, RULE-3)", values: "velocity_day or type2_telemetry"}
+  flag_date: {type: Date, meaning: "the UTC day it moved (velocity_day); 1970-01-01 for type2_telemetry, which applies on every day through bronze_through (wspr.silver RULE-8)", values: a date}
+  daily_squares: {type: UInt16, meaning: "distinct 4-character squares it was heard from that day (velocity_day); 0 for type2_telemetry", values: "45 or more, or 0"}
+  total_spots: {type: UInt64, meaning: "its wspr.bronze spots behind the entry: that day's (velocity_day), every day's through bronze_through (type2_telemetry)", values: positive}
+
+defects:
+  ours: []
+  source: []
+
+rules:
+  - id: RULE-1
+    title: built from bronze only, in frozen versions, before silver
+    covers: [wspr.balloon_callsigns_v2 SOURCE-1]
+    output: order
+    detail: >-
+      A version reads wspr.bronze (and wspr.wsprdaemon_raw, for RULE-3's location evidence) through
+      one UTC day, bronze_through; to check completeness before freezing it reads only
+      wspr.wsprdaemon_ingest_log and wspr.live's per-day ids as fetched (its reconciliation record). Nothing else: never
+      wspr.silver, wspr.wsprdaemon_silver, wspr.callsign_grid or wspr.callsign_square, so the order
+      bronze, list, silver, callsign_square has no cycle (M4). A version once written is never changed;
+      a new one takes the next list_version, and every earlier version stays. A silver build names the
+      version it reads, and a new version reaches silver only through a full rebuild (wspr.silver
+      RULE-1, wspr.wsprdaemon_silver RULE-1)
+    test: "check: from a database holding the bronze inputs only (wspr.bronze, wspr.live's per-day ids as fetched, wspr.wsprdaemon_raw and wspr.wsprdaemon_ingest_log), build version 1, then wspr.wsprdaemon_silver, wspr.silver (whose singleton flag reads it) and wspr.callsign_square; drop every silver table and the list and build again in the same order, with the same bronze_through and the same build time (so wspr.silver RULE-5's later-than-the-build test answers alike); the two builds agree by key and value. Building version 2 leaves version 1's rows unchanged by key and value, and with both kept a silver build naming version 2 accepts a callsign only version 1 lists (wspr.silver's cases)"
+    status: settled
+  - id: RULE-2
+    title: a transmitter heard from 45 or more squares in one day is a balloon that day
+    covers: [wspr.balloon_callsigns_v2 SOURCE-1]
+    output: column
+    sets: [flag_reason, flag_date, daily_squares, total_spots]
+    detail: >-
+      Only a transmitter callsign that passes wspr.silver RULE-7 (null bytes stripped, matched with no
+      change of case) can be listed: any other is rejected by silver before the list is read, and
+      folding case could merge a malformed name with a station. For each such callsign and UTC day
+      through bronze_through, count the distinct
+      4-character squares of its locators that are valid by wspr.silver RULE-9's test (4 or 6
+      characters, [A-R][A-R][0-9][0-9], then [A-X][A-X], case ignored). 45 or more is a velocity_day
+      entry for that day only: a 4-character square is about 200 km by 100 km, so 45 in a day means
+      thousands of km, which only a balloon covers. total_spots counts the day's spots, valid locator or
+      not. A ground station's other days are never listed. A version
+      screens days through its bronze_through only, which is at least 93 days back: a later day has no
+      velocity_day entry until a newer version, so a silver build's record names the version and its
+      bronze_through, and a reader treats spots after that day as not yet balloon-screened (the
+      callsign-prefix rule still applies to them)
+    test: "fixtures: a callsign heard from 45 squares on 2024-06-01 is listed for 2024-06-01 with daily_squares 45, and not for 2024-06-02 when it was heard from one; a callsign heard from 44 is not listed; 45 locators that make 44 squares (two 6-character locators in one square) are not listed"
+    credit: "the velocity method: the IONIS balloon list v1.0"
+    status: settled
+  - id: RULE-3
+    title: a transmitter never heard with a valid locator is telemetry
+    covers: [wspr.balloon_callsigns_v2 SOURCE-1]
+    output: column
+    sets: [flag_reason, flag_date, daily_squares, total_spots]
+    detail: >-
+      A transmitter callsign that passes wspr.silver RULE-7 (as RULE-2) and, in wspr.bronze through
+      bronze_through, never has a locator valid by wspr.silver RULE-9's test, as transmitter or as
+      reporter (a reporter name, null bytes stripped, equal to it exactly), nor in wspr.wsprdaemon_raw
+      as tx_sign (one pair of brackets stripped) with a valid tx_loc or as rx_sign with a valid
+      rx_loc, is a type2_telemetry entry, flag_date
+      1970-01-01, daily_squares 0, total_spots all its spots. A type-2 WSPR message carries a compound
+      callsign and no locator, and a station heard even once with a locator is a station. Silver
+      applies an entry only to spots through the version's bronze_through (wspr.silver RULE-8). PSK
+      Reporter isn't read: its bronze lost locators (pskr.bronze OURS-1); it joins when pskr.silver
+      exists. This is the
+      evidence wspr.balloon_callsigns_v2 took from wspr.callsign_grid, read from bronze directly
+    test: "fixtures: a callsign located only by a WsprDaemon spot is not listed; a callsign heard only with locator '' and 'FN4' is listed; a callsign heard once with 'FN42' and otherwise with '' is not; a callsign never heard as transmitter with a locator but heard as reporter with 'IO91' is not"
+    status: settled
+
+freshness: {expected_lag: "none; a version is made by hand before a full silver rebuild", check: "a production silver build refuses a list_version that doesn't exist, and one with fewer than 100 rows; the known-answer cases build from their own synthetic lists, which the minimum doesn't apply to"}
+reconciliation:
+  - {against: wspr.bronze, how: "before a version is frozen, RULE-2 and RULE-3 recomputed from bronze through bronze_through give exactly the version's keys (callsign, flag_reason, flag_date), both ways, and the same daily_squares and total_spots; a version that differs is never frozen"}
+  - {against: "the inputs' completeness", how: "bronze_through is a day both inputs have settled: at least 93 days back (wspr.bronze re-counts its last 93 days, its settle), and every UTC day from WsprDaemon's first through it has a logged spots file that reconciles by wspr.wsprdaemon_silver RULE-1's file test (a logged file of zero rows counts; a day with no logged file stops the freeze). Evidence loaded later changes no frozen version: it reaches silver through the next version and a full rebuild. And a production version is frozen only when every UTC day through bronze_through, old or newly covered, has a reconciliation record that passes: per day, bronze's ids against wspr.live's ids as fetched, both ways, and every difference accounted to the source differences wspr.bronze records (such as SOURCE-17 and SOURCE-18). Nothing records this per day today, so the list's build produces it, kept with the version; a day without a passing record stops the freeze. Every such day also holds at least as many rows as when the previous version was built (each version's build record keeps bronze's rows per day); a day that doesn't stops the freeze. RULE-3 reads a missing locator as telemetry, so a short bronze would list real stations"}
+published:
+  none_directly: "Not published: the list holds callsigns. The method is published in this spec and the docs (wspr.balloon_callsigns_v2 OURS-1)."

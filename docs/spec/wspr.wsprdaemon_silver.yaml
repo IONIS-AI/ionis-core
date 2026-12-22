@@ -17,7 +17,7 @@ summary: >-
   (rx_sign, rx_id).
 
 derived_from:
-  tables: [wspr.wsprdaemon_raw, wspr.wsprdaemon_ingest_log, wspr.balloon_callsigns_v2]
+  tables: [wspr.wsprdaemon_raw, wspr.wsprdaemon_ingest_log, wspr.balloon_list]
   reproducible: >-
     yes; rebuilt from wspr.wsprdaemon_raw, its load records (which days are built, RULE-1) and the frozen version of the balloon list wspr.silver's
     RULE-8 names, the same version for both tables in one build

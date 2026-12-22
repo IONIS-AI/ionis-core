@@ -6,6 +6,27 @@ rule changes.
 
 ## Unreleased
 
+wspr.balloon_list and wspr.callsign_square, new (M4). Minor: two planned silver tables that
+replace wspr.balloon_callsigns_v2 and wspr.callsign_grid and break the circle between them and silver.
+The build order is now wspr.bronze, then the balloon list, then wspr.silver and
+wspr.wsprdaemon_silver, then wspr.callsign_square. The balloon list is built from bronze alone, in
+frozen numbered versions (list_version, bronze_through) that silver names; its telemetry entries are
+the transmitters never heard with a valid locator, read from bronze instead of wspr.callsign_grid.
+Measured on bronze through 2026-12-21, by these rules: 1,184 telemetry callsigns and 71,207 spots
+(the current list: 944 and 36,612; 908 in both; 113 of the new ones first heard after that list was
+built) and 634 velocity days of 125 callsigns, 1,369,468 spots (551, 103 and 1,070,237). The
+callsign table holds each callsign's most common square from wspr.silver, ties broken by the
+latest and then the alphabet, with square_count and top_share so a reader can judge a station that
+moved; the square only (ADR 0006); one writer, WSPR only. A clean build from the bronze inputs
+alone gives the same tables. wspr.silver RULE-8 and wspr.wsprdaemon_silver RULE-6 read
+wspr.balloon_list, and rbn.dxpedition_paths OURS-2's fix names wspr.callsign_square (it stays
+uncovered until that table's build moves). The ledger's uncovered defects fall from 93 to 89.
+
+wspr.callsign_grid OURS-3 and OURS-4, new. Minor: the table keeps each callsign's latest-seen
+locator, not its most common (a ReplacingMergeTree on last_seen), and its builder also reads
+pskr.bronze, which the spec didn't name. The summary, inputs and column meanings now say so.
+wspr.balloon_callsigns_v2's open question is closed: silver keeps the list beside its prefix rule.
+
 wspr.wsprdaemon_silver and wspr.wsprdaemon_noise_silver, new (D19). Minor: two planned silver tables
 and their rules, covering all 22 wspr.wsprdaemon_raw and 9 wspr.wsprdaemon_noise defects. Spots: one
 row per receiver's decode, keyed on the receiver (rx_id), never the callsign alone; the mode read

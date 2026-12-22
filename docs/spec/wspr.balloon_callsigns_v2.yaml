@@ -7,10 +7,10 @@ changed_in: 1.1.0
 summary: >-
   Transmitters flagged as balloons or telemetry, so the signature build can leave them out. Two
   kinds: a callsign heard from 45 or more different grid squares in one day (it's moving), and
-  type-2 telemetry callsigns that never appear as a station. 1,495 rows.
-open: >-
-  These lists catch about 0.02% of the telemetry in wspr.bronze (SOURCE-15). Silver's prefix rule
-  replaces them as the main filter; whether the lists are kept beside it is decided with silver.
+  type-2 telemetry callsigns that never appear as a station. 1,495 rows. Replaced by
+  wspr.balloon_list (planned), built from bronze alone in frozen versions; retired only once that is
+  built and its readers here have moved to it or been retired. The lists catch about 0.02% of the telemetry in wspr.bronze (wspr.bronze SOURCE-15); silver
+  keeps them beside its callsign-prefix rule (wspr.silver RULE-8), which is the main filter.
 
 derived_from:
   tables: [wspr.bronze, wspr.callsign_grid]
@@ -36,7 +36,7 @@ columns:
 
 defects:
   ours:
-    - {id: OURS-1, title: "a published list of callsigns", detail: "published figures come only from gold tables, without station identifiers (the spec's privacy rule)", fix: "withdrawn from v2 (decided 2026-12-10). The rule is published instead, in the spec and docs: the callsign pattern, the velocity method, and the 1A structure check. Publish clean, teach the method. v1.0 stays as published"}
+    - {id: OURS-1, title: "a published list of callsigns", detail: "published figures come only from gold tables, without station identifiers (the spec's privacy rule)", fix: "withdrawn from v2 (decided 2026-12-10). The rule is published instead, in the spec and docs: the callsign pattern, the velocity method, and the 1A structure check. Publish clean, teach the method. v1.0 stays as published", silver: {none: no-silver-consequence, why: "a publishing decision: silver reads the list and publishes nothing; wspr.balloon_list is never published either"}}
   source:
     - {id: SOURCE-1, title: moving transmitters (balloons), columns: [callsign], rows: 1495, curation: "this table is the curation: the flagged transmitters are excluded from the signatures"}
 
