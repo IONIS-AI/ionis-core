@@ -22,7 +22,7 @@ writer:
   today: []
 
 consumers:
-  - {name: the opportunity table, use: "listening evidence and the noise level per receiver, band and cycle (D5), with the receiver-health inputs it adds from the spots"}
+  - {name: wspr.opportunity, use: "listening evidence and the noise level per receiver, band and cycle (D5), with the receiver-health inputs it adds from the spots"}
   - {name: IONIS model training (V28), use: "through the opportunity table (E2), never directly"}
 
 planned:

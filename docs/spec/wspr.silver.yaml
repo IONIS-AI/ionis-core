@@ -29,7 +29,7 @@ consumers:
   - {name: WSPR signature build (v2), use: "the only input to wspr.signatures_v2"}
   - {name: IONIS model training (V28), use: "Tier B spots and the WSPR side of the extract (E2)"}
   - {name: wspr.wsprdaemon_link, use: "the reporting view (one row per transmission at a receiver name) and its flags"}
-  - {name: the opportunity table, use: "never the reporting view for trials (they are per WsprDaemon device); reads mode, coverage_unknown, placeholder and multi-field flags and crowding"}
+  - {name: wspr.transmission_evidence, use: "the reporting view's decodes, by receiver name, as on-air evidence for trials; placeholder and multi-field names excluded"}
   - {name: ham-stats.com, use: "public WSPR figures, instead of bronze"}
 
 planned:

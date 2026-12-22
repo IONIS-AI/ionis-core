@@ -24,7 +24,7 @@ writer:
 consumers:
   - {name: wspr.silver, use: "RULE-19's singleton flag counts a WsprDaemon decode once, by this table"}
   - {name: IONIS model training (V28), use: "WsprDaemon's per-spot fields attached to the WSPR row of each selected link (E2); a WSPR row with no selected link gets NULL for them, never 0 (D10)"}
-  - {name: the opportunity table, use: "which WsprDaemon decodes are WSPR's too, so a decode is in Tier A or Tier B, never both (M5, D5)"}
+  - {name: wspr.transmission_evidence, use: "a linked WsprDaemon decode and its WSPR row are one decode, so a site that uploads to WSPRnet counts once (its RULE-1)"}
 
 planned:
   - "one row per wspr.wsprdaemon_silver row, by that table's key; a WSPR row with no selected link has no row here and is WSPR-only"

@@ -71,7 +71,9 @@ they hold no observations.
 | [`wspr.balloon_list`](#wsprballoon_list) | silver | planned |
 | [`wspr.callsign_grid`](#wsprcallsign_grid) | silver | active |
 | [`wspr.callsign_square`](#wsprcallsign_square) | silver | planned |
+| [`wspr.opportunity`](#wspropportunity) | silver | planned |
 | [`wspr.silver`](#wsprsilver) | silver | planned |
+| [`wspr.transmission_evidence`](#wsprtransmission_evidence) | silver | planned |
 | [`wspr.wsprdaemon_link`](#wsprwsprdaemon_link) | silver | planned |
 | [`wspr.wsprdaemon_noise_silver`](#wsprwsprdaemon_noise_silver) | silver | planned |
 | [`wspr.wsprdaemon_silver`](#wsprwsprdaemon_silver) | silver | planned |
@@ -599,7 +601,7 @@ The fix package builds to this:
 
 - for every feed and substream, the intervals tile its own lifetime, from its first day to its end or the build's cutoff, contiguous, never overlapping, exactly one state at any moment. Lifetimes, [first, end): wspr from its first hour (2008-03-11 22:00); wsprdaemon_spots and wsprdaemon_noise from their first files (2020-03-29, 2020-06-01); rbn from 2009-02-21; pskr_legacy [2026-02-10, 2026-09-26 15:24:48), to its last spot; pskr_capture from its first message (2026-09-26 14:11) to the second after its last receipt (RULE-5), so the two overlap, each feed standing alone; dscovr from solar.dscovr's first minute to the minute after its newest (RULE-7), and 'f1m' and 'm1m' from their first NCEI file to 2026-06-30, where the archive ends. A feed loaded by file ends at the cutoff or the end of the latest of the last day its load log records loaded, the last day holding its rows and the last day whose file was fetched and kept (a load that failed, with or without rows, is a partial day, RULE-3 and RULE-4), whichever is earlier, so a file not yet fetched is no gap: wspr (wspr.ingest_log), wsprdaemon_spots and wsprdaemon_noise (wspr.wsprdaemon_ingest_log), rbn (rbn.ingest_log). 'f1m' and 'm1m' end at the end of the last day NCEI's listing, bronze or the load log holds (2026-06-29), so a listed day that failed to load, or a loaded day the listing lacks, is partial, never outside the lifetime. Outside its lifetime a feed has no interval, which is not a gap
 - where rules meet, one state wins: a recorded outage (RULE-8) over everything inside its window; then partial over gap (a day that isn't reconciled or settled is partial as a whole, since an empty hour in it may be a short load, not silence); then gap over observed. Between two partial reasons for one day, 'not reconciled' (ids that differ) wins over 'not settled' (ids that agree, on a day or a snapshot too recent to certify); for the capture, 'not reconciled' wins over 'unparsed lines', which wins over 'buffer dropped'
-- a gap or partial interval in one feed never makes or removes another feed's trials: each reader reads its own feed's intervals (M3). A trial built from WsprDaemon needs both of its feeds: wsprdaemon_spots and wsprdaemon_noise each observed (wspr.wsprdaemon_silver RULE-15, wspr.wsprdaemon_noise_silver RULE-9)
+- a gap or partial interval in one feed never makes or removes another feed's trials: each reader reads its own feed's intervals (M3). A trial built from WsprDaemon needs both of its feeds covered: wsprdaemon_spots and wsprdaemon_noise each observed, or partial, which makes the trial unknown (wspr.opportunity RULE-1 and RULE-2)
 - one receiver going idle is not an entry: that is the absence of its noise rows (wspr.wsprdaemon_noise_silver)
 - other feeds (contest logs, solar indices) join when a silver table that reads their gaps is specified
 
@@ -618,7 +620,7 @@ one program, built to these rules, from bronze, the load logs and the specs' rec
 | Consumer | Use |
 |---|---|
 | wspr.silver and wspr.wsprdaemon_silver | a day that is partial is left out or marked (their RULE-1) |
-| the opportunity view (D5) | no trial in a gap; unknown in a partial interval of the receiver's feed |
+| wspr.opportunity | no trial in a gap; unknown in a partial interval of the receiver's feed |
 | wspr.balloon_list | its freeze reads the per-day WSPR reconciliation (RULE-2) |
 | E2 and the scorecard (F2) | leave gap and partial intervals out |
 
@@ -4387,6 +4389,79 @@ MergeTree, partitioned by `none`, ordered by `(callsign)`.
 
 Not published: it holds callsigns.
 
+## `wspr.opportunity`
+
+**Layer:** silver · **Status:** planned · **Changed in:** 6.0.0
+
+The trials: one row per WsprDaemon receiver-segment and transmission in a 2-minute cycle where both were active, with the state decoded, not decoded or unknown. A stated, deterministic view over tested silver inputs (the noise table, wspr.transmission_evidence, the WsprDaemon spots and their rejects, the gap register), never a stored table: about 29 million candidate trials a day would be mostly transmitters a run never qualifies, so the extract (E2) materialises it only for the transmitters M2 qualifies (DC5). Not built yet.
+
+### Planned (not built yet)
+
+The fix package builds to this:
+
+- the receiver is the device (rx_sign, rx_id), never the reporting view: two receivers of one site are two trials
+- trials = decoded + not decoded + unknown, per receiver-segment and cycle; a gap holds none
+
+### Derived from
+
+- Tables: `wspr.wsprdaemon_noise_silver`, `wspr.transmission_evidence`, `wspr.wsprdaemon_silver`, `data_mgmt.gap_register`
+
+**Reproducible:** yes; a view, the same rows from the same inputs and register build
+
+### Writer
+
+none: a view, materialised by the extract (E2) for the transmitters and receivers a run selects
+
+### Consumers
+
+| Consumer | Use |
+|---|---|
+| IONIS model training (V28) | Tier A trials (E2): the state, with noise and the receiver-health inputs joined by receiver, band, segment and the noise rows overlapping the window, as RULE-1 matches them |
+
+### Storage
+
+View (E2 materialises it per extract), partitioned by `none`, ordered by `(cycle, rx_sign, rx_id, band, segment, tx_call, mode)`. 
+
+### Columns
+
+| Column | Type | Unit | Meaning | Values | Empty / zero means | Checked against source |
+|---|---|---|---|---|---|---|
+| `cycle` | DateTime | UTC | the 2-minute cycle | an even minute |  |  |
+| `rx_sign` | String |  | the WsprDaemon site, as wspr.wsprdaemon_noise_silver | present |  |  |
+| `rx_id` | String |  | the receiver at the site, as wspr.wsprdaemon_noise_silver | present |  |  |
+| `band` | Int32 |  | IONIS band code | an amateur-band code, 100 and up |  |  |
+| `segment` | Enum: main, eu |  | the receive segment, as wspr.wsprdaemon_noise_silver | main or eu |  |  |
+| `tx_call` | String |  | the transmitter, as wspr.transmission_evidence | present |  |  |
+| `mode` | Enum: WSPR-2, FST4W-120 |  | the transmission's mode: trials are 2-minute modes only, one transmission per cycle (RULE-1) | one of the two |  |  |
+| `state` | Enum: decoded, not_decoded, unknown |  | whether this receiver decoded the transmission (RULE-2) | one of the three |  |  |
+| `unknown_reason` | LowCardinality(String) |  | why the state is unknown (RULE-2) | 'feed partial', 'rejected spot' or 'ambiguous mode' | the state is not unknown |  |
+| `snr` | Nullable(Int8) | dB in 2500 Hz | the receiver's SNR for the decode (RULE-2) | -50 to +50 | not decoded, or unknown |  |
+| `evidence_receivers` | UInt16 |  | receivers other than the target that decoded the transmission (RULE-1) | 1 and up |  |  |
+| `crowding` | UInt16 |  | accepted decodes at this receiver, band, segment and cycle (DC2's p_crowd input, RULE-4) | 0 and up |  |  |
+
+### Silver rules
+
+| Id | Rule | Covers | Output | Test | Credit | Status |
+|---|---|---|---|---|---|---|
+| RULE-1 | **a trial needs both sides active in the same cycle.** A trial is a receiver-segment (rx_sign, rx_id, band, segment) and a transmission of wspr.transmission_evidence (tx_call, band, segment, WSPR-2 or FST4W-120 starting on an even minute, cycle) when: a noise row of the receiver-segment overlaps the transmission window (wspr.wsprdaemon_noise_silver RULE-7; several give one trial); the transmission was decoded by a receiver other than the target; and the register build the view names covers the cycle with both WsprDaemon feeds observed or partial (no interval or a gap: no trial). Other means another callsign: each name upper-cased and cut at its first '/', '-' or '_', so a site's WSPRnet name is never its own evidence; the target's own decode never shows a transmission was on the air. A receiver-segment with no noise row there is idle: no trial, its outcome unknown, never not decoded. Longer modes make no trial here. This is evidence, not qualification (RULE-4) | wspr.wsprdaemon_noise SOURCE-7, wspr.wsprdaemon_raw SOURCE-15 | keep | fixtures: a listening receiver and a transmission decoded elsewhere make a trial; a noise row at 12:03 makes the 12:04 trial; no overlapping noise row, no trial; decoded only by the target, or by its WSPRnet name, no trial; a cycle in a WsprDaemon gap, or past the spots feed's end, no trial; an FST4W-300 transmission, or code 1 at :15, no trial | both sides active in the same cycle, an idle receiver unknown: David Lengacher KR4QIB | settled |
+| RULE-2 | **decoded, not decoded or unknown, and why.** The state is read in this order. Unknown, 'ambiguous mode', where another receiver's decode of the transmission is ambiguous (wspr.transmission_evidence's ambiguous_receivers, the target left out, so it never depends on the target's reception), decoded or not. Decoded, where the receiver has an accepted wspr.wsprdaemon_silver spot of the transmission (tx_call, time, band, segment, the same mode) with mode_ambiguous false; snr is that spot's, the lowest by frequency_hz, tx_sign then wd_band where it has two. Otherwise unknown, the first reason that holds: 'feed partial' where the gap register marks either WsprDaemon feed partial in the cycle; 'rejected spot' where a wspr.wsprdaemon_silver reject of this receiver can belong to the trial; 'ambiguous mode' where an accepted ambiguous spot of this receiver can (a pre-2023 code 1, or a decoder mismatch, SOURCE-21), as wspr.wsprdaemon_silver's ambiguity contract says. Otherwise not decoded. Unknown is never scored as not decoded | wspr.wsprdaemon_raw SOURCE-21 | column | fixtures: an accepted spot gives decoded with its snr; none gives not decoded; a partial spots feed gives unknown 'feed partial'; a rejected spot of the receiver gives unknown 'rejected spot'; an accepted spot beside a rejected one gives decoded; a transmission another receiver decoded as code 1 in 2022 gives unknown 'ambiguous mode', decoded by the target or not; an accepted decoder-mismatch spot gives unknown 'ambiguous mode', never decoded |  | settled |
+| RULE-3 | **WSPRnet's minutes 0-9 depletion is not applied.** WSPRnet's minutes 0-9 depletion (wspr.bronze SOURCE-1, D8) is WSPRnet's, and WsprDaemon holds its own minute 0-9 decodes, so a trial's state never reads it. A WSPRnet decode missing in those minutes can only take away another receiver's evidence, so a trial can be lost, never turned into not decoded. The gap register's 'minutes 0-9' substream is for readers of wspr.silver | wspr.bronze SOURCE-1 | keep | fixture: a trial at minute 4 in 2024-03, decoded elsewhere and not by the target, is not decoded |  | settled |
+| RULE-4 | **evidence, not qualification; crowding counted.** On-air evidence is one other receiver's decode, which can be false (SOURCE-16) and fails exactly when a band is closed everywhere; it puts a trial in the denominator and qualifies nothing. Transmitter qualification (DC5's witnesses and schedules) and receiver health (DC4) are fitted by the run inside its folds (M2), from evidence_receivers, the receivers in wspr.transmission_evidence and the noise table's inputs; this view applies neither. crowding is the count of this receiver's accepted decodes in the band, segment and cycle, decoded trials or not | wspr.bronze SOURCE-16 | keep | fixture: a trial evidenced by one other receiver is kept with evidence_receivers 1; a receiver with three decodes in the cycle gives crowding 3 on each of its trials |  | settled |
+
+### Freshness
+
+- **Expected lag:** a view: as current as its inputs and the register build it names
+- **Check:** none: E2 records the register build and the silver builds it read
+
+### Reconciliation
+
+- Against **wspr.wsprdaemon_noise_silver:** every trial's receiver-segment has a noise row overlapping its window; per receiver-segment and cycle, trials = decoded + not_decoded + unknown
+- Against **wspr.wsprdaemon_silver:** every accepted WsprDaemon spot with mode_ambiguous false, of a 2-minute mode starting on an even minute, whose transmission another receiver decoded, in a cycle with an overlapping noise row and both feeds covered and not a gap, is exactly one decoded trial
+
+### Published
+
+Not published.
+
 ## `wspr.silver`
 
 **Layer:** silver · **Status:** planned · **Changed in:** 6.0.0
@@ -4418,7 +4493,7 @@ one curation program, built to these rules, from bronze only
 | WSPR signature build (v2) | the only input to wspr.signatures_v2 |
 | IONIS model training (V28) | Tier B spots and the WSPR side of the extract (E2) |
 | wspr.wsprdaemon_link | the reporting view (one row per transmission at a receiver name) and its flags |
-| the opportunity table | never the reporting view for trials (they are per WsprDaemon device); reads mode, coverage_unknown, placeholder and multi-field flags and crowding |
+| wspr.transmission_evidence | the reporting view's decodes, by receiver name, as on-air evidence for trials; placeholder and multi-field names excluded |
 | ham-stats.com | public WSPR figures, instead of bronze |
 
 ### Columns
@@ -4513,6 +4588,75 @@ one curation program, built to these rules, from bronze only
 
 Not published itself; ham-stats.com's WSPR figures move here from bronze.
 
+## `wspr.transmission_evidence`
+
+**Layer:** silver · **Status:** planned · **Changed in:** 6.0.0
+
+Which receivers decoded each transmission: one row per transmitter, start time, band, segment and mode that any receiver decoded, WSPRnet's or WsprDaemon's, with the receivers named. It is the on-air evidence the opportunity view reads: a transmission decoded by a receiver other than the target was on the air in that cycle. Evidence, not qualification: a decode can be false and a transmitter heard by no one makes no row, so which transmitters a run trusts is M2's (DC5), never this table's. Not built yet.
+
+### Planned (not built yet)
+
+The fix package builds to this:
+
+- one row per decoded transmission; about 272,000 a day on 2025-06-01
+- a receiver is a name, never a device: a WsprDaemon site's receivers are one receiver here, since they share an antenna site
+
+### Derived from
+
+- Tables: `wspr.silver`, `wspr.wsprdaemon_silver`, `wspr.wsprdaemon_link`
+
+**Reproducible:** yes; rebuilt from the two silver tables, per UTC day
+
+### Writer
+
+the curation program that builds wspr.silver and wspr.wsprdaemon_silver, after both and wspr.wsprdaemon_link (RULE-1)
+
+### Consumers
+
+| Consumer | Use |
+|---|---|
+| wspr.opportunity | a transmission is on the air in a cycle when a receiver other than the target decoded it (its RULE-1) |
+| IONIS model training (V28) | through wspr.opportunity; M2 reads the receivers to qualify transmitters (DC5) |
+
+### Storage
+
+MergeTree, partitioned by `toYYYYMM(cycle)`, ordered by `(cycle, band, tx_call, time, segment, mode)`. 
+
+### Columns
+
+| Column | Type | Unit | Meaning | Values | Empty / zero means | Checked against source |
+|---|---|---|---|---|---|---|
+| `time` | DateTime | UTC | start of the transmission window | on the mode's minute grid |  |  |
+| `cycle` | DateTime | UTC | the 2-minute cycle time starts in | an even minute |  |  |
+| `tx_call` | String |  | the transmitter, as both silver tables give it | passes their callsign rules |  |  |
+| `band` | Int32 |  | IONIS band code, from frequency | an amateur-band code, 100 and up |  |  |
+| `segment` | Enum: main, eu |  | the WsprDaemon receive segment the frequency falls in, as wspr.wsprdaemon_silver RULE-3 sets it | main or eu; main on every band but 80 m and 60 m |  |  |
+| `mode` | Enum: WSPR-2, WSPR-15, FST4W-120, FST4W-300, FST4W-900, FST4W-1800, unknown |  | the mode, as each silver table reads it by its day; unknown where wspr.silver has it so (its RULE-3) | one of the seven |  |  |
+| `ambiguous_receivers` | Array(String) |  | the names in receivers whose decode has mode_ambiguous set in its own silver table: a pre-2023 code 1, or a decoder mismatch (RULE-2) | a subset of receivers, sorted |  |  |
+| `receivers` | Array(String) |  | the receiver names that decoded it, sorted, each once (RULE-2) | one or more names |  |  |
+| `receiver_sources` | Array(Enum: wspr, wsprdaemon, both) |  | for each name in receivers, where its decode came from | same length as receivers |  |  |
+| `n_receivers` | UInt16 |  | length of receivers | 1 and up |  |  |
+
+### Silver rules
+
+| Id | Rule | Covers | Output | Test | Credit | Status |
+|---|---|---|---|---|---|---|
+| RULE-1 | **built from both sources' accepted decodes, after the join.** The table reads wspr.silver's reporting view (in_reporting_view true) and every wspr.wsprdaemon_silver row; rejected rows are no evidence. A decode is one row's transmitter, start time, band, segment and mode. A WSPR row linked by wspr.wsprdaemon_link is counted under its selected WsprDaemon row's key, so a site that uploads to WSPRnet counts once, as both, and the segment comes from WsprDaemon's frequency to the Hz. An unlinked WSPR row takes its segment from its frequency as wspr.wsprdaemon_silver RULE-3 does; an 'MHz'-precision one on 80 m or 60 m, whose segment can't be told, is no evidence. A WSPR row of mode unknown is kept, and never makes a trial. Built after wspr.wsprdaemon_link; a UTC day is rebuilt whenever either silver table's day changes | wspr.wsprdaemon_raw SOURCE-6 | order | check: every decode of either input by a name that is one station is in exactly one row, or counted as an MHz 80 m or 60 m row; rebuilding from shuffled inputs is equal by key and value |  | settled |
+| RULE-2 | **receivers are names that are one station.** receivers holds the names that decoded the transmission: wspr.silver's rx_call and wspr.wsprdaemon_silver's rx_sign, as served, each once. A placeholder_receiver or receiver_multi_field name is not one station and is never a receiver here (SOURCE-22); a transmission only such names decoded makes no row. receiver_sources says, per name, whether its decode came from WSPRnet, WsprDaemon or both. A WsprDaemon site and its WSPRnet name can differ (SOURCE-20), so one site can appear under two names; the opportunity view compares names by callsign, never as they stand (its RULE-1). ambiguous_receivers names those whose decode has mode_ambiguous set in its own silver table (a pre-2023 code 1, or wspr.wsprdaemon_silver's decoder mismatch), so a reader can judge the mode without the target's own decode | wspr.bronze SOURCE-22, wspr.wsprdaemon_raw SOURCE-20 | column | fixtures: two receivers give n_receivers 2, sorted; a WsprDaemon site that also uploads to WSPRnet is one name, source both; N0CALL is no receiver; a transmission only N0CALL decoded has no row |  | settled |
+
+### Freshness
+
+- **Expected lag:** as wspr.wsprdaemon_silver: a day is complete when its WsprDaemon spots arrive
+- **Check:** every day both silver tables hold is built, from their current rows (RULE-1)
+
+### Reconciliation
+
+- Against **wspr.silver and wspr.wsprdaemon_silver:** every accepted decode by a name that is one station is in exactly one row, under its name, except an MHz-precision WSPR row on 80 m or 60 m, counted apart; per day, the rows' distinct (receiver, transmission) pairs equal the inputs' after the join
+
+### Published
+
+Not published.
+
 ## `wspr.wsprdaemon_link`
 
 **Layer:** silver · **Status:** planned · **Changed in:** 6.0.0
@@ -4543,7 +4687,7 @@ the curation program that builds wspr.silver and wspr.wsprdaemon_silver, after b
 |---|---|
 | wspr.silver | RULE-19's singleton flag counts a WsprDaemon decode once, by this table |
 | IONIS model training (V28) | WsprDaemon's per-spot fields attached to the WSPR row of each selected link (E2); a WSPR row with no selected link gets NULL for them, never 0 (D10) |
-| the opportunity table | which WsprDaemon decodes are WSPR's too, so a decode is in Tier A or Tier B, never both (M5, D5) |
+| wspr.transmission_evidence | a linked WsprDaemon decode and its WSPR row are one decode, so a site that uploads to WSPRnet counts once (its RULE-1) |
 
 ### Storage
 
@@ -4614,7 +4758,7 @@ one curation program, built to these rules, from bronze only, the same program a
 
 | Consumer | Use |
 |---|---|
-| the opportunity table | listening evidence and the noise level per receiver, band and cycle (D5), with the receiver-health inputs it adds from the spots |
+| wspr.opportunity | listening evidence and the noise level per receiver, band and cycle (D5), with the receiver-health inputs it adds from the spots |
 | IONIS model training (V28) | through the opportunity table (E2), never directly |
 
 ### Columns
@@ -4695,7 +4839,8 @@ one curation program, built to these rules, from bronze only, the same program a
 |---|---|
 | wspr.wsprdaemon_link | WsprDaemon's per-spot fields attached to the one WSPR row (D4) |
 | wspr.silver | the singleton flag only (wspr.silver RULE-19): a WsprDaemon-only decode by a second receiver clears it |
-| the opportunity table | the decodes of each WsprDaemon receiver (D5), with the noise table |
+| wspr.opportunity | the decodes and rejects of each WsprDaemon receiver (D5), with the noise table |
+| wspr.transmission_evidence | every accepted decode, by site name, as on-air evidence |
 | IONIS model training (V28) | through the join and the opportunity table (E2), never directly |
 
 ### Columns

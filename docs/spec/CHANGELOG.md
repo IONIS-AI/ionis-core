@@ -6,6 +6,18 @@ rule changes.
 
 ## Unreleased
 
+wspr.transmission_evidence and wspr.opportunity, new (D5, M1). Minor: the trials, by option (b).
+wspr.transmission_evidence is a planned silver table, one row per decoded transmission (transmitter,
+start time, band, segment, mode) with the receiver names that decoded it and where each decode came
+from; placeholder and multi-field names are no receivers, and a WsprDaemon site linked to its WSPRnet
+upload counts once. wspr.opportunity is a planned view, materialised by the extract (E2) only for the
+transmitters a run qualifies: a WsprDaemon receiver-segment and a 2-minute-mode transmission are a
+trial when both were active in the cycle (a noise row, and a decode by a receiver of another
+callsign), with no WsprDaemon gap there; the state is decoded, not decoded or unknown ('feed
+partial', 'rejected spot', 'ambiguous mode'). An idle receiver is no trial, never not decoded (David
+Lengacher KR4QIB). WSPRnet's minutes 0-9 depletion is not applied. On-air evidence is evidence, not
+qualification: DC4 and DC5 are fitted by the run (M2).
+
 wspr.wsprdaemon_link, new (D4, M5). Minor: a planned silver table, the WSPR/WsprDaemon join. One
 row per WsprDaemon silver spot, linked to a row of wspr.silver's reporting view on time,
 transmitter, exact site name, band from frequency and a compatible mode. Of a site's receivers,
