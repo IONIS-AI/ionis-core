@@ -10,18 +10,19 @@ summary: >-
   Transmitters that are balloons or telemetry, for the silver builds to leave out beside their
   callsign-prefix rule. Two kinds: a callsign heard from 45 or more 4-character squares in one UTC
   day (it's moving), and a callsign never heard with a valid locator (type-2 telemetry). Built from
-  bronze alone (wspr.bronze, and wspr.wsprdaemon_raw as location evidence), in numbered versions that are never changed once made; each silver build names
+  bronze alone (wspr.bronze, and wspr.wsprdaemon_raw as location evidence; data_mgmt.gap_register,
+  built first from bronze, only to check completeness), in numbered versions that are never changed once made; each silver build names
   the version it read. Replaces wspr.balloon_callsigns_v2, which read wspr.callsign_grid and so
   depended on what silver feeds. Not built yet.
 
 derived_from:
-  tables: [wspr.bronze, wspr.wsprdaemon_raw, wspr.wsprdaemon_ingest_log]
+  tables: [wspr.bronze, wspr.wsprdaemon_raw, wspr.wsprdaemon_ingest_log, data_mgmt.gap_register]
   reproducible: >-
     yes; a version is rebuilt from wspr.bronze and wspr.wsprdaemon_raw through its bronze_through
     day, and gives the same rows while they hold the same rows for those days
 
 writer:
-  target: "one program, built to these rules, from bronze only (wspr.bronze, and wspr.wsprdaemon_raw as location evidence); it runs before the silver builds"
+  target: "one program, built to these rules, from bronze only (wspr.bronze, and wspr.wsprdaemon_raw as location evidence), its completeness checked against data_mgmt.gap_register; it runs after the register and before the silver builds"
   today: []
 
 consumers:
@@ -29,7 +30,7 @@ consumers:
   - {name: wspr.wsprdaemon_silver, use: "the same, by the same version (its RULE-6)"}
 
 planned:
-  - "the build order is wspr.bronze, then this list, then wspr.silver and wspr.wsprdaemon_silver, then wspr.callsign_square: nothing here reads silver or anything built from it (M4)"
+  - "the build order is wspr.bronze, then data_mgmt.gap_register, then this list, then wspr.silver and wspr.wsprdaemon_silver, then wspr.callsign_square: nothing here reads a spot silver table or anything built from one (M4)"
   - "a version is frozen: never rebuilt in place, never changed; a new version gets the next list_version and every older one is kept, so any silver build can be repeated"
   - "never published: the method is published instead, in this spec and the docs (wspr.balloon_callsigns_v2 OURS-1)"
 
@@ -56,13 +57,17 @@ rules:
     detail: >-
       A version reads wspr.bronze (and wspr.wsprdaemon_raw, for RULE-3's location evidence) through
       one UTC day, bronze_through; to check completeness before freezing it reads only
-      wspr.wsprdaemon_ingest_log and wspr.live's per-day ids as fetched (its reconciliation record). Nothing else: never
+      wspr.wsprdaemon_ingest_log, the gap register's per-day WSPR reconciliation record
+      (data_mgmt.gap_register RULE-2) and its wsprdaemon_spots intervals (RULE-3), built before it, and, to rerun that reconciliation
+      against the rows it freezes, wspr.bronze's kept input files and the register's wspr.live
+      snapshot; and the kept WsprDaemon spots files, to check them against the register build's
+      fingerprint (a file replaced since stops the freeze). Nothing else: never
       wspr.silver, wspr.wsprdaemon_silver, wspr.callsign_grid or wspr.callsign_square, so the order
       bronze, list, silver, callsign_square has no cycle (M4). A version once written is never changed;
       a new one takes the next list_version, and every earlier version stays. A silver build names the
       version it reads, and a new version reaches silver only through a full rebuild (wspr.silver
       RULE-1, wspr.wsprdaemon_silver RULE-1)
-    test: "check: from a database holding the bronze inputs only (wspr.bronze, wspr.live's per-day ids as fetched, wspr.wsprdaemon_raw and wspr.wsprdaemon_ingest_log), build version 1, then wspr.wsprdaemon_silver, wspr.silver (whose singleton flag reads it) and wspr.callsign_square; drop every silver table and the list and build again in the same order, with the same bronze_through and the same build time (so wspr.silver RULE-5's later-than-the-build test answers alike); the two builds agree by key and value. Building version 2 leaves version 1's rows unchanged by key and value, and with both kept a silver build naming version 2 accepts a callsign only version 1 lists (wspr.silver's cases)"
+    test: "check: from a database holding the bronze inputs only (data_mgmt.gap_register's inputs, which hold this list's), build data_mgmt.gap_register, then version 1, then wspr.wsprdaemon_silver, wspr.silver (whose singleton flag reads it) and wspr.callsign_square; drop every silver table, the register and the list and build again in the same order, with the same register cutoff and snapshot, the same bronze_through and the same build time (so wspr.silver RULE-5's later-than-the-build test answers alike); the two builds agree by key and value. Building version 2 leaves version 1's rows unchanged by key and value, and with both kept a silver build naming version 2 accepts a callsign only version 1 lists (wspr.silver's cases)"
     status: settled
   - id: RULE-2
     title: a transmitter heard from 45 or more squares in one day is a balloon that day
@@ -109,6 +114,6 @@ rules:
 freshness: {expected_lag: "none; a version is made by hand before a full silver rebuild", check: "a production silver build refuses a list_version that doesn't exist, and one with fewer than 100 rows; the known-answer cases build from their own synthetic lists, which the minimum doesn't apply to"}
 reconciliation:
   - {against: wspr.bronze, how: "before a version is frozen, RULE-2 and RULE-3 recomputed from bronze through bronze_through give exactly the version's keys (callsign, flag_reason, flag_date), both ways, and the same daily_squares and total_spots; a version that differs is never frozen"}
-  - {against: "the inputs' completeness", how: "bronze_through is a day both inputs have settled: at least 93 days back (wspr.bronze re-counts its last 93 days, its settle), and every UTC day from WsprDaemon's first through it has a logged spots file that reconciles by wspr.wsprdaemon_silver RULE-1's file test (a logged file of zero rows counts; a day with no logged file stops the freeze). Evidence loaded later changes no frozen version: it reaches silver through the next version and a full rebuild. And a production version is frozen only when every UTC day through bronze_through, old or newly covered, has a reconciliation record that passes: per day, bronze's ids against wspr.live's ids as fetched, both ways, and every difference accounted to the source differences wspr.bronze records (such as SOURCE-17 and SOURCE-18). Nothing records this per day today, so the list's build produces it, kept with the version; a day without a passing record stops the freeze. Every such day also holds at least as many rows as when the previous version was built (each version's build record keeps bronze's rows per day); a day that doesn't stops the freeze. RULE-3 reads a missing locator as telemetry, so a short bronze would list real stations"}
+  - {against: "the inputs' completeness", how: "bronze_through is a day both inputs have settled: at least 93 days back (wspr.bronze re-counts its last 93 days, its settle), and every UTC day from WsprDaemon's first through it has a logged spots file that reconciles by wspr.wsprdaemon_silver RULE-1's file test (a logged file of zero rows counts; a day with no logged file stops the freeze). Evidence loaded later changes no frozen version: it reaches silver through the next version and a full rebuild. And a production version is frozen only when every UTC day through bronze_through, old or newly covered, passes the gap register's per-day WSPR reconciliation record (data_mgmt.gap_register RULE-2: bronze's ids against its inputs exactly, and against wspr.live's ids with only source differences and merge or reject outcomes accounted); a day the record marks partial stops the freeze. The register's WsprDaemon spots intervals (data_mgmt.gap_register RULE-3, which also checks the kept file itself) must hold no partial day through bronze_through either. Each version's build record names the register build it read (its build_id, cutoff and wspr.live snapshot) and keeps that build's per-day records through bronze_through, so the evidence for a frozen version outlives the register's rebuilds. The freeze also reruns that reconciliation against the bronze rows it is freezing, with the same snapshot, and a day whose answer differs from the register's stops the freeze, so a reload between the two can't pass unseen. Every such day also holds at least as many rows as when the previous version was built (each version's build record keeps bronze's rows per day); a day that doesn't stops the freeze. RULE-3 reads a missing locator as telemetry, so a short bronze would list real stations"}
 published:
   none_directly: "Not published: the list holds callsigns. The method is published in this spec and the docs (wspr.balloon_callsigns_v2 OURS-1)."

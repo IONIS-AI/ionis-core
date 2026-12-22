@@ -4,7 +4,7 @@
 table: wspr.bronze
 layer: bronze
 status: active
-changed_in: 5.0.0
+changed_in: 6.0.0
 summary: >-
   Every WSPR spot published by WSPRnet since March 2008: one row per spot, as the source reported
   it. About 13.27 billion rows. Bronze keeps the source's values, garbage included. Curated
@@ -594,6 +594,7 @@ defects:
         flag, never reject: a singleton flag in silver, so genuine rare openings survive; the
         receivers are counted per transmitter, start time, band and mode, after the union with
         WsprDaemon, as wspr.silver RULE-19 defines
+    - {id: SOURCE-24, title: hours with no spots, columns: [timestamp], rows: 0, measured: "the whole table, 2026-12-22: every hour from the first (2008-03-11 22:00) to 2026-12-21 20:00", detail: "42 hours hold no row, in 10 runs (first hour, consecutive hours): 2008-03-12 03 +8, 2008-03-12 13 +8, 2008-03-13 04 +9, 2008-03-14 03 +2, 2008-03-14 06 +3, 2008-03-15 04 +1, 2008-03-16 10 +1, 2008-03-20 07 +1, 2020-04-30 16 +8, 2023-04-20 03 +1. All but two runs are WSPRnet's first nine days", curation: "none: a gap in the record; the gap register holds each hour as a gap (data_mgmt.gap_register RULE-2), never as a band with nothing heard"}
 
 freshness:
   expected_lag: "under 48 hours"
