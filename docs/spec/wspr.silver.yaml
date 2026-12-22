@@ -70,6 +70,9 @@ columns:
   mid_lat: {type: "Nullable(Float32)", unit: degrees, meaning: path midpoint latitude, values: "-90 to 90", empty_means: "not defined for this path: antipodal centres, the same square (azimuth) or a midpoint at a pole (mid_lon, mid_solar_hour) (RULE-13)"}
   mid_lon: {type: "Nullable(Float32)", unit: degrees, meaning: path midpoint longitude, values: "-180 to 180", empty_means: "not defined for this path: antipodal centres, the same square (azimuth) or a midpoint at a pole (mid_lon, mid_solar_hour) (RULE-13)"}
   mid_solar_hour: {type: "Nullable(Float32)", unit: hours, meaning: "local solar time at the midpoint at timestamp", values: "0 to 24", empty_means: "not defined for this path: antipodal centres, the same square (azimuth) or a midpoint at a pole (mid_lon, mid_solar_hour) (RULE-13)"}
+  tx_solar_elevation: {type: Float32, unit: degrees, meaning: "the Sun's geometric elevation at the transmitter's square centre at timestamp (RULE-13, GEOMETRY.md)", values: "-90 to 90"}
+  rx_solar_elevation: {type: Float32, unit: degrees, meaning: "the Sun's geometric elevation at the receiver's square centre at timestamp (RULE-13)", values: "-90 to 90"}
+  mid_solar_elevation: {type: "Nullable(Float32)", unit: degrees, meaning: "the Sun's geometric elevation at the midpoint at timestamp (RULE-13)", values: "-90 to 90", empty_means: "antipodal centres: no midpoint"}
   high_latitude: {type: "Nullable(Bool)", meaning: "a hop control point at 55 degrees geomagnetic or above (RULE-13)", values: true or false, empty_means: "not defined for this path: antipodal centres, the same square (azimuth) or a midpoint at a pole (mid_lon, mid_solar_hour) (RULE-13)"}
   path_class: {type: "Enum: same_square, short, long_possible", meaning: "how the spot may have travelled (RULE-13)", values: one of the three}
   coverage_unknown: {type: Bool, meaning: "minute 0-9 in a month WSPRnet under-reported (RULE-14)", values: true or false}
@@ -236,22 +239,20 @@ rules:
     title: geometry recomputed from the locators
     covers: [wspr.bronze SOURCE-8, wspr.bronze SOURCE-9, wspr.bronze SOURCE-10]
     output: column
-    sets: [distance_km, azimuth, vertex_lat, mid_lat, mid_lon, mid_solar_hour, high_latitude, path_class]
+    sets: [distance_km, azimuth, vertex_lat, mid_lat, mid_lon, mid_solar_hour, tx_solar_elevation, rx_solar_elevation, mid_solar_elevation, high_latitude, path_class]
     detail: >-
-      Bronze's distance and azimuth are not carried. The shared geometry function (D2) computes, from
-      the square centres: distance_km, azimuth 0-359 (360 never occurs), vertex_lat, the midpoint and its local solar time, and
-      high_latitude: the path is split into the fewest equal hops of at most 4,000 km, each hop's
-      control point is its midpoint on the great circle, and the flag is set when any control point's
-      geomagnetic latitude, from the centred dipole of the IGRF for the spot's year, is 55 degrees or
-      more north or south. path_class is same_square
-      when both squares are the same; long_possible when the short path is over
-      4,000 km, the band is 60, 40, 30 or 17 m and the midpoint is within 3 hours of local noon; short
-      otherwise. long_possible is a classification, not proof. Where the two square centres are antipodal
-      (FN42 and OE47), no short path is defined: azimuth, vertex_lat, the midpoint, its solar time and
-      high_latitude are NULL, distance_km is 20,015 and path_class is short. Where they
-      are the same square, azimuth is NULL and the midpoint is the square's centre. Where the midpoint
-      is a pole (FN42 and ON42), mid_lon and mid_solar_hour are NULL and the path is never long_possible
-    test: "fixtures: different squares never give distance 0, near a pole included; a bearing that rounds to 360 is 0; antipodal centres give the NULLs; the same square gives azimuth NULL; FN42 to ON42 gives mid_lat 90 and mid_lon NULL; KP20 to JP90 and QE37 to QC49 are high_latitude, IO91 to IN80 not; same square gives same_square; a 5,000 km 30 m path at midpoint noon is long_possible, at midnight short; distances agree with an independent great-circle implementation"
+      Bronze's distance and azimuth are not carried. Every feature comes from the two square centres
+      and the spot's time by docs/spec/GEOMETRY.md, which gives each one's formula, unit, range and
+      known answers, and is the one definition every source's silver uses: distance_km, azimuth,
+      vertex_lat, the midpoint and its local solar time, the Sun's elevation at both ends and the
+      midpoint, and high_latitude (any hop control point at 55 degrees geomagnetic or more, IGRF-14
+      dipole). path_class is same_square when both squares are the same; long_possible when the short
+      path is over 4,000 km, the band is 60, 40, 30 or 17 m and the midpoint is within 3 hours of local
+      noon; short otherwise. long_possible is a classification, not proof. Antipodal centres (FN42 and
+      OE47) give distance_km 20,015, NULL for every other feature but the end elevations, and path_class
+      short. The same square gives azimuth NULL and the square's centre as midpoint. A midpoint at a pole
+      (FN42 and ON42) has mid_lon and mid_solar_hour NULL and is never long_possible
+    test: "fixtures: different squares never give distance 0, near a pole included; a bearing that rounds to 360 is 0; antipodal centres give the NULLs; the same square gives azimuth NULL; FN42 to ON42 gives mid_lat 90 and mid_lon NULL; KP20 to JP90 and QE37 to QC49 are high_latitude, IO91 to IN80 not; same square gives same_square; a 5,000 km 30 m path at midpoint noon is long_possible, at midnight short; every feature reproduces docs/spec/tests/geometry.cases.yaml"
     credit: "long-path class: Phil VK7JJ; distance between square centres, not points: David Owen G3LRC; high-latitude flag: Pierre Fogal VE3KTB"
     status: settled
   - id: RULE-14

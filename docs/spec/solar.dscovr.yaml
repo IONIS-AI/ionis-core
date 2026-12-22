@@ -121,7 +121,11 @@ defects:
   - id: OURS-2
     title: 66 days with no solar wind
     detail: '2026-07-01 to 2026-09-04: the old feed''s last row is 2026-06-30, the new feed''s first 2026-09-05,
-      and the NCEI archive ends 2026-06-29; no table holds them'
+      and the NCEI archive ends 2026-06-29; no table holds them. NOAA retired its /products/solar-wind/
+      feed (mag-7-day.json and plasma-7-day.json returned 404) and dscovr-ingest failed every 15 minutes
+      from 2026-06-30 until it moved to the RTSW endpoints on 2026-09-05 (ionis-apps 4.0.4); the failure
+      went unseen because the fleet health check was down too. The RTSW endpoints keep about 24 hours,
+      so the gap cannot be fetched again from them'
     fix: fill from NCEI when it publishes them; until then a stated gap
   - id: OURS-3
     title: the feed's responses weren't kept before 2026-12-11

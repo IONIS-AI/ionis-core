@@ -57,6 +57,9 @@ every defect that is neither, every rule that covers a defect no spec has, and e
 all three lists are empty before silver is built (D12). Gold and meta tables are out of its scope,
 because silver reads neither.
 
+**Path geometry and solar features have one definition,** [GEOMETRY.md](GEOMETRY.md), with its known
+answers in `tests/geometry.cases.yaml`; every silver table that places a path uses it.
+
 **Silver is one row per observation, never aggregated.** Aggregation happens only in gold
 (signatures). V22's data threw away what the model later needed (power, station identity, the
 listening record); silver keeps it.

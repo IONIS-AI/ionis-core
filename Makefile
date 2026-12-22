@@ -152,6 +152,9 @@ test: build
 	@# Test 9: every silver rule has its known-answer cases (docs/spec/tests/silver)
 	@printf "[TEST] Silver rule cases... "
 	@python3 docs/spec/cases.py >/dev/null && printf "PASS\n" || { printf "FAIL\n"; exit 1; }
+	@# Test 10: the path geometry and solar features on their known answers (docs/spec/GEOMETRY.md)
+	@printf "[TEST] Geometry known answers... "
+	@python3 docs/spec/geometry.py --check >/dev/null && printf "PASS\n" || { printf "FAIL\n"; exit 1; }
 	@printf "\nAll tests passed.\n"
 
 distclean:
