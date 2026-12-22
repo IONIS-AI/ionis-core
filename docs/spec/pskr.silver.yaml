@@ -111,7 +111,7 @@ rules:
       A capture message is counted once per sq: where the broker delivered one twice (SOURCE-4: 3,708
       after a restart) or two files hold it, the first received is kept (lowest rx, then file_path,
       line_no) and the others are rejected, reason 'repeat delivery'. A collector row identical on all eight fields to another is
-      the same spot written twice (OURS-7: 107,184,072 in 2026-05-09 to 05-12): one is kept, the rest
+      the same spot written twice (OURS-7: 109,044,403, 2026-05-09 19:02 to 05-12 22:13): one is kept, the rest
       rejected, reason 'repeat delivery'. An event line (topic empty) is
       not a message, and a line with a parse_error can't be read: both are rejected and counted. A
       message whose frequency is in no amateur band (the capture keeps every band) is rejected,

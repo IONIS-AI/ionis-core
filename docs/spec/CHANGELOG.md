@@ -14,7 +14,7 @@ falls back to rx where sent as 0, and rx is kept for the gap register; a message
 events, unparsed lines and off-band messages are rejected; squares are the 4-character square of a
 Maidenhead-shaped locator, none imputed; SNR outside -50 to 50 is NULL, the message kept, and V28 reads
 no PSK Reporter SNR; placeholder receivers are flagged. pskr.bronze gains OURS-7, the collector's
-75 hours of every spot written twice (107,184,072 rows, 2026-05-09 to 05-12), counted once in silver;
+75 hours of every spot written twice (109,044,403 rows, 2026-05-09 19:02 to 05-12 22:13), counted once in silver;
 its SOURCE-2 rows are now kept with SNR NULL, not rejected. pskr.capture_bronze OURS-1, 2 and 3 are fixed in
 bronze, OURS-6 has no silver consequence, pskr.bronze OURS-5 is gold's. Uncovered defects fall from 56 to
 42.
