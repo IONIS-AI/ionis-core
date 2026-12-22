@@ -65,14 +65,31 @@ defects:
         their-call-positional, time-z-dropped, time-seconds-dropped, time-digits-cut (the guess),
         time-zero-padded, date-us-format, frequency-fraction-dropped. Upper-casing touches ASCII
         letters only, so other bytes are kept as sent.
-    - {id: OURS-2, title: two files skipped without a record, detail: "an empty log (ww-digi/2019/w6rig.log) and one with no QSO line (cq-ww/2005ph/pu2mxu.log)", fix: "every file is recorded in the load log, these as 0 read and 0 loaded (2.1.0)"}
-    - {id: OURS-3, title: "ham-stats.com publishes its contest totals from this bronze table", detail: "published figures come only from gold tables, without station identifiers (the spec's privacy rule)", fix: "the totals come from a gold table (#67), counting each contact once"}
+      silver: {none: fixed-in-bronze, why: "every change is tagged in patches, which contest.silver carries (its RULE-1)"}
+    - {id: OURS-2, title: two files skipped without a record, detail: "an empty log (ww-digi/2019/w6rig.log) and one with no QSO line (cq-ww/2005ph/pu2mxu.log)", fix: "every file is recorded in the load log, these as 0 read and 0 loaded (2.1.0)", silver: {none: fixed-in-bronze, why: "the load log records both files; they hold no QSO line"}}
+    - {id: OURS-3, title: "ham-stats.com publishes its contest totals from this bronze table", detail: "published figures come only from gold tables, without station identifiers (the spec's privacy rule)", fix: "the totals come from a gold table (#67), counting each contact once", silver: {none: gold-only, why: "published figures are gold's"}}
   source:
-    - {id: SOURCE-1, title: logger clocks outside the contest's year, columns: [timestamp], rows: 538004, curation: "tagged off-declared-year; reject from silver unless the date fits the contest weekend"}
+    - {id: SOURCE-1, title: logger clocks outside the contest's year, columns: [timestamp], rows: 538004, curation: "tagged off-declared-year; rejected unless inside the contest window (contest.silver RULE-2)"}
     - {id: SOURCE-2, title: off-band or WARC frequencies, columns: [band, frequency], rows: 3683, curation: reject from silver}
-    - {id: SOURCE-3, title: non-Cabrillo modes (PK, LS, 100, SSB...), columns: [mode], rows: 1044, curation: "map where the meaning is clear (SSB to PH), else reject"}
+    - {id: SOURCE-3, title: non-Cabrillo modes (PK, LS, 100, SSB...), columns: [mode], rows: 1044, curation: "SSB read as PH, any other rejected (contest.silver RULE-4)"}
     - {id: SOURCE-4, title: lines that can't be read, rows: 785, detail: "kept with the reason (see contest.parse_rejects)", curation: reject from silver}
     - {id: SOURCE-5, title: callsigns holding bytes that aren't valid text, columns: [call_2], rows: 171, curation: reject from silver}
+    - id: SOURCE-6
+      title: QSO lines identical to another
+      rows: 201806
+      measured: "excess over distinct lines on source, timestamp, frequency, mode, both calls, both reports and both exchanges, read lines only, 2026-12-22"
+      detail: >-
+        57,295 of them are in another file of the same source (one log's content in two files, such as
+        R4HQ's 3,272 in IARU-HF 2025), the rest the same line twice in one log. A repeat contact at a
+        different time is not one of these: hams work a station again on purpose, and that is data
+      curation: "counted once in silver (contest.silver RULE-6)"
+    - id: SOURCE-7
+      title: a contact both stations logged is two rows
+      measured: "cq-ww/2020cw, 2026-12-22: 87.5% of its 5,375,760 read lines have a reversed line in another log within 3 minutes"
+      detail: >-
+        Each submitted log holds its own side of a contact, so a count of rows counts a contact once
+        when one station submitted a log and twice when both did
+      curation: "paired in silver (contest.silver RULE-7), so a reader counts each contact once"
 
 freshness: {expected_lag: "none; the archive is reloaded by hand when sponsors publish a year", check: "files loaded equal files in the archive"}
 reconciliation:

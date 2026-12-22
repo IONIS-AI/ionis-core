@@ -45,7 +45,7 @@ columns:
 
 defects:
   ours:
-    - {id: OURS-1, title: a negative claimed score wraps (-1 to 4294967295), columns: [claimed_score], rows: 3, fix: "Nullable(Int64), kept as claimed (2.1.0)"}
+    - {id: OURS-1, title: a negative claimed score wraps (-1 to 4294967295), columns: [claimed_score], rows: 3, fix: "Nullable(Int64), kept as claimed (2.1.0)", silver: {none: fixed-in-bronze, why: "the 3 negative scores are held negative (checked 2026-12-22)"}}
     - id: OURS-2
       title: logs missing, and QSO counts short
       detail: >-
@@ -54,11 +54,12 @@ defects:
         0; it also dropped logs without a CALLSIGN header. 824,859 rows and 386,855,581 QSOs against
         the archive's 824,977 logs and 387,893,061 QSO lines.
       fix: "contest-ingest writes one row per log in the same pass as bronze (2.1.0); sum(qso_count) equals bronze's rows"
-    - {id: OURS-3, title: a one-off script outside the loader, detail: "written once by hand; a reload doesn't refresh it", fix: "contest-ingest writes it (2.1.0)"}
-    - {id: OURS-4, title: no column comments, fix: add them}
-    - {id: OURS-5, title: "ham-stats.com publishes logging-program and category figures from this bronze table", detail: "published figures come only from gold tables, without station identifiers (the spec's privacy rule)", fix: "a gold aggregate with at least 3 logs per figure (#67)"}
+      silver: {none: fixed-in-bronze, why: "sum(qso_count) equals bronze's 397,626,230 rows (checked 2026-12-22)"}
+    - {id: OURS-3, title: a one-off script outside the loader, detail: "written once by hand; a reload doesn't refresh it", fix: "contest-ingest writes it (2.1.0)", silver: {none: fixed-in-bronze, why: "contest-ingest writes it with bronze"}}
+    - {id: OURS-4, title: no column comments, fix: add them, silver: {none: fixed-in-bronze, why: "every column of the live table has a comment (checked 2026-12-22)"}}
+    - {id: OURS-5, title: "ham-stats.com publishes logging-program and category figures from this bronze table", detail: "published figures come only from gold tables, without station identifiers (the spec's privacy rule)", fix: "a gold aggregate with at least 3 logs per figure (#67)", silver: {none: gold-only, why: "published figures are gold's"}}
   source:
-    - {id: SOURCE-1, title: logs with no CONTEST header, columns: [contest], rows: 5, curation: "take the contest from the archive directory"}
+    - {id: SOURCE-1, title: logs with no CONTEST header, columns: [contest], rows: 5, curation: "take the contest from the archive directory", silver: {none: no-silver-consequence, why: "contest.silver takes the contest from the archive directory, as bronze does"}}
 
 freshness: {expected_lag: as contest.bronze, check: "sum(qso_count) equals contest.bronze's rows"}
 reconciliation:

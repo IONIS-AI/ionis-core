@@ -23,6 +23,7 @@ writer:
 
 consumers:
   - {name: RBN and contest signature builds, use: "places skimmers and stations by callsign, with square_count and top_share to judge it, once each moves from wspr.callsign_grid; a silver table that reads this one names it in its own derived_from and is built after it"}
+  - {name: contest.silver, use: "a station's square where the log's exchange gives none (its RULE-7)"}
   - {name: rbn.silver, use: "the skimmer's and the spotted station's squares, with top_share (its RULE-7); rbn.dxpedition_paths takes them from there"}
 
 planned:

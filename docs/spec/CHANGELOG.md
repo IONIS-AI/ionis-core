@@ -6,6 +6,20 @@ rule changes.
 
 ## Unreleased
 
+contest.silver, rewritten (D11, M9). Minor: eight rules over contest.bronze. Unreadable lines are
+rejected and every row keeps its bronze file, line and patches; a QSO outside its contest's 72-hour
+window (from the day before the busiest day) is a logger clock and is rejected, off-year rows included,
+no date corrected; only the six contest bands; Cabrillo modes, SSB read as PH; callsigns tested as in
+rbn.silver; a line identical to another is counted once (KI7MT's
+exact-duplicate rule, kept; new contest.bronze SOURCE-6, 201,806 rows); the two logs of one contact
+(new contest.bronze SOURCE-7) are paired within 3 minutes (qso_pair_id, is_confirmed); squares
+come from the digi exchange (rst field first, then the exchange field) or WSPR (with top_share), never invented; a busiest-day tie goes to the earlier day. No SNR.
+contest.bronze OURS-1 and 2 and contest.log_metadata OURS-1 to 4 are fixed in bronze; log_metadata
+SOURCE-1 has no silver consequence; the ham-stats.com defects are gold's. The spec is now planned: the
+installed 12-column table is replaced when this build and its DDL ship together, so contest.silver leaves
+expected-schema.tsv and its own OURS-1 and 2, defects of the old table, leave the ledger. Uncovered
+defects fall from 42 to 26 (14 covered or disposed of, those 2 gone).
+
 pskr.silver, rewritten (D21, M9). Minor: seven rules over both eras. The seam is 2026-09-26
 14:12:00 by report time: pskr.bronze owns the messages before it, pskr.capture_bronze those from it on,
 so no message is in both; the two share one clock (every collector row of 14:15 to 14:20 matches a
