@@ -5,14 +5,14 @@
 table: wspr.silver
 layer: silver
 status: planned
-changed_in: 4.0.1
+changed_in: 6.0.0
 summary: >-
   Every WSPR spot from wspr.bronze (the WSPRnet archive and wspr.live) that's a real observation, one
   row per spot, cleaned and flagged but never aggregated: the curated layer every WSPR signature and
   figure is built from. Not built yet. Rows that aren't real spots (telemetry, impossible values) are
   rejected and counted per rule; rows that could be real but are unusual (singletons, long path,
   re-uploads, several reports of one transmission) are kept and flagged. WsprDaemon's spots have their
-  own silver table and join this one by the WSPR/WsprDaemon join; the trials (decoded, not decoded,
+  own silver table and join this one by the WSPR/WsprDaemon join (wspr.wsprdaemon_link); the trials (decoded, not decoded,
   unknown) are the opportunity table's, never rows here.
 
 derived_from:
@@ -28,7 +28,7 @@ writer:
 consumers:
   - {name: WSPR signature build (v2), use: "the only input to wspr.signatures_v2"}
   - {name: IONIS model training (V28), use: "Tier B spots and the WSPR side of the extract (E2)"}
-  - {name: the WSPR/WsprDaemon join, use: "the reporting view (one row per transmission at a receiver name) and its flags"}
+  - {name: wspr.wsprdaemon_link, use: "the reporting view (one row per transmission at a receiver name) and its flags"}
   - {name: the opportunity table, use: "never the reporting view for trials (they are per WsprDaemon device); reads mode, coverage_unknown, placeholder and multi-field flags and crowding"}
   - {name: ham-stats.com, use: "public WSPR figures, instead of bronze"}
 
@@ -336,14 +336,15 @@ rules:
     flag_column: is_singleton
     detail: >-
       is_singleton is set when, in the reporting view united with WsprDaemon's silver spots (matched as
-      the WSPR/WsprDaemon join defines), exactly one receiver decoded this transmission: transmitter,
+      wspr.wsprdaemon_link defines), exactly one receiver decoded this transmission: transmitter,
       start time (timestamp, not the 2-minute cycle, which two accepted grids can share), band and
-      mode. Receivers are counted by name, and only those that are one station: a placeholder_receiver
+      mode, compatible as wspr.wsprdaemon_link RULE-2 defines (a pre-2023 code 1 report and a
+      WsprDaemon FST4W-120 decode are one transmission). Receivers are counted by name, and only those that are one station: a placeholder_receiver
       or receiver_multi_field report is no receiver count (SOURCE-22), and its own row has is_singleton
       NULL. Flag only: a genuine rare opening survives. A WsprDaemon-only decode by a second receiver
       clears it. WsprDaemon's spots arrive eight days late, so a day's singleton flags are recomputed
       whenever WsprDaemon's silver spots for that day arrive or change
-    test: "fixtures: one receiver only gives a singleton; a second WSPRnet receiver clears it; a second receiver only in WsprDaemon clears it; an ambiguous code 1 at :14 and one at :15 are two transmissions; K1ABC with N0CALL leaves K1ABC a singleton and N0CALL NULL"
+    test: "fixtures: one receiver only gives a singleton; a second WSPRnet receiver clears it; a second receiver only in WsprDaemon clears it; so does a WsprDaemon FST4W-120 decode beside a pre-2023 code 1 report; an ambiguous code 1 at :14 and one at :15 are two transmissions; K1ABC with N0CALL leaves K1ABC a singleton and N0CALL NULL"
     status: settled
   - id: RULE-20
     title: crowding counted after the collapse
