@@ -6,6 +6,28 @@ rule changes.
 
 ## Unreleased
 
+data_mgmt.gap_register, new (D16, M3). Minor: a planned silver table of intervals [start, end) per
+feed and substream (WSPR, WsprDaemon spots and noise, RBN, both PSK Reporter collectors, DSCOVR), each
+observed, gap or partial, with reason, evidence, boundary precision and time basis. Built first,
+from bronze and the load logs; it makes the per-day WSPR reconciliation that wspr.balloon_list's
+freeze now reads. WSPR's minutes 0-9 depletion (D8) is its own substream and applies to readers of
+wspr.silver only. The PSK Reporter capture's gaps are measured on receive time and sequence numbers;
+the legacy collector's stalls enter as their defects record them, since stray spot times fall inside
+them. Every recorded gap window is in it with its hours; an idle receiver is not an entry. It covers
+13 defects the ledger held uncovered, and the new SOURCE-24; uncovered defects fall from 89 to 76.
+
+wspr.bronze SOURCE-24, new. Minor: 42 hours with no spots, in 10 runs (the whole table, 2026-12-22),
+all but two in WSPRnet's first nine days.
+
+wspr.balloon_list, wspr.wsprdaemon_silver, wspr.wsprdaemon_noise_silver: read the register. Minor:
+the list's freeze reads the register's per-day WSPR reconciliation and WsprDaemon spots intervals
+and reruns the reconciliation against the rows it freezes; each version's build record names the
+register build. The WsprDaemon silver tables build a day only when the named register build covers
+it and doesn't mark it partial.
+
+wspr.wsprdaemon_ingest_log: a known limit recorded. Patch: the log keeps no content hash, so a
+refetched file of the same size and footer count but other rows is not detected.
+
 wspr.balloon_list and wspr.callsign_square, new (M4). Minor: two planned silver tables that
 replace wspr.balloon_callsigns_v2 and wspr.callsign_grid and break the circle between them and silver.
 The build order is now wspr.bronze, then the balloon list, then wspr.silver and

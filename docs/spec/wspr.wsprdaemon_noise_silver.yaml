@@ -14,7 +14,7 @@ summary: >-
   A receiver here is the one wspr.wsprdaemon_silver names: site is its rx_sign, receiver its rx_id.
 
 derived_from:
-  tables: [wspr.wsprdaemon_noise, wspr.wsprdaemon_ingest_log]
+  tables: [wspr.wsprdaemon_noise, wspr.wsprdaemon_ingest_log, data_mgmt.gap_register]
   reproducible: yes; rebuilt from wspr.wsprdaemon_noise and its load records (which days are built, RULE-1)
 
 writer:
@@ -53,12 +53,13 @@ rules:
     covers: [wspr.wsprdaemon_noise SOURCE-1, wspr.wsprdaemon_noise SOURCE-2]
     output: order
     detail: >-
-      As wspr.wsprdaemon_silver RULE-1: silver reads bronze as it stands at the build, a day is built
+      As wspr.wsprdaemon_silver RULE-1 (the gap register's wsprdaemon_noise intervals included: a day
+      is built only when the register build it names covers it, not partial): silver reads bronze as it stands at the build, a day is built
       only when its file reconciles, by the same test (bronze's current count for the file_path equal
       to row_count and rows_read of its latest load record, rejects empty, and no row's ingested_at after that record's loaded_at) (a day that doesn't is left
       out and recorded as partial in the gap register, so it is never listening evidence), a day is final
       once loaded unless a -refetch or -refetch -consensus replaces its file (SOURCE-1, SOURCE-2), and
-      an incremental run rebuilds every day whose bronze rows or load record changed since the run before
+      an incremental run rebuilds every day whose bronze rows, load record or gap-register state changed since the run before
     test: "fixture: a bronze day replaced by a refetch with one more row changes silver's day by that row; a day not replaced is unchanged"
     status: settled
   - id: RULE-2
@@ -164,7 +165,7 @@ defects:
   ours: []
   source: []
 
-freshness: {expected_lag: "as wspr.wsprdaemon_noise (8 days), plus the curation run", check: "the newest day the build processed (by its build record, so a day with no surviving rows counts) equals the newest bronze day whose load record reconciles (RULE-1); a newer day left out is in the gap register as partial"}
+freshness: {expected_lag: "as wspr.wsprdaemon_noise (8 days), plus the curation run", check: "the newest day the build processed (by its build record, so a day with no surviving rows counts) equals the newest bronze day whose load record reconciles and that the gap register build it names covers and doesn't mark partial (RULE-1); a newer day left out is in the gap register as partial"}
 reconciliation:
   - {against: wspr.wsprdaemon_noise, how: "on every day built (its load record reconciles, RULE-1), silver rows plus rejected rows (per rule) equal bronze rows, by bronze's key (time, site, receiver, band label): each bronze row is in silver or in exactly one rule's rejects. A day left out is counted apart, with its bronze rows, as partial in the gap register"}
 published:

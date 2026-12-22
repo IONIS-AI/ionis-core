@@ -17,7 +17,7 @@ summary: >-
   (rx_sign, rx_id).
 
 derived_from:
-  tables: [wspr.wsprdaemon_raw, wspr.wsprdaemon_ingest_log, wspr.balloon_list]
+  tables: [wspr.wsprdaemon_raw, wspr.wsprdaemon_ingest_log, wspr.balloon_list, data_mgmt.gap_register]
   reproducible: >-
     yes; rebuilt from wspr.wsprdaemon_raw, its load records (which days are built, RULE-1) and the frozen version of the balloon list wspr.silver's
     RULE-8 names, the same version for both tables in one build
@@ -95,7 +95,9 @@ rules:
     output: order
     detail: >-
       Silver reads wspr.wsprdaemon_raw as it stands at the build and never patches a spot bronze
-      lacks. A day is built only when its file reconciles: bronze's current row count for that file_path
+      lacks. A day is built only when the gap register build it names covers it and marks it observed for
+      wsprdaemon_spots (data_mgmt.gap_register RULE-3, which also checks the kept file itself), and a change in that state
+      rebuilds the day. A day is built only when its file reconciles: bronze's current row count for that file_path
       equals both row_count and rows_read of its latest record in wspr.wsprdaemon_ingest_log, whose
       rejects is empty, as the
       bronze checks' first check tests, and no bronze row of that file is newer than that record (no
@@ -306,7 +308,7 @@ defects:
   ours: []
   source: []
 
-freshness: {expected_lag: "as wspr.wsprdaemon_raw (8 days), plus the curation run", check: "the newest day the build processed (by its build record, so a day with no surviving rows counts) equals the newest bronze day whose load record reconciles (RULE-1); a newer day left out is in the gap register as partial"}
+freshness: {expected_lag: "as wspr.wsprdaemon_raw (8 days), plus the curation run", check: "the newest day the build processed (by its build record, so a day with no surviving rows counts) equals the newest bronze day whose load record reconciles and that the gap register build it names covers and doesn't mark partial (RULE-1); a newer day left out is in the gap register as partial"}
 reconciliation:
   - {against: wspr.wsprdaemon_raw, how: "on every day built (its load record reconciles, RULE-1), silver rows plus rejected rows (per rule) equal bronze rows, by bronze's key (time, rx_sign, rx_id, tx_sign, wd_band), which silver keeps (RULE-13), never by spot_id, a 64-bit hash that 4 billion rows may repeat: each bronze row is in silver or in exactly one rule's rejects, the first rule in order that rejects it. A day left out is counted apart, with its bronze rows, as partial in the gap register"}
 published:
