@@ -13,7 +13,7 @@ summary: >-
   WsprDaemon's own fields the model needs (dt, both noise measures, the decoder figures, the overload
   count) are kept per spot. Its minute 0-9 spots stay here, tagged by this table, and never enter
   wspr.bronze or wspr.silver (D8). FST4W is its own set of modes, never pooled into WSPR-2. It joins
-  wspr.silver by the WSPR/WsprDaemon join, and links to wspr.wsprdaemon_noise_silver by
+  wspr.silver by the WSPR/WsprDaemon join (wspr.wsprdaemon_link), and links to wspr.wsprdaemon_noise_silver by
   (rx_sign, rx_id).
 
 derived_from:
@@ -27,7 +27,7 @@ writer:
   today: []
 
 consumers:
-  - {name: the WSPR/WsprDaemon join, use: "WsprDaemon's per-spot fields attached to the one WSPR row (D4)"}
+  - {name: wspr.wsprdaemon_link, use: "WsprDaemon's per-spot fields attached to the one WSPR row (D4)"}
   - {name: wspr.silver, use: "the singleton flag only (wspr.silver RULE-19): a WsprDaemon-only decode by a second receiver clears it"}
   - {name: the opportunity table, use: "the decodes of each WsprDaemon receiver (D5), with the noise table"}
   - {name: IONIS model training (V28), use: "through the join and the opportunity table (E2), never directly"}

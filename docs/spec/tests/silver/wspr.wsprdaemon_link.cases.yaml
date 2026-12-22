@@ -1,0 +1,32 @@
+# Known-answer cases for wspr.wsprdaemon_link's rules (docs/spec/wspr.wsprdaemon_link.yaml). Each case
+# gives silver rows of both inputs: `side: wspr` rows are wspr.silver rows (differences from `base_wspr`;
+# id is spot_id) and `side: wd` rows are wspr.wsprdaemon_silver rows (differences from `base_wd`; id is
+# a label for the row's key). An expectation names a WsprDaemon row and its link, spot_id and
+# link_by_rule, or a WSPR row and `wspr_only` (true: no selected link names it). Optional per case:
+# `shuffled` (true: the build reads the rows in reverse order, and must give the same result).
+# docs/spec/cases.py checks that every rule has its cases; the join's build runs them as its tests.
+table: wspr.wsprdaemon_link
+base_wspr: {side: wspr, timestamp: '2025-06-01 12:00:00', tx_call: G3ABC, rx_call: K1ABC, band: 107, mode: WSPR-2, mode_ambiguous: false, frequency_hz: 14097100, snr: -10, in_reporting_view: true, placeholder_receiver: false, receiver_multi_field: false}
+base_wd: {side: wd, time: '2025-06-01 12:00:00', tx_call: G3ABC, tx_sign: G3ABC, rx_sign: K1ABC, rx_id: KIWI_0, band: 107, wd_band: 20, mode: WSPR-2, mode_ambiguous: false, frequency_hz: 14097100, snr: -10}
+cases:
+  - {rule: RULE-1, name: both identities hold and shuffled input gives the same links, fires: true, shuffled: true, rows: [{id: 1}, {id: 2, tx_call: F5XYZ}, {id: d1, rx_id: KIWI_1, snr: -12}, {id: d2, rx_id: KIWI_0, snr: -14}, {id: d3, tx_call: DL1AA, tx_sign: DL1AA}], expect: [{id: d1, link: other_linked, spot_id: 1}, {id: d2, link: selected, spot_id: 1, link_by_rule: true}, {id: d3, link: unlinked, spot_id: null}, {id: 2, wspr_only: true}]}
+  - {rule: RULE-1, name: a reporting group's other member is never linked, fires: true, rows: [{id: 1}, {id: 2, in_reporting_view: false, frequency_hz: 14097150, snr: -20}, {id: d1, frequency_hz: 14097150, snr: -20}], expect: [{id: d1, link: selected, spot_id: 1, link_by_rule: true}]}
+  - {rule: RULE-2, name: equal on every part links, fires: true, rows: [{id: 1}, {id: d1}], expect: [{id: d1, link: selected, spot_id: 1}]}
+  - {rule: RULE-2, name: a WsprDaemon-form site name is unlinked, fires: false, rows: [{id: 1, rx_call: W7WKR-2}, {id: d1, rx_sign: w7wkr-2}], expect: [{id: d1, link: unlinked, spot_id: null}, {id: 1, wspr_only: true}]}
+  - {rule: RULE-2, name: two minutes apart is unlinked, fires: false, rows: [{id: 1}, {id: d1, time: '2025-06-01 12:02:00'}], expect: [{id: d1, link: unlinked, spot_id: null}]}
+  - {rule: RULE-2, name: "band from frequency, whatever WsprDaemon's served band says", fires: true, rows: [{id: 1}, {id: d1, wd_band: 14}], expect: [{id: d1, link: selected, spot_id: 1}]}
+  - {rule: RULE-2, name: an ambiguous WSPR code 1 links to WsprDaemon FST4W-120, fires: true, rows: [{id: 1, timestamp: '2022-06-01 12:00:00', code: 1, mode_ambiguous: true}, {id: d1, time: '2022-06-01 12:00:00', mode: FST4W-120}], expect: [{id: d1, link: selected, spot_id: 1}]}
+  - {rule: RULE-2, name: "two reporting-view rows in a key, the one of equal mode", fires: true, rows: [{id: 1, timestamp: '2022-06-01 12:00:00', code: 1, mode_ambiguous: true}, {id: 2, timestamp: '2022-06-01 12:00:00', mode: FST4W-120}, {id: d1, time: '2022-06-01 12:00:00', mode: FST4W-120}], expect: [{id: d1, link: selected, spot_id: 2}, {id: 1, wspr_only: true}]}
+  - {rule: RULE-2, name: a decoder-mismatch ambiguity links no other mode, fires: false, rows: [{id: 1}, {id: d1, mode: FST4W-300, mode_ambiguous: true}], expect: [{id: d1, link: unlinked, spot_id: null}]}
+  - {rule: RULE-2, name: a multi-field name is never linked, fires: false, rows: [{id: 1, receiver_multi_field: true}, {id: d1}], expect: [{id: d1, link: unlinked, spot_id: null}]}
+  - {rule: RULE-2, name: WSPR-2 against FST4W-300 is unlinked, fires: false, rows: [{id: 1}, {id: d1, mode: FST4W-300}], expect: [{id: d1, link: unlinked, spot_id: null}]}
+  - {rule: RULE-3, name: "one receiver, exact match", fires: true, rows: [{id: 1}, {id: d1}], expect: [{id: d1, link: selected, spot_id: 1, link_by_rule: false}]}
+  - {rule: RULE-3, name: "two receivers, one exact match is selected", fires: true, rows: [{id: 1}, {id: d1, rx_id: KIWI_0, snr: -14}, {id: d2, rx_id: KIWI_1}], expect: [{id: d2, link: selected, spot_id: 1, link_by_rule: false}, {id: d1, link: other_linked, spot_id: 1, link_by_rule: false}]}
+  - {rule: RULE-3, name: "two receivers, no exact match, the lower rx_id by rule even when weaker", fires: true, rows: [{id: 1}, {id: d1, rx_id: KIWI_1, snr: -8}, {id: d2, rx_id: KIWI_0, snr: -15}], expect: [{id: d2, link: selected, spot_id: 1, link_by_rule: true}, {id: d1, link: other_linked, spot_id: 1, link_by_rule: false}]}
+  - {rule: RULE-3, name: WsprDaemon's truncated frequency 1 Hz below is exact, fires: true, rows: [{id: 1}, {id: d1, frequency_hz: 14097099}], expect: [{id: d1, link: selected, spot_id: 1, link_by_rule: false}]}
+  - {rule: RULE-3, name: 2 Hz below falls to the rule, fires: true, rows: [{id: 1}, {id: d1, frequency_hz: 14097098}], expect: [{id: d1, link: selected, spot_id: 1, link_by_rule: true}]}
+  - {rule: RULE-3, name: two equal exact matches fall to the rule, fires: true, rows: [{id: 1}, {id: d1, rx_id: KIWI_1}, {id: d2, rx_id: KIWI_0}], expect: [{id: d2, link: selected, spot_id: 1, link_by_rule: true}, {id: d1, link: other_linked, spot_id: 1}]}
+  - {rule: RULE-3, name: "two rows of one receiver differing only in wd_band select the lower, whatever the order", fires: true, shuffled: true, rows: [{id: 1, snr: -20}, {id: d1, wd_band: 40, snr: -12}, {id: d2, wd_band: 7, snr: -14}], expect: [{id: d2, link: selected, spot_id: 1, link_by_rule: true}, {id: d1, link: other_linked, spot_id: 1}]}
+  - {rule: RULE-3, name: "two equal exact matches beside a lower non-matching rx_id, the lower exact one", fires: true, rows: [{id: 1}, {id: d0, rx_id: KIWI_0, snr: -14}, {id: d1, rx_id: KIWI_1}, {id: d2, rx_id: KIWI_2}], expect: [{id: d1, link: selected, spot_id: 1, link_by_rule: true}, {id: d0, link: other_linked, spot_id: 1}, {id: d2, link: other_linked, spot_id: 1}]}
+  - {rule: RULE-3, name: a WSPR row held only to the MHz falls to the rule, fires: true, rows: [{id: 1, frequency_hz: null}, {id: d1}], expect: [{id: d1, link: selected, spot_id: 1, link_by_rule: true}]}
+  - {rule: RULE-3, name: no WSPR row in the key leaves nothing to select, fires: false, rows: [{id: 1, rx_call: N0XYZ}, {id: d1}], expect: [{id: d1, link: unlinked, spot_id: null, link_by_rule: false}]}

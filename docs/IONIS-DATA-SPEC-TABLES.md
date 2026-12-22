@@ -72,6 +72,7 @@ they hold no observations.
 | [`wspr.callsign_grid`](#wsprcallsign_grid) | silver | active |
 | [`wspr.callsign_square`](#wsprcallsign_square) | silver | planned |
 | [`wspr.silver`](#wsprsilver) | silver | planned |
+| [`wspr.wsprdaemon_link`](#wsprwsprdaemon_link) | silver | planned |
 | [`wspr.wsprdaemon_noise_silver`](#wsprwsprdaemon_noise_silver) | silver | planned |
 | [`wspr.wsprdaemon_silver`](#wsprwsprdaemon_silver) | silver | planned |
 | [`wspr.gold_continuous`](#wsprgold_continuous) | gold | retired |
@@ -4388,9 +4389,9 @@ Not published: it holds callsigns.
 
 ## `wspr.silver`
 
-**Layer:** silver · **Status:** planned · **Changed in:** 4.0.1
+**Layer:** silver · **Status:** planned · **Changed in:** 6.0.0
 
-Every WSPR spot from wspr.bronze (the WSPRnet archive and wspr.live) that's a real observation, one row per spot, cleaned and flagged but never aggregated: the curated layer every WSPR signature and figure is built from. Not built yet. Rows that aren't real spots (telemetry, impossible values) are rejected and counted per rule; rows that could be real but are unusual (singletons, long path, re-uploads, several reports of one transmission) are kept and flagged. WsprDaemon's spots have their own silver table and join this one by the WSPR/WsprDaemon join; the trials (decoded, not decoded, unknown) are the opportunity table's, never rows here.
+Every WSPR spot from wspr.bronze (the WSPRnet archive and wspr.live) that's a real observation, one row per spot, cleaned and flagged but never aggregated: the curated layer every WSPR signature and figure is built from. Not built yet. Rows that aren't real spots (telemetry, impossible values) are rejected and counted per rule; rows that could be real but are unusual (singletons, long path, re-uploads, several reports of one transmission) are kept and flagged. WsprDaemon's spots have their own silver table and join this one by the WSPR/WsprDaemon join (wspr.wsprdaemon_link); the trials (decoded, not decoded, unknown) are the opportunity table's, never rows here.
 
 ### Planned (not built yet)
 
@@ -4416,7 +4417,7 @@ one curation program, built to these rules, from bronze only
 |---|---|
 | WSPR signature build (v2) | the only input to wspr.signatures_v2 |
 | IONIS model training (V28) | Tier B spots and the WSPR side of the extract (E2) |
-| the WSPR/WsprDaemon join | the reporting view (one row per transmission at a receiver name) and its flags |
+| wspr.wsprdaemon_link | the reporting view (one row per transmission at a receiver name) and its flags |
 | the opportunity table | never the reporting view for trials (they are per WsprDaemon device); reads mode, coverage_unknown, placeholder and multi-field flags and crowding |
 | ham-stats.com | public WSPR figures, instead of bronze |
 
@@ -4496,7 +4497,7 @@ one curation program, built to these rules, from bronze only
 | RULE-16 | **one receiver name in two or more non-adjacent fields in one hour.** receiver_multi_field is set on every row of a receiver name that, within one UTC hour, reports from two or more Maidenhead fields that are not adjacent (fields are adjacent when their longitude letters differ by at most 1, counting R and A as neighbours, and their latitude letters by at most 1). Flag only: the row stays, but gets no station code (D17). Approved by KI7MT 2026-12-21; it finds unlisted names that are many stations, as SOURCE-22's generic names were found | wspr.bronze SOURCE-22 | flag | fixtures: one name in FN and JO in one hour flagged; in FN and FO (adjacent) not; in FN at 10:58 and JO at 11:00 not |  | settled |
 | RULE-17 | **re-uploads flagged; the deduplicated view keeps the lowest id.** Rows sharing (reporter, callsign, timestamp, frequency, snr), taken from bronze's values, and the same code, are one spot (the code keeps two modes from ever being one spot; SOURCE-14's figure is on the five fields); every row but the lowest id has is_reupload set, and the deduplicated view drops them. A placeholder receiver (RULE-15), or a name flagged receiver_multi_field (RULE-16) in that hour, is never one station, so its rows are never re-uploads of each other. An 'MHz' row's frequency is whole MHz, so a match involving one is counted apart as uncertain and not flagged (D12 review, must-fix 6). Conservation: rows in = rows out + re-uploads, by the key | wspr.bronze SOURCE-14 | flag | fixtures: three rows equal on the five fields give one kept (lowest id) and two flagged; equal but for SNR, none flagged; equal but for code, none flagged; two N0CALL rows equal on the five fields, none flagged; two 'MHz' rows equal on the five fields counted as uncertain |  | settled |
 | RULE-18 | **the reporting view, one row per transmission at one receiver name.** In every era, the rows RULE-17 keeps that share (timestamp, reporter, callsign, band, mode) are one reporting group; in_reporting_view is set on the lowest id, WSPRnet's own rule since 2022-03-15. No row is deleted. Every row of the group carries group_id (the lowest id), group_n, group_freq_spread_hz, group_snr_min and _max and group_versions; the kept row also carries group_members. A re-upload (RULE-17) is no member: it takes the group values of the row it repeats, with in_reporting_view false. alias_suspect is set where group_n is 3 or more and the spread is over 50 Hz. A placeholder receiver (RULE-15), or a name flagged receiver_multi_field (RULE-16) in that hour, is never a site: its rows each form their own group. Trials are built per receiving device (WsprDaemon's rx_id), never from this view. A fixed-hash choice of kept row is a V28 sensitivity check, not this rule | wspr.bronze SOURCE-23 | flag | fixtures: two rows 5 Hz apart give one kept, group_n 2; three rows over 200 Hz give alias_suspect; two N0CALL rows of one transmission are both kept, group_n 1 each; a WSPR-2 and an FST4W-300 row of one transmitter and cycle are two groups | wspr.rocks (Phil VK7JJ) | settled |
-| RULE-19 | **singletons flagged after the WSPR and WsprDaemon union.** is_singleton is set when, in the reporting view united with WsprDaemon's silver spots (matched as the WSPR/WsprDaemon join defines), exactly one receiver decoded this transmission: transmitter, start time (timestamp, not the 2-minute cycle, which two accepted grids can share), band and mode. Receivers are counted by name, and only those that are one station: a placeholder_receiver or receiver_multi_field report is no receiver count (SOURCE-22), and its own row has is_singleton NULL. Flag only: a genuine rare opening survives. A WsprDaemon-only decode by a second receiver clears it. WsprDaemon's spots arrive eight days late, so a day's singleton flags are recomputed whenever WsprDaemon's silver spots for that day arrive or change | wspr.bronze SOURCE-16 | flag | fixtures: one receiver only gives a singleton; a second WSPRnet receiver clears it; a second receiver only in WsprDaemon clears it; an ambiguous code 1 at :14 and one at :15 are two transmissions; K1ABC with N0CALL leaves K1ABC a singleton and N0CALL NULL |  | settled |
+| RULE-19 | **singletons flagged after the WSPR and WsprDaemon union.** is_singleton is set when, in the reporting view united with WsprDaemon's silver spots (matched as wspr.wsprdaemon_link defines), exactly one receiver decoded this transmission: transmitter, start time (timestamp, not the 2-minute cycle, which two accepted grids can share), band and mode, compatible as wspr.wsprdaemon_link RULE-2 defines (a pre-2023 code 1 report and a WsprDaemon FST4W-120 decode are one transmission). Receivers are counted by name, and only those that are one station: a placeholder_receiver or receiver_multi_field report is no receiver count (SOURCE-22), and its own row has is_singleton NULL. Flag only: a genuine rare opening survives. A WsprDaemon-only decode by a second receiver clears it. WsprDaemon's spots arrive eight days late, so a day's singleton flags are recomputed whenever WsprDaemon's silver spots for that day arrive or change | wspr.bronze SOURCE-16 | flag | fixtures: one receiver only gives a singleton; a second WSPRnet receiver clears it; a second receiver only in WsprDaemon clears it; so does a WsprDaemon FST4W-120 decode beside a pre-2023 code 1 report; an ambiguous code 1 at :14 and one at :15 are two transmissions; K1ABC with N0CALL leaves K1ABC a singleton and N0CALL NULL |  | settled |
 | RULE-20 | **crowding counted after the collapse.** crowding is the number of reporting-view rows at this receiver name, band and cycle, so several reports of one transmission count once. It is NULL where the name is not one station: placeholder_receiver or receiver_multi_field rows, whose decodes belong to receivers that can't be told apart | wspr.bronze SOURCE-23 | column | fixtures: two transmitters decoded once each and one decoded three times at one receiver in one cycle give crowding 3; an N0CALL row gives NULL |  | settled |
 
 ### Freshness
@@ -4511,6 +4512,77 @@ one curation program, built to these rules, from bronze only
 ### Published
 
 Not published itself; ham-stats.com's WSPR figures move here from bronze.
+
+## `wspr.wsprdaemon_link`
+
+**Layer:** silver · **Status:** planned · **Changed in:** 6.0.0
+
+The WSPR/WsprDaemon join: one row per WsprDaemon silver spot, saying which WSPR row of wspr.silver's reporting view it is the same decode as. A WsprDaemon site runs several receivers under the one name WSPRnet shows, so one WSPR row can have several WsprDaemon rows; exactly one is selected, and its per-spot fields (rx_id, dt, noise, decoder figures) are the ones attached to that WSPR row. The others are counted, never a second WSPR row. Not built yet.
+
+### Planned (not built yet)
+
+The fix package builds to this:
+
+- one row per wspr.wsprdaemon_silver row, by that table's key; a WSPR row with no selected link has no row here and is WSPR-only
+- never chosen by signal strength. link_by_rule says the selected receiver may not be the one WSPRnet reports; an exact pair has equal SNR by construction, so the links never measure SNR agreement between the sources
+- the site name is matched exactly; a mapping from WsprDaemon's own name forms (wspr.wsprdaemon_raw SOURCE-20) to WSPRnet reporters is a later item, from shared-spot evidence
+
+### Derived from
+
+- Tables: `wspr.silver`, `wspr.wsprdaemon_silver`
+
+**Reproducible:** yes; rebuilt from the two silver tables, per UTC day
+
+### Writer
+
+the curation program that builds wspr.silver and wspr.wsprdaemon_silver, after both, before wspr.silver's singleton flag (RULE-1)
+
+### Consumers
+
+| Consumer | Use |
+|---|---|
+| wspr.silver | RULE-19's singleton flag counts a WsprDaemon decode once, by this table |
+| IONIS model training (V28) | WsprDaemon's per-spot fields attached to the WSPR row of each selected link (E2); a WSPR row with no selected link gets NULL for them, never 0 (D10) |
+| the opportunity table | which WsprDaemon decodes are WSPR's too, so a decode is in Tier A or Tier B, never both (M5, D5) |
+
+### Storage
+
+MergeTree, partitioned by `toYYYYMM(time)`, ordered by `(time, rx_sign, rx_id, tx_sign, wd_band)`. 
+
+### Columns
+
+| Column | Type | Unit | Meaning | Values | Empty / zero means | Checked against source |
+|---|---|---|---|---|---|---|
+| `time` | DateTime | UTC | wspr.wsprdaemon_silver time: part of its key | as that table |  |  |
+| `rx_sign` | String |  | wspr.wsprdaemon_silver rx_sign: part of its key | as that table |  |  |
+| `rx_id` | String |  | wspr.wsprdaemon_silver rx_id: part of its key | as that table |  |  |
+| `tx_sign` | String |  | wspr.wsprdaemon_silver tx_sign: part of its key | as that table |  |  |
+| `wd_band` | Int16 |  | wspr.wsprdaemon_silver wd_band: part of its key | as that table |  |  |
+| `link` | Enum: selected, other_linked, unlinked |  | selected: this row's fields attach to spot_id's WSPR row; other_linked: another receiver's row was selected for its key (RULE-3); unlinked: no WSPR row shares its key (RULE-2) | one of the three |  |  |
+| `spot_id` | Nullable(UInt64) |  | the wspr.silver spot_id it links to: the selected row's, the same for other_linked rows | a wspr.silver spot_id with in_reporting_view true | unlinked (D10: never 0) |  |
+| `link_by_rule` | Bool |  | selected by the fallback (lowest rx_id), not by a unique exact frequency and SNR match, so its SNR may not be the one WSPRnet reports (RULE-3) | true only on selected rows |  |  |
+
+### Silver rules
+
+| Id | Rule | Covers | Output | Test | Credit | Status |
+|---|---|---|---|---|---|---|
+| RULE-1 | **built after both silver tables, from the reporting view.** The join reads wspr.silver's reporting view (rows with in_reporting_view true, RULE-18: one row per transmission at a receiver name, re-uploads already out, RULE-17) and every wspr.wsprdaemon_silver row; rejected rows on either side are not inputs. A reporting group's other members are the same site's other WSPRnet uploads, counted by wspr.silver's group_n, never linked. It reads only wspr.silver columns set before RULE-19, and RULE-19's singleton flag reads it, so the order is the two silver tables, then this join, then RULE-19. A UTC day is rebuilt whenever either side's day changes (WsprDaemon's arrive eight days late), and RULE-19 for that day after it | wspr.bronze SOURCE-14, wspr.bronze SOURCE-23 | order | check: reporting-view rows = rows a selected link names + WSPR-only rows; wspr.wsprdaemon_silver rows = selected + other_linked + unlinked, by key; no spot_id is selected twice; a build from shuffled inputs is equal by key and value |  | settled |
+| RULE-2 | **the key, exact names, band from frequency, compatible mode.** A WsprDaemon row and a reporting-view row share a key when time equals timestamp, tx_call equals tx_call, rx_sign equals rx_call exactly (case and suffix as served, no mapping), band equals band (each side's from its own frequency, never WsprDaemon's served band, SOURCE-12) and the modes are compatible: equal, or one side's code 1 before 2023-01-16 and the other WSPR-2, FST4W-120 or FST4W-900 (each side's mode read by its day, SOURCE-11; a decoder mismatch, SOURCE-21, gives no exception). A reporting-view row whose name is placeholder_receiver or receiver_multi_field is no one site and is never linked. Where a WsprDaemon row shares a key with two reporting-view rows, it takes the one of equal mode, then the lowest spot_id. A WsprDaemon row that shares a key with none is unlinked, spot_id NULL; a site WsprDaemon names in its own form (SOURCE-20) is unlinked and counted, until a mapping is its own item | wspr.wsprdaemon_raw SOURCE-11, wspr.wsprdaemon_raw SOURCE-12, wspr.wsprdaemon_raw SOURCE-20 | column | fixtures: equal on every part links; rx_sign w7wkr-2 against rx_call W7WKR-2 is unlinked; two minutes apart is unlinked; a decoder-mismatch FST4W-300 against WSPR-2 is unlinked; a multi-field name is never linked; an ambiguous WSPR code 1 against WsprDaemon FST4W-120 links |  | settled |
+| RULE-3 | **one WsprDaemon row selected per WSPR row, never by strength.** Of the WsprDaemon rows a reporting-view row takes (RULE-2), the one that matches it exactly (snr equal, and the WSPR frequency_hz equal to WsprDaemon's or 1 Hz above it: WsprDaemon truncates its 0.1 Hz reading to the Hz, 630,248 of 1,451,792 rows on 2025-06-01) is selected, link_by_rule false, when exactly one does. Otherwise the one lowest by the rest of its key, rx_id, tx_sign and wd_band, is selected, link_by_rule true: lowest of the exact matches where several match, of them all where none does. The others are other_linked, with that spot_id. A site's receivers each decode the transmission (SOURCE-6), so the others are counted, never a second WSPR row. Strength never chooses: WSPRnet's row is the site's strongest receiver only most of the time. A reporting-view row with no WsprDaemon row is WSPR-only. Input order changes nothing | wspr.wsprdaemon_raw SOURCE-6 | column | fixtures: one rx_id gives selected; two rx_id with one exact match select it, the other other_linked; two with no exact match select the lower rx_id by rule, even when weaker; WsprDaemon 1 Hz below is exact, 2 Hz below is not; two equal exact matches fall to the rule, the lower of the two even beside a lower non-matching rx_id; a WSPR row held only to the MHz falls to the rule |  | settled |
+
+### Freshness
+
+- **Expected lag:** as wspr.wsprdaemon_silver: a day is joined when its WsprDaemon spots arrive
+- **Check:** every day both silver tables hold is joined, from their current rows (RULE-1)
+
+### Reconciliation
+
+- Against **wspr.silver:** reporting-view rows (in_reporting_view true) = rows a selected link names + WSPR-only rows, per day; no spot_id selected twice; with RULE-17 and RULE-18, deduplicated rows = reporting-view rows + other group members
+- Against **wspr.wsprdaemon_silver:** its rows = selected + other_linked + unlinked rows here, per day, by its key
+
+### Published
+
+Not published.
 
 ## `wspr.wsprdaemon_noise_silver`
 
@@ -4594,7 +4666,7 @@ Not published.
 
 **Layer:** silver · **Status:** planned · **Changed in:** 6.0.0
 
-Every WsprDaemon spot from wspr.wsprdaemon_raw that's a real observation, one row per receiver's decode, cleaned and flagged but never aggregated. Not built yet. A WsprDaemon site runs several receivers under one callsign, so a row is keyed on the receiver (rx_id), never the callsign alone. WsprDaemon's own fields the model needs (dt, both noise measures, the decoder figures, the overload count) are kept per spot. Its minute 0-9 spots stay here, tagged by this table, and never enter wspr.bronze or wspr.silver (D8). FST4W is its own set of modes, never pooled into WSPR-2. It joins wspr.silver by the WSPR/WsprDaemon join, and links to wspr.wsprdaemon_noise_silver by (rx_sign, rx_id).
+Every WsprDaemon spot from wspr.wsprdaemon_raw that's a real observation, one row per receiver's decode, cleaned and flagged but never aggregated. Not built yet. A WsprDaemon site runs several receivers under one callsign, so a row is keyed on the receiver (rx_id), never the callsign alone. WsprDaemon's own fields the model needs (dt, both noise measures, the decoder figures, the overload count) are kept per spot. Its minute 0-9 spots stay here, tagged by this table, and never enter wspr.bronze or wspr.silver (D8). FST4W is its own set of modes, never pooled into WSPR-2. It joins wspr.silver by the WSPR/WsprDaemon join (wspr.wsprdaemon_link), and links to wspr.wsprdaemon_noise_silver by (rx_sign, rx_id).
 
 ### Planned (not built yet)
 
@@ -4621,7 +4693,7 @@ one curation program, built to these rules, from bronze only, the same program a
 
 | Consumer | Use |
 |---|---|
-| the WSPR/WsprDaemon join | WsprDaemon's per-spot fields attached to the one WSPR row (D4) |
+| wspr.wsprdaemon_link | WsprDaemon's per-spot fields attached to the one WSPR row (D4) |
 | wspr.silver | the singleton flag only (wspr.silver RULE-19): a WsprDaemon-only decode by a second receiver clears it |
 | the opportunity table | the decodes of each WsprDaemon receiver (D5), with the noise table |
 | IONIS model training (V28) | through the join and the opportunity table (E2), never directly |

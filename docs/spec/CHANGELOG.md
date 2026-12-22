@@ -6,6 +6,16 @@ rule changes.
 
 ## Unreleased
 
+wspr.wsprdaemon_link, new (D4, M5). Minor: a planned silver table, the WSPR/WsprDaemon join. One
+row per WsprDaemon silver spot, linked to a row of wspr.silver's reporting view on time,
+transmitter, exact site name, band from frequency and a compatible mode. Of a site's receivers,
+one is selected: the unique exact match (SNR equal, WSPR's frequency equal to WsprDaemon's or 1 Hz
+above, since WsprDaemon truncates to the Hz), else the lowest rx_id, flagged link_by_rule; never
+the strongest. The others are counted as other_linked, a WsprDaemon spot with no WSPR row is
+unlinked (NULL, never 0), and both inputs are conserved. wspr.silver and wspr.wsprdaemon_silver
+name it as the join. Measured on 2025-06-01 from bronze: 1,451,792 WsprDaemon spots, 1,215,997
+selected (1,071,115 exact, 144,882 by rule), 130,938 other_linked, 104,857 unlinked.
+
 data_mgmt.gap_register, new (D16, M3). Minor: a planned silver table of intervals [start, end) per
 feed and substream (WSPR, WsprDaemon spots and noise, RBN, both PSK Reporter collectors, DSCOVR), each
 observed, gap or partial, with reason, evidence, boundary precision and time basis. Built first,
