@@ -21,7 +21,7 @@ writer:
     - {program: wsprdaemon-ingest, repo: IONIS-AI/ionis-apps, input: "the daily Parquet files, through ClickHouse's Parquet reader", scheduled: false}
 
 consumers:
-  - {name: the opportunity table (planned, D5), use: "was the receiver listening, and how noisy was the band"}
+  - {name: wspr.wsprdaemon_noise_silver (planned), use: "the curated noise rows, its only reader in silver; the opportunity table (D5) reads that"}
 
 storage: {engine: MergeTree, partition_by: toYYYYMM(time), order_by: [time, site, receiver, band]}
 
@@ -69,7 +69,7 @@ defects:
         and all of 2024-10 (SOURCE-3). With the days the files cover only in part, 1,242 hours, 498 of
         them outside 2024-10. Runs (first hour, consecutive hours): 2020-06-22 07 +34, 2020-06-23 18 +68, 2020-08-07 16 +248, 2020-08-18 01 +22, 2022-01-15 02 +1, 2022-03-01 00 +72, 2022-07-13 07 +3, 2022-07-13 11 +43, 2022-07-15 07 +1, 2024-10-01 00 +744, 2024-11-01 18 +6
       curation: "none: a gap in the source. Missing noise is never evidence that a receiver was listening; silver has no opportunity rows for these hours"
-    - {id: SOURCE-8, title: "band labels WsprDaemon names no band with", columns: [band], rows: 78929, measured: "fetched days to 2026-12-11, the bronze re-audit (N1) and scripts/bronze-checks/", detail: "'0' 10,205 rows, '1' 39,014, '2' 25,953, '8_1' 754, '8_2' 754 and '40680400Hz' 2,249", curation: "40680400Hz is 40.6804 MHz, 8 m, and silver reads it so; the others are an unknown band, with no opportunity rows"}
+    - {id: SOURCE-8, title: "band labels that aren't metres", columns: [band], rows: 78929, measured: "fetched days to 2026-12-11, the bronze re-audit (N1) and scripts/bronze-checks/", detail: "'0' 10,205 rows, '1' 39,014, '2' 25,953, '8_1' 754, '8_2' 754 and '40680400Hz' 2,249. 0, 1 and 2 are WsprDaemon's VHF and UHF bands, not unknowns as recorded here before: the same receivers' spots in the same intervals are at 1296.50 MHz (label 0, 866 matched), 432.30 MHz (1, 7,845) and 144.49 MHz (2, 354), 2026-12-21", curation: "silver reads 0 as 23 cm, 1 as 70 cm and 2 as 2 m (wspr.wsprdaemon_noise_silver RULE-2); it rejects the rest, counted per label (RULE-3): 40680400Hz is 40.6804 MHz, 8 m, outside every amateur band wspr.silver keeps, and 8_1 and 8_2 name no band"}
     - {id: SOURCE-9, title: "overload counts too large for two minutes", columns: [ov], rows: 317280, measured: "fetched days to 2026-12-11, the bronze re-audit (N4) and scripts/bronze-checks/", detail: "a billion or more on 317,280 rows; 59 hold 2,147,483,647, the largest Int32, which looks like a counter that saturated. None is negative", curation: "kept as served; silver reads an ov of a billion or more as unknown, not a count"}
 
 freshness:

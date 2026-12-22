@@ -1,0 +1,38 @@
+# Known-answer cases for wspr.wsprdaemon_noise_silver's rules (docs/spec/wspr.wsprdaemon_noise_silver.yaml).
+# Each case gives wspr.wsprdaemon_noise rows as the differences from `base`, and what silver must do
+# with them, as wspr.silver.cases.yaml does: `fires` says whether the case's rule acts, and every
+# reject, flag and column rule has a case each way (docs/spec/cases.py checks that). Optional per case:
+# `run`, `rows_after`, `load_reconciled` and `gaps`, as there. A row without an id is id 1; ids name bronze rows here only.
+table: wspr.wsprdaemon_noise_silver
+base: {id: 1, time: "2024-06-01 12:00:00", site: K1ABC, receiver: K1ABC, rx_loc: FN42ab, band: "20", rms_level: -148.2, c2_level: -150.1, ov: 0}
+cases:
+  - {rule: RULE-1, name: a refetched day with one more row, fires: true, run: incremental, rows: [{id: 1}], rows_after: [{id: 1}, {id: 2, band: "40"}], expect: [{id: 2, in_silver: true, band: 105}]}
+  - {rule: RULE-1, name: a day bronze didn't replace, fires: false, run: incremental, rows: [{id: 1}], rows_after: [{id: 1}], expect: [{id: 1, rms_level: -148.2, rebuilt: false}]}
+  - {rule: RULE-1, name: a day whose load did not reconcile is left out, fires: true, load_reconciled: false, rows: [{id: 1}], expect: [{id: 1, in_silver: false, gap: partial}]}
+  - {rule: RULE-2, name: the EU 80 m segment, fires: true, rows: [{band: 80eu}], expect: [{id: 1, band: 103, segment: eu}]}
+  - {rule: RULE-2, name: the EU 60 m segment, fires: true, rows: [{id: 1, band: "60"}, {id: 2, band: 60eu}], expect: [{id: 1, band: 104, segment: main}, {id: 2, band: 104, segment: eu}]}
+  - {rule: RULE-2, name: both 80 m segments in one interval, fires: true, rows: [{id: 1, band: "80"}, {id: 2, band: 80eu}], expect: [{id: 1, band: 103, segment: main}, {id: 2, band: 103, segment: eu}]}
+  - {rule: RULE-2, name: WsprDaemon's VHF and UHF labels, fires: true, rows: [{id: 1, band: "0"}, {id: 2, band: "1"}, {id: 3, band: "2"}, {id: 4, band: "4"}], expect: [{id: 1, band: 302}, {id: 2, band: 300}, {id: 3, band: 202}, {id: 4, band: 201}]}
+  - {rule: RULE-2, name: 6 m, fires: true, rows: [{band: "6"}], expect: [{id: 1, band: 200}]}
+  - {rule: RULE-2, name: 20 m, fires: false, rows: [{}], expect: [{id: 1, band: 107, segment: main}]}
+  - {rule: RULE-3, name: the ISM label 22, fires: true, rows: [{band: "22"}], expect: [{id: 1, rejected_by: RULE-3}]}
+  - {rule: RULE-3, name: a time-station channel, fires: true, rows: [{band: WWV_10}], expect: [{id: 1, rejected_by: RULE-3}]}
+  - {rule: RULE-3, name: 8 m by frequency, fires: true, rows: [{band: 40680400Hz}], expect: [{id: 1, rejected_by: RULE-3}]}
+  - {rule: RULE-3, name: a label naming no band, fires: true, rows: [{band: "8_1"}], expect: [{id: 1, rejected_by: RULE-3}]}
+  - {rule: RULE-3, name: an amateur band, fires: false, rows: [{}], expect: [{id: 1, in_silver: true}]}
+  - {rule: RULE-4, name: a site called 0, fires: true, rows: [{site: "0", receiver: "0"}], expect: [{id: 1, rejected_by: RULE-4}]}
+  - {rule: RULE-4, name: a site with a suffix, fires: false, rows: [{site: AC0G/B1A, receiver: ac0g-b1-a}], expect: [{id: 1, in_silver: true, rx_sign: AC0G/B1A}]}
+  - {rule: RULE-5, name: "c2_level not measured, row kept", fires: true, rows: [{c2_level: -999.9}], expect: [{id: 1, in_silver: true, c2_level: null, rms_level: -148.2}]}
+  - {rule: RULE-5, name: rms_level far above zero, fires: true, rows: [{rms_level: 2163.0}], expect: [{id: 1, rms_level: null}]}
+  - {rule: RULE-5, name: rms_level far below the marker, fires: true, rows: [{rms_level: -9.9e+11}], expect: [{id: 1, rms_level: null}]}
+  - {rule: RULE-5, name: both levels measured, fires: false, rows: [{}], expect: [{id: 1, rms_level: -148.2, c2_level: -150.1}]}
+  - {rule: RULE-6, name: saturated counter, fires: true, rows: [{ov: 2147483647}], expect: [{id: 1, ov: null}]}
+  - {rule: RULE-6, name: negative count, fires: true, rows: [{ov: -1}], expect: [{id: 1, ov: null}]}
+  - {rule: RULE-6, name: a real count, fires: false, rows: [{ov: 3}], expect: [{id: 1, ov: 3}]}
+  - {rule: RULE-7, name: odd minute, fires: true, rows: [{time: "2024-06-01 12:03:00"}], expect: [{id: 1, off_grid: true, in_silver: true}]}
+  - {rule: RULE-7, name: even minute, fires: false, rows: [{time: "2024-06-01 12:04:00"}], expect: [{id: 1, off_grid: false}]}
+  - {rule: RULE-8, name: five-character locator, fires: true, rows: [{rx_loc: FN30h}], expect: [{id: 1, rx_grid: FN30}]}
+  - {rule: RULE-8, name: "empty locator, row kept", fires: true, rows: [{rx_loc: ""}], expect: [{id: 1, rx_grid: null, rx_lat: null, in_silver: true}]}
+  - {rule: RULE-8, name: field past R, fires: true, rows: [{rx_loc: SZ42}], expect: [{id: 1, rx_grid: null}]}
+  - {rule: RULE-8, name: lower-case six characters, fires: false, rows: [{}], expect: [{id: 1, rx_grid: FN42, rx_lat: 42.5, rx_lon: -71.0}]}
+  - {rule: RULE-9, name: a row beside a gap hour, fires: true, rows: [{time: "2024-11-01 17:58:00"}, {id: 2, time: "2024-11-02 00:00:00"}], gaps: ["2024-11-01 18:00:00", "2024-11-01 23:00:00"], expect: [{id: 1, in_silver: true}, {id: 2, in_silver: true}]}

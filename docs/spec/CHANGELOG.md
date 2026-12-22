@@ -6,6 +6,36 @@ rule changes.
 
 ## Unreleased
 
+wspr.wsprdaemon_silver and wspr.wsprdaemon_noise_silver, new (D19). Minor: two planned silver tables
+and their rules, covering all 22 wspr.wsprdaemon_raw and 9 wspr.wsprdaemon_noise defects. Spots: one
+row per receiver's decode, keyed on the receiver (rx_id), never the callsign alone; the mode read
+from code by the row's day; band from frequency, never band or band_m; source-specific rejects
+first, then wspr.silver's transmitter and telemetry rules; geometry from the 4-character squares by
+the shared function; every decoder field kept, a value out of range, or one the row's decoder doesn't report (FST4W's
+placeholder zeros, WSPR's sync_quality), unknown; FST4W its own modes
+(Gwyn Griffiths G3ZIL). Noise: one row per receiver, band and two-minute interval; band from the
+label, with 80eu and 60eu kept apart as their own segment (a receiver measures both at once);
+a level no receiver measures unknown and the row kept as listening evidence; odd minutes
+flagged; the square from a 5-character locator; a receiver the spot table rejects rejected here too. A spot links to its own receiver's noise by
+(rx_sign, rx_id), measured equal to the noise table's (site, receiver). Neither table adds SNR and
+noise; the floor and censoring are the model's, fitted in its folds. Each table has a known-answer
+cases file. The ledger's uncovered defects fall from 123 to 93.
+
+wspr.wsprdaemon_raw SOURCE-19, SOURCE-20 and SOURCE-21, new. Minor: three defects found writing the
+silver rules. SOURCE-19 (the whole table, 2026-12-21): 259,181,949 transmitter callsigns in angle
+brackets, a hashed-callsign decode, which WSPRnet holds without them; silver strips the brackets and
+marks the row tx_hashed, since a hash can collide. SOURCE-20:
+23,925,247 rows under 21 receiver names in WsprDaemon's own form (w7wkr-2, WA2TP-DEV,
+AB4EJ-RX888), real sites WSPRnet's reporter shape would refuse; silver keeps them as served. SOURCE-21
+(2025-06-01 to 14): 35,834 spots whose decoder fields have the other mode's shape, so the code may
+be wrong; silver sets mode_ambiguous on them.
+SOURCE-14 now counts every receiver name with no letter (320 names, 2,652 rows), and its bronze
+check with it. wspr.wsprdaemon_raw
+SOURCE-4 and wspr.wsprdaemon_noise SOURCE-8: 40.68 MHz (8 m) is rejected in silver, as wspr.silver
+rejects it, no longer kept. wspr.wsprdaemon_noise SOURCE-8: labels 0, 1 and 2 are WsprDaemon's
+23 cm, 70 cm and 2 m, matched to the same receivers' spots, not unknown bands; silver reads them so.
+OURS-1 to OURS-3 are marked fixed in bronze.
+
 wspr.silver rules (D12). Minor: wspr.silver gets its 20 rules, in build order, covering all 35
 wspr.bronze defects (29 by a rule, 6 with a reason no rule is needed), and the columns they and the
 V28 extract need: cycle, signed code and an `unknown` mode, version whole, station codes (filled by

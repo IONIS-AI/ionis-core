@@ -17,6 +17,8 @@ writer:
 
 consumers:
   - {name: wsprdaemon-ingest, use: "skips files already loaded"}
+  - {name: wspr.wsprdaemon_silver, use: "which days are built: a day whose file reconciles (its RULE-1)"}
+  - {name: wspr.wsprdaemon_noise_silver, use: "which days are built, by the same test (its RULE-1)"}
 
 storage: {engine: ReplacingMergeTree, partition_by: none, order_by: [file_path]}
 

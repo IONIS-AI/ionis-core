@@ -1,0 +1,313 @@
+# Table spec: wspr.wsprdaemon_silver (planned). Format: docs/spec/README.md.
+# Requirements: D19 (WsprDaemon silver), M5 (matching inputs), M7 (source-specific rules first) of the
+# silver plan, the V28 extract contract (E2) and ADR 0006 (4-character squares for propagation).
+
+table: wspr.wsprdaemon_silver
+layer: silver
+status: planned
+changed_in: 6.0.0
+summary: >-
+  Every WsprDaemon spot from wspr.wsprdaemon_raw that's a real observation, one row per receiver's
+  decode, cleaned and flagged but never aggregated. Not built yet. A WsprDaemon site runs several
+  receivers under one callsign, so a row is keyed on the receiver (rx_id), never the callsign alone.
+  WsprDaemon's own fields the model needs (dt, both noise measures, the decoder figures, the overload
+  count) are kept per spot. Its minute 0-9 spots stay here, tagged by this table, and never enter
+  wspr.bronze or wspr.silver (D8). FST4W is its own set of modes, never pooled into WSPR-2. It joins
+  wspr.silver by the WSPR/WsprDaemon join, and links to wspr.wsprdaemon_noise_silver by
+  (rx_sign, rx_id).
+
+derived_from:
+  tables: [wspr.wsprdaemon_raw, wspr.wsprdaemon_ingest_log, wspr.balloon_callsigns_v2]
+  reproducible: >-
+    yes; rebuilt from wspr.wsprdaemon_raw, its load records (which days are built, RULE-1) and the frozen version of the balloon list wspr.silver's
+    RULE-8 names, the same version for both tables in one build
+
+writer:
+  target: one curation program, built to these rules, from bronze only, the same program as wspr.silver
+  today: []
+
+consumers:
+  - {name: the WSPR/WsprDaemon join, use: "WsprDaemon's per-spot fields attached to the one WSPR row (D4)"}
+  - {name: wspr.silver, use: "the singleton flag only (wspr.silver RULE-19): a WsprDaemon-only decode by a second receiver clears it"}
+  - {name: the opportunity table, use: "the decodes of each WsprDaemon receiver (D5), with the noise table"}
+  - {name: IONIS model training (V28), use: "through the join and the opportunity table (E2), never directly"}
+
+planned:
+  - "one row per bronze spot that passes the rejects; aggregation happens only in gold"
+  - "rules applied in the order listed under rules: inputs, then the source-specific columns (computed for every bronze row, so each reject record carries them), then the rejects, the name rules (source-specific first, then wspr.silver's), then the other rejects, then geometry and unknowns"
+  - "every reject counted per rule and per defect; bronze rows = silver rows + rejected rows"
+  - "locators (ADR 0006): tx_grid and rx_grid are the 4-character squares all propagation reads; work that tells stations apart inside a square reads the reported locator from bronze"
+  - "never SNR plus noise: snr and the noise levels are carried side by side, each in its own units"
+  - "a rejected spot is recorded with bronze's key, the rule that rejected it and the trial it belongs to, from the source-specific columns: time, cycle, rx_sign, rx_id, tx_call (RULE-4), band and segment (RULE-3), and code, mode and mode_ambiguous (RULE-2; mode NULL where the code names none). It still shows its receiver heard a transmission, so the opportunity table reads every trial that record can belong to, and no accepted spot decoded, as unknown, never as not decoded (an accepted decode of the trial, <G3ABC> rejected beside G3ABC kept, makes it decoded): with no mode, or a start minute no mode it can mean starts on (an off-grid reject, RULE-5), every mode of that transmitter, receiver, band, segment and the cycle holding that minute; with mode_ambiguous, whatever made it so (code 1 before 2023-01-16 or SOURCE-21, or both), every mode that can start at that minute, whatever the code says; the no-mode reading applies only where this one gives no mode. An accepted mode_ambiguous spot is kept for matching the two sources by its coded mode, but decodes no trial, as wspr.silver keeps ambiguous rows out of confirmed trials: every mode that can start at its minute, the coded one included, is unknown for that transmitter, receiver, band and segment unless an accepted spot without mode_ambiguous decoded it"
+
+columns:
+  spot_id: {type: UInt64, meaning: "WsprDaemon's spot id, as wspr.wsprdaemon_raw computes it (its id): the upstream identifier, a 64-bit hash, so not a key", values: "as computed; never relied on to be unique"}
+  time: {type: DateTime, unit: UTC, meaning: start of the transmission window, values: "on the mode's minute grid (RULE-5)"}
+  cycle: {type: DateTime, unit: UTC, meaning: "the 2-minute cycle the transmission starts in (time rounded down to an even minute)", values: an even minute}
+  code: {type: Int8, meaning: "the mode as WsprDaemon coded it, kept signed (wspr.wsprdaemon_raw code)", values: "the codes wspr.wsprdaemon_raw lists"}
+  mode: {type: "Enum: WSPR-2, WSPR-15, FST4W-120, FST4W-300, FST4W-900, FST4W-1800", meaning: "the mode, from code by the row's day (RULE-2)", values: one of the six}
+  mode_ambiguous: {type: Bool, meaning: "code 1 before 2023-01-16, which also covered FST4W-120 and -900, as wspr.silver sets it; or a code the decoder's fields disagree with (SOURCE-21) (RULE-2)", values: true or false}
+  version: {type: "Nullable(String)", meaning: "the reporting software's version, whole, as WsprDaemon serves it", values: "free text", empty_means: "not served (every row to 2025-01-08, most after)"}
+  tx_sign: {type: String, meaning: "the transmitter exactly as WsprDaemon served it, brackets included: part of bronze's key, kept so every silver row traces to one bronze row", values: as served}
+  wd_band: {type: Int16, meaning: "WsprDaemon's band exactly as served (bronze band): part of bronze's key, never read for the band (RULE-3)", values: as served}
+  tx_call: {type: String, meaning: "transmitting station: tx_sign without enclosing angle brackets (RULE-4)", values: "RULE-4; passes RULE-6"}
+  tx_hashed: {type: Bool, meaning: "tx_sign was served in angle brackets: the callsign was resolved from a 15-bit hash, so a hash collision can name the wrong station. The square is in the message itself, so propagation is unaffected; station identity (D17) reads this (RULE-4)", values: true or false}
+  rx_sign: {type: String, meaning: "the receiving site's name as WsprDaemon serves it, case and suffix kept (AC0G/B1A, w7wkr-2); with rx_id it names the receiver (RULE-6)", values: "kept as served; passes RULE-6"}
+  rx_id: {type: String, meaning: "WsprDaemon's receiver id at the site, as served (case kept)", values: present}
+  tx_grid: {type: FixedString(4), meaning: "transmitter's 4-character square, upper-case; for propagation (RULE-7, ADR 0006)", values: "Maidenhead square, AA00 to RR99"}
+  rx_grid: {type: FixedString(4), meaning: "receiver's 4-character square, upper-case; for propagation (RULE-7, ADR 0006)", values: "Maidenhead square, AA00 to RR99"}
+  tx_lat: {type: Float32, unit: degrees, meaning: "centre of tx_grid", values: "-89.5 to 89.5"}
+  tx_lon: {type: Float32, unit: degrees, meaning: "centre of tx_grid", values: "-179 to 179"}
+  rx_lat: {type: Float32, unit: degrees, meaning: "centre of rx_grid", values: "-89.5 to 89.5"}
+  rx_lon: {type: Float32, unit: degrees, meaning: "centre of rx_grid", values: "-179 to 179"}
+  band: {type: Int32, meaning: "IONIS band code, from frequency (RULE-3)", values: "an amateur-band code, 100 and up"}
+  frequency_hz: {type: UInt64, unit: Hz, meaning: received frequency, values: inside the band}
+  segment: {type: "Enum: main, eu", meaning: "the noise table's receive segment this spot's frequency falls in, on 80 m and 60 m (RULE-3)", values: "main or eu; main on every other band"}
+  snr: {type: Int8, unit: dB in 2500 Hz, meaning: signal-to-noise ratio, values: -50 to +50}
+  power_dbm: {type: Int8, unit: dBm, meaning: transmit power as the message encodes it, values: 0 to 60}
+  drift: {type: "Nullable(Int8)", unit: Hz per minute, meaning: "drift as decoded (RULE-12)", values: -4 to +4, empty_means: "an FST4W spot's placeholder 0: its decoder reports no drift"}
+  dt: {type: Float32, unit: seconds, meaning: time offset of the decode, values: -10 to +10}
+  c2_noise: {type: "Nullable(Float32)", unit: dBm in 1 Hz, meaning: "noise from the FFT of wsprd's c2 file, relative: its absolute level depends on the receiver's calibration (RULE-11)", values: -200 to 0, empty_means: "not measured, or a value no receiver measures"}
+  rms_noise: {type: "Nullable(Float32)", unit: dBm in 1 Hz, meaning: "noise from the RMS of the quietest 50 ms between transmissions, relative as c2_noise (RULE-11)", values: -200 to 0, empty_means: "not measured, or a value no receiver measures"}
+  sync_quality: {type: "Nullable(UInt16)", meaning: decoder sync quality (RULE-12), values: 0 to 10000, empty_means: "out of range as served, or a WSPR spot's placeholder 0"}
+  decode_cycles: {type: "Nullable(UInt32)", meaning: decoder cycles (RULE-12), values: under 100000, empty_means: "out of range as served, or an FST4W spot's placeholder 0"}
+  blocksize: {type: "Nullable(UInt16)", meaning: decoder block size (RULE-12), values: 0 to 4, empty_means: "out of range as served, or an FST4W spot's placeholder 0"}
+  metric: {type: Int32, meaning: "WsprDaemon's metric field, as served; its meaning depends on WsprDaemon's version and the mode, so it is read only with them (RULE-12)", values: "as served"}
+  osd_decode: {type: "Nullable(UInt8)", meaning: "1 if decoded by ordered-statistics decoding (RULE-12)", values: 0 or 1, empty_means: "out of range as served, or an FST4W spot's placeholder 0"}
+  nhardmin: {type: "Nullable(UInt16)", meaning: hard errors in the decode (RULE-12), values: 0 to 200, empty_means: out of range as served}
+  ipass: {type: "Nullable(UInt8)", meaning: decoder pass (RULE-12), values: 0 to 3, empty_means: "out of range as served, or an FST4W spot's placeholder 0"}
+  jitter: {type: "Nullable(Int16)", unit: Hz, meaning: "frequency jitter (RULE-12)", values: -100 to +100, empty_means: "out of range as served, or an FST4W spot's placeholder 0"}
+  ov_count: {type: "Nullable(UInt32)", meaning: "times the receiver set its overload flag in the two-minute interval (RULE-12)", values: under 1e9, empty_means: "a billion or more: a counter, not a count"}
+  proxy_upload: {type: "Nullable(UInt8)", meaning: "1 if uploaded by proxy (RULE-12)", values: 0 or 1, empty_means: out of range as served}
+  distance_km: {type: UInt32, unit: km, meaning: "short-path great-circle distance between the square centres (RULE-10)", values: 0 to 20038}
+  azimuth: {type: "Nullable(UInt16)", unit: degrees, meaning: "short-path bearing, transmitter to receiver (RULE-10)", values: 0 to 359, empty_means: "not defined for this path, as wspr.silver RULE-13 says"}
+  vertex_lat: {type: "Nullable(Float32)", unit: degrees, meaning: "the highest latitude the great circle reaches between the two ends", values: "-90 to 90", empty_means: "not defined for this path, as wspr.silver RULE-13 says"}
+  mid_lat: {type: "Nullable(Float32)", unit: degrees, meaning: path midpoint latitude, values: "-90 to 90", empty_means: "not defined for this path, as wspr.silver RULE-13 says"}
+  mid_lon: {type: "Nullable(Float32)", unit: degrees, meaning: path midpoint longitude, values: "-180 to 180", empty_means: "not defined for this path, as wspr.silver RULE-13 says"}
+  mid_solar_hour: {type: "Nullable(Float32)", unit: hours, meaning: "local solar time at the midpoint at time", values: "0 to 24", empty_means: "not defined for this path, as wspr.silver RULE-13 says"}
+  high_latitude: {type: "Nullable(Bool)", meaning: "a hop control point at 55 degrees geomagnetic or above (RULE-10)", values: true or false, empty_means: "not defined for this path, as wspr.silver RULE-13 says"}
+  path_class: {type: "Enum: same_square, short, long_possible", meaning: "how the spot may have travelled (RULE-10)", values: one of the three}
+
+rules:
+  - id: RULE-1
+    title: silver follows bronze, a day rebuilt whenever bronze replaces it
+    covers: [wspr.wsprdaemon_raw SOURCE-8, wspr.wsprdaemon_raw SOURCE-10]
+    output: order
+    detail: >-
+      Silver reads wspr.wsprdaemon_raw as it stands at the build and never patches a spot bronze
+      lacks. A day is built only when its file reconciles: bronze's current row count for that file_path
+      equals both row_count and rows_read of its latest record in wspr.wsprdaemon_ingest_log, whose
+      rejects is empty, as the
+      bronze checks' first check tests, and no bronze row of that file is newer than that record (no
+      ingested_at after its loaded_at: the loader inserts the rows, then writes the record), so rows
+      a refetch left behind after an interrupted load, newer than the stale record, never reconcile; a day without one (a failed or partial load) is
+      left out and recorded as partial in the gap register (D16), so its missing spots are unknown,
+      never not decoded. A day is loaded once it is 8 days old and is then final, unless a later -refetch or
+      -refetch -consensus replaces its file (SOURCE-8, SOURCE-10): an incremental run rebuilds every
+      day whose bronze rows or load record changed since the run before (a day whose load record now
+      reconciles is built, one that no longer does is taken out), and a full rebuild
+      reads every day. The same run recomputes wspr.silver's singleton flags for those days (its
+      RULE-19). A new version of the balloon list (RULE-6) reaches every day without any bronze change,
+      so it is applied by a full rebuild of this table and wspr.silver together, never an incremental run
+    test: "fixtures: a bronze day replaced by a refetch with one more spot changes silver's day by that spot's key; a day not replaced is unchanged by key and value; a new balloon-list version run incrementally is refused; a day whose load record doesn't reconcile is left out"
+    status: settled
+  - id: RULE-2
+    title: mode from code by the row's day
+    covers: [wspr.wsprdaemon_raw SOURCE-11, wspr.wsprdaemon_raw SOURCE-21]
+    output: column
+    sets: [code, mode, mode_ambiguous]
+    detail: >-
+      code is kept signed and read by the numbering of the row's UTC day (SOURCE-11). To 2025-01-08,
+      WSPRnet's: 0 and 1 WSPR-2, 2 WSPR-15, 3 FST4W-120, 4 FST4W-300, 5 FST4W-900, 8 FST4W-1800.
+      From 2025-01-09, WsprDaemon's: 2 WSPR-2, 1 WSPR-2 to 2026-02-23, 0 WSPR-2 from 2026-04-19 to
+      05-14, 3 FST4W-120; 4, 5 and 8 keep their old meanings to 2025-04-08; 6, 16 and 31 are FST4W-300,
+      -900 and -1800 from 2025-01-19. Any other code on a day, -1 among them, names no mode, and
+      RULE-5 rejects the row. mode_ambiguous is true for code 1 before 2023-01-16, exactly as
+      wspr.silver's RULE-3 sets it, so the two tables give one transmission the same mode and the
+      singleton and the join match them (wspr.silver RULE-19). At :15 or :45 such a spot can only be
+      FST4W-900 (72 spots, SOURCE-7): RULE-12 cleans it so; its reject record matches as every
+      mode_ambiguous one does (the reject contract above), and mode stays as
+      wspr.silver gives it. mode_ambiguous is true too where the decoder's fields, as served, have the
+      other decoder's shape (SOURCE-21): an FST4W spot with sync_quality 0 and ipass 1 to 3, a WSPR spot
+      with sync_quality 1 to 10,000 and ipass 0 (a value RULE-12 makes unknown is no evidence) (35,834 of 26,783,914 in 2025-06-01 to 14); mode stays as
+      coded. Never the old numbering after 2025-01-08: it would read about a billion WSPR-2 spots as
+      WSPR-15. FST4W rows are their own modes, never counted as WSPR-2 (D19; Gwyn Griffiths G3ZIL)
+    test: "fixtures: code 2 on 2024-12-01 is WSPR-15, on 2025-06-01 WSPR-2; code 16 on 2025-06-01 is FST4W-900; code 5 on 2025-03-01 FST4W-900, on 2025-06-01 no mode; code 1 on 2023-01-15 ambiguous WSPR-2, at :45 too, as wspr.silver; code 1 on 2026-03-01 no mode; code 16 with sync_quality 0 and ipass 1 FST4W-900 and ambiguous; code 2 in 2025 with sync_quality 50 and ipass 0 WSPR-2 and ambiguous"
+    credit: "FST4W kept apart: Gwyn Griffiths G3ZIL"
+    status: settled
+  - id: RULE-3
+    title: band from frequency, never from band or band_m
+    covers: [wspr.wsprdaemon_raw SOURCE-12]
+    output: column
+    sets: [band, frequency_hz, segment]
+    detail: >-
+      band is computed from frequency by the band function wspr.bronze uses, on both sides of
+      2025-05-04 (SOURCE-12): WsprDaemon's band and band_m are never read, so the ambiguous 10 and 40
+      after that date can't mislead. frequency_hz is bronze's frequency (Hz, from frequency_mhz).
+      segment names the noise table's receive segment (wspr.wsprdaemon_noise_silver RULE-2): on 80 m
+      eu from 3,582,000 Hz and main below it, on 60 m eu from 5,327,000 Hz and main below it, main on
+      every other band. A spot is linked to noise of its own segment only, never the other's
+    test: "fixtures: band 40 at 7,040,100 Hz on 2025-06-01 is 40 m; band 10 at 10,140,200 Hz on 2025-06-01 is 30 m; 3,570,100 Hz is 80 m main and 3,594,100 Hz 80 m eu; 5,288,700 Hz is 60 m main and 5,366,200 Hz 60 m eu; 3,581,999 Hz main and 3,582,000 Hz eu; 5,326,999 Hz main and 5,327,000 Hz eu"
+    status: settled
+  - id: RULE-4
+    title: a bracketed transmitter is the callsign inside the brackets
+    covers: [wspr.wsprdaemon_raw SOURCE-19]
+    output: column
+    sets: [tx_call, tx_hashed]
+    detail: >-
+      WsprDaemon serves a hashed-callsign decode with the callsign in angle brackets (SOURCE-19);
+      WSPRnet holds the same spot without them. tx_call is tx_sign with one enclosing pair of < and >
+      removed, and otherwise tx_sign as served, before any reject, so every reject record carries it. tx_hashed is
+      true where the brackets were removed: the callsign came from a hash, which can collide, so
+      station identity (D17) needs to know; nothing else reads it. RULE-6 then judges tx_call
+    test: "fixtures: '<HB9BPG>' gives tx_call 'HB9BPG' and tx_hashed true; 'G3ABC' unchanged, tx_hashed false; '<>' gives '' (then rejected by RULE-6)"
+    status: settled
+  - id: RULE-5
+    title: reject a time off the mode's grid, or a code that names no mode
+    covers: [wspr.wsprdaemon_raw SOURCE-7]
+    output: reject
+    detail: >-
+      Rejected when RULE-2 gives no mode, or the minute is off that mode's grid: even minutes for
+      WSPR-2 and FST4W-120, every 5 for FST4W-300, every 15 for WSPR-15 and FST4W-900, every 30 for
+      FST4W-1800. An ambiguous code 1 before 2023-01-16 fits even minutes or :15 and :45, as wspr.silver's
+      RULE-5. Counted per
+      defect: off the grid, and no mode
+    test: "fixtures: WSPR-2 at :03 rejected; code -1 at :04 rejected; FST4W-300 at :05 kept; ambiguous code 1 at :45 kept"
+    status: settled
+  - id: RULE-6
+    title: reject names that aren't stations; the transmitter judged as wspr.silver judges it
+    covers: [wspr.wsprdaemon_raw SOURCE-14, wspr.wsprdaemon_raw SOURCE-20]
+    output: reject
+    detail: >-
+      The source-specific rule first: rx_sign is WsprDaemon's own site name (SOURCE-20), kept as
+      served, and with rx_id it names the receiver; it never goes through wspr.silver's RULE-6, whose
+      WSPRnet shape would reject 23.9 million real spots. Only an rx_sign with no letter is rejected
+      (SOURCE-14's '0' and 319 more such names, 2,652 rows). Then the global rules, applied exactly
+      as wspr.silver words them and never copied: tx_call (RULE-4) by its RULE-7, and telemetry and
+      the frozen balloon list by its RULE-8. Mapping a site name to the reporter name WSPRnet shows is
+      the join's (D4), not this table's
+    test: "fixtures: rx_sign '0' and '-999' rejected; rx_sign 'w7wkr-2' and 'AB4EJ-RX888' kept as served; tx_call 'Q12ABC' rejected; '<X>' stripped to 'X' rejected; tx_call 'G3ABC/MM' kept"
+    credit: "telemetry and the balloon list: wspr.rocks (Phil VK7JJ)"
+    status: settled
+  - id: RULE-7
+    title: reject an invalid locator at either end; keep the 4-character square
+    covers: [wspr.wsprdaemon_raw SOURCE-3, wspr.wsprdaemon_raw SOURCE-16]
+    output: reject
+    detail: >-
+      tx_loc and rx_loc, compared case-insensitively, must each be a Maidenhead locator of 4
+      characters ([A-R][A-R][0-9][0-9]) or 6 (plus [A-X][A-X]), as wspr.silver RULE-9. tx_grid and
+      rx_grid are the first four, upper-case (ADR 0006). Counted per end
+    test: "fixtures: tx_loc 'IO9' rejected; rx_loc 'SZ42' rejected; rx_loc 'fn42ab' kept as 'FN42'"
+    status: settled
+  - id: RULE-8
+    title: reject impossible SNR, power, drift and time offset
+    covers: [wspr.wsprdaemon_raw SOURCE-5, wspr.wsprdaemon_raw SOURCE-13]
+    output: reject
+    detail: >-
+      Rejected when snr is outside -50..+50 or power outside 0..60 dBm (SOURCE-5), or drift outside
+      -4..+4 Hz a minute or dt outside -10..+10 s (SOURCE-13): not a valid decode. Counted per defect.
+      Judged on the served values, before RULE-12 makes an FST4W drift unknown
+    test: "fixtures: snr 51 rejected; power -1 rejected; drift -5 rejected; dt 12.5 rejected; snr -50, power 60, drift 4 and dt -10 kept"
+    status: settled
+  - id: RULE-9
+    title: reject a frequency outside every amateur band
+    covers: [wspr.wsprdaemon_raw SOURCE-4]
+    output: reject
+    detail: >-
+      Rejected when RULE-3's band is outside every amateur band (code below 100), as wspr.silver
+      RULE-11: 13.555 MHz (an ISM frequency, 1,806,852 rows) and 40.68 MHz among them, so both inputs
+      of the join hold the same bands
+    test: "fixtures: 13,555,400 Hz rejected; 40,680,400 Hz rejected; 14,097,100 Hz kept"
+    status: settled
+  - id: RULE-10
+    title: geometry from the squares, never served coordinates
+    covers: [wspr.wsprdaemon_raw SOURCE-1, wspr.wsprdaemon_raw SOURCE-16]
+    output: column
+    sets: [tx_lat, tx_lon, rx_lat, rx_lon, distance_km, azimuth, vertex_lat, mid_lat, mid_lon, mid_solar_hour, high_latitude, path_class]
+    detail: >-
+      Served latitudes, longitudes, vertex, distance and bearings are never carried: -999 (SOURCE-1)
+      and values out of range (SOURCE-16) are both common. The shared geometry function (D2) computes
+      every geometry column from tx_grid and rx_grid exactly as wspr.silver RULE-13 says, its
+      undefined cases included, so a path has one geometry whichever table it comes from
+    test: "fixtures: rx_lat -999 served gives rx_lat from FN42's centre (42.5); FN42 to IO91 gives the same distance_km as wspr.silver's case for those squares; the same square gives azimuth NULL"
+    status: settled
+  - id: RULE-11
+    title: noise that wasn't measured, or that no receiver measures, is unknown
+    covers: [wspr.wsprdaemon_raw SOURCE-2, wspr.wsprdaemon_raw SOURCE-17]
+    output: column
+    sets: [c2_noise, rms_noise]
+    detail: >-
+      c2_noise and rms_noise are carried as served where inside -200..0 dBm in 1 Hz, and NULL for
+      -999 (not measured, SOURCE-2) or any other value outside it (SOURCE-17). They are relative
+      levels, each receiver's own calibration, and never added to snr (D6)
+    test: "fixtures: c2_noise -999 gives NULL; rms_noise 2,200 gives NULL; c2_noise -151.5 kept"
+    status: settled
+  - id: RULE-12
+    title: decoder figures out of range, or not reported by the row's decoder, are unknown
+    covers: [wspr.wsprdaemon_raw SOURCE-18]
+    output: column
+    sets: [drift, sync_quality, decode_cycles, blocksize, osd_decode, nhardmin, ipass, jitter, proxy_upload, ov_count]
+    detail: >-
+      Every decoder field WsprDaemon serves is kept per spot (D19). A value outside the range its
+      bronze column gives is NULL, an unknown, never a value: sync_quality above 10,000, decode_cycles
+      100,000 or more, blocksize above 4, osd_decode above 1, nhardmin above 200, ipass above 3,
+      jitter outside -100..+100, proxy_upload above 1, ov_count a billion or more (SOURCE-18; jitter
+      and proxy_upload have held none so far). A field the row's decoder doesn't report holds a placeholder 0,
+      which is NULL too, by RULE-2's mode (a non-zero value is kept): on an FST4W spot a 0 in drift,
+      ipass, blocksize, decode_cycles, jitter or osd_decode (WsprDaemon fills them with 0: in 2025-06-01 to 14, ipass, blocksize
+      and decode_cycles are 0 on 2,766,609 of 2,801,408 FST4W spots and drift on 2,797,442), and on a
+      WSPR spot a 0 in sync_quality (0 on 23,981,471 of 23,982,506). An ambiguous code 1 before
+      2023-01-16 at :15 or :45 can only be FST4W-900 (RULE-2) and is cleaned as FST4W; any other
+      mode_ambiguous spot's decoder can't be told, and its zeros are kept as served. The range checks
+      above apply to every row first, whatever its mode. metric is carried
+      as served and silver never reads it: what WsprDaemon puts there has changed with its version and
+      the mode (a decoder score in some, another figure in others, and a new scale with 4.0,
+      SOURCE-13), so a reader takes it only with version and mode, never compares it across them,
+      and treats it as unknown where version is NULL
+    test: "fixtures: ov_count 2,147,483,646 gives NULL; ipass 80 gives NULL; ipass 2 kept; metric -378,000 kept; an FST4W spot's zero drift, ipass, blocksize, decode_cycles, jitter and osd_decode give NULL and its sync_quality is kept; a WSPR spot's zero sync_quality gives NULL; an ambiguous code 1 at :45 with zero ipass gives NULL; a code 16 spot with sync_quality 0 and ipass 1 (SOURCE-21) keeps both"
+    status: settled
+  - id: RULE-13
+    title: a spot is one receiver's decode, keyed on the receiver
+    covers: [wspr.wsprdaemon_raw SOURCE-6]
+    output: keep
+    detail: >-
+      A site's receivers each report what they decode, so rows equal on (time, rx_sign, tx_sign,
+      wd_band) are different receivers, never duplicates. A silver row keeps bronze's key, (time, rx_sign,
+      rx_id, tx_sign, wd_band), unique as served (SOURCE-6), so every row traces to one bronze row
+      and the silver checks hold that key unique. The cleaned values can coincide where bronze's
+      don't: <G3ABC> and G3ABC at one receiver and time give one tx_call (339 such rows in
+      2025-06-01 to 07). Both rows are kept; neither is a duplicate of the other here, and a figure
+      that wants one decode per station or per transmission chooses by a stated rule (the join's,
+      D4). (rx_sign, rx_id) is the noise table's (site, receiver), matched exactly, case kept: a spot
+      is linked only to its own receiver's noise (M5)
+    test: "fixtures: two receivers of one site decoding one transmission give two rows; <G3ABC> and G3ABC at one receiver and time give two rows with one tx_call; bronze's key is unique over a built day"
+    status: settled
+  - id: RULE-14
+    title: the 2024-05-11 receiver step carried as it is
+    covers: [wspr.wsprdaemon_raw SOURCE-9]
+    output: keep
+    detail: >-
+      Distinct receivers per day fall by about half from 2024-05-11. Silver neither fills nor smooths
+      it; the silver checks show the step in receivers per day, and a figure across the date states it
+    test: "check: silver's distinct receivers per day show the step at 2024-05-11, within 1% of bronze's after rejects"
+    status: settled
+  - id: RULE-15
+    title: no spots is no observation
+    covers: [wspr.wsprdaemon_raw SOURCE-15]
+    output: keep
+    detail: >-
+      Days and hours with no spots (SOURCE-15) are gaps in the source. The gap register (D16) records
+      them, and the opportunity table makes no trial there: unknown, never not decoded. Gaps come
+      from the reconciled bronze being built, so an hour a refetch fills stops being one
+    test: "check: every hour with no spots in the bronze being built is a gap in the gap register, and no opportunity row falls in one (SOURCE-15's list holds for the snapshot it was measured on)"
+    status: settled
+
+defects:
+  ours: []
+  source: []
+
+freshness: {expected_lag: "as wspr.wsprdaemon_raw (8 days), plus the curation run", check: "the newest day the build processed (by its build record, so a day with no surviving rows counts) equals the newest bronze day whose load record reconciles (RULE-1); a newer day left out is in the gap register as partial"}
+reconciliation:
+  - {against: wspr.wsprdaemon_raw, how: "on every day built (its load record reconciles, RULE-1), silver rows plus rejected rows (per rule) equal bronze rows, by bronze's key (time, rx_sign, rx_id, tx_sign, wd_band), which silver keeps (RULE-13), never by spot_id, a 64-bit hash that 4 billion rows may repeat: each bronze row is in silver or in exactly one rule's rejects, the first rule in order that rejects it. A day left out is counted apart, with its bronze rows, as partial in the gap register"}
+published:
+  none_directly: Not published.
