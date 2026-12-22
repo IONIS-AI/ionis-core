@@ -6,7 +6,9 @@
 # second build with bronze unchanged, so a settling-window case doesn't age), `rows_after` (bronze as it
 # stands at that build, where the case is about bronze changing) and `wsprdaemon` (WsprDaemon silver
 # spots for cross-source rules) and `balloons` (a synthetic frozen balloon list, so no case depends on
-# the production list). Distances are on a sphere of radius 6,371.0088 km, to the km; angles to
+# the production list; entries may carry list_version, 1 when absent, and bronze_through, the last day of
+# the case's rows when absent) with `list_version` (the version
+# the build names; 1 when absent). Distances are on a sphere of radius 6,371.0088 km, to the km; angles to
 # 0.01 degree, compared within 0.05. Every expected id is a row the case gives; a row without an id is id 1.
 table: wspr.silver
 base: {id: 1, timestamp: "2024-06-01 12:00:00", reporter: K1ABC, reporter_grid: FN42, callsign: G3ABC, grid: IO91, snr: -10, frequency: 14097100, frequency_precision: Hz, band: 107, power: 37, drift: 0, code: 1, version: "WSJT-X 2.6.1", source: archive}
@@ -39,7 +41,11 @@ cases:
   - {rule: RULE-8, name: 1-prefix telemetry, fires: true, rows: [{callsign: 1X2ABC}], expect: [{id: 1, rejected_by: RULE-8}]}
   - {rule: RULE-8, name: balloon list velocity_day on its date, fires: true, balloons: [{callsign: K7BAL, flag_reason: velocity_day, flag_date: "2024-06-01"}], rows: [{callsign: K7BAL}], expect: [{id: 1, rejected_by: RULE-8}]}
   - {rule: RULE-8, name: balloon list velocity_day the day after, fires: false, balloons: [{callsign: K7BAL, flag_reason: velocity_day, flag_date: "2024-06-01"}], rows: [{callsign: K7BAL, timestamp: "2024-06-02 12:00:00"}], expect: [{id: 1, in_silver: true}]}
-  - {rule: RULE-8, name: balloon list type2_telemetry on any day, fires: true, balloons: [{callsign: W5TLM, flag_reason: type2_telemetry, flag_date: "1970-01-01"}], rows: [{callsign: W5TLM, timestamp: "2019-03-01 12:00:00"}], expect: [{id: 1, rejected_by: RULE-8}]}
+  - {rule: RULE-8, name: "only the version the build names is read", fires: false, list_version: 2, balloons: [{list_version: 1, callsign: W5TLM, flag_reason: type2_telemetry, flag_date: "1970-01-01"}, {list_version: 2, callsign: K7BAL, flag_reason: type2_telemetry, flag_date: "1970-01-01"}], rows: [{callsign: W5TLM}], expect: [{id: 1, in_silver: true}]}
+  - {rule: RULE-8, name: "an older version is read when the build names it", fires: true, list_version: 1, balloons: [{list_version: 1, callsign: W5TLM, flag_reason: type2_telemetry, flag_date: "1970-01-01"}, {list_version: 2, callsign: K7BAL, flag_reason: type2_telemetry, flag_date: "1970-01-01"}], rows: [{callsign: W5TLM}, {id: 2, callsign: K7BAL, timestamp: "2024-06-01 12:02:00"}], expect: [{id: 1, rejected_by: RULE-8}, {id: 2, in_silver: true}]}
+  - {rule: RULE-8, name: a type2_telemetry entry on its version's cutoff day, fires: true, balloons: [{callsign: W5TLM, flag_reason: type2_telemetry, flag_date: "1970-01-01", bronze_through: "2024-06-01"}], rows: [{callsign: W5TLM}], expect: [{id: 1, rejected_by: RULE-8}]}
+  - {rule: RULE-8, name: a type2_telemetry entry the day after its version's cutoff, fires: false, balloons: [{callsign: W5TLM, flag_reason: type2_telemetry, flag_date: "1970-01-01", bronze_through: "2024-05-31"}], rows: [{callsign: W5TLM}], expect: [{id: 1, in_silver: true}]}
+  - {rule: RULE-8, name: balloon list type2_telemetry on any day, fires: true, balloons: [{callsign: W5TLM, flag_reason: type2_telemetry, flag_date: "1970-01-01", bronze_through: "2026-06-01"}], rows: [{callsign: W5TLM, timestamp: "2019-03-01 12:00:00"}], expect: [{id: 1, rejected_by: RULE-8}]}
   - {rule: RULE-8, name: 1A is a DXCC entity, fires: false, rows: [{callsign: 1A0KM}], expect: [{id: 1, in_silver: true}]}
   - {rule: RULE-9, name: field letter past R, fires: true, rows: [{reporter_grid: SZ42}], expect: [{id: 1, rejected_by: RULE-9}]}
   - {rule: RULE-9, name: subsquare letter past X, fires: true, rows: [{grid: IO91zz}], expect: [{id: 1, rejected_by: RULE-9}]}

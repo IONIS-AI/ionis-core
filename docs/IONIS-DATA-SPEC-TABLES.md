@@ -67,7 +67,9 @@ they hold no observations.
 | [`wspr.wsprdaemon_noise`](#wsprwsprdaemon_noise) | bronze | active |
 | [`wspr.wsprdaemon_raw`](#wsprwsprdaemon_raw) | bronze | active |
 | [`wspr.balloon_callsigns_v2`](#wsprballoon_callsigns_v2) | silver | active |
+| [`wspr.balloon_list`](#wsprballoon_list) | silver | planned |
 | [`wspr.callsign_grid`](#wsprcallsign_grid) | silver | active |
+| [`wspr.callsign_square`](#wsprcallsign_square) | silver | planned |
 | [`wspr.silver`](#wsprsilver) | silver | planned |
 | [`wspr.wsprdaemon_noise_silver`](#wsprwsprdaemon_noise_silver) | silver | planned |
 | [`wspr.wsprdaemon_silver`](#wsprwsprdaemon_silver) | silver | planned |
@@ -1414,7 +1416,7 @@ MergeTree, partitioned by `toYYYYMM(timestamp)`, ordered by `(timestamp, band, d
 | Id | Defect | Rows | Detail | Fix |
 |---|---|--:|---|---|
 | OURS-1 | no HF or SNR filter | 436 | 213 rows off HF, 179 frequencies outside 1.8-30 MHz, 44 SNRs outside -50 to 100: bronze's garbage passes through | build from rbn.silver |
-| OURS-2 | skimmer squares come from wspr.callsign_grid |  | inheriting its contest-log grids (wspr.callsign_grid OURS-1) | measured positions only |
+| OURS-2 | skimmer squares come from wspr.callsign_grid |  | inheriting its contest-log grids and its latest-seen locator (wspr.callsign_grid OURS-1, OURS-3) | measured positions only: read wspr.callsign_square's grid_4, with its top_share, once that is built; covered by the rule that moves this table's build |
 | OURS-3 | no guard against rbn.bronze's triple load |  | built with no date limit; no row falls in 2026-01-01 to 02-18 today, but a rebuild after a DXpedition in a duplicated window would count it up to three times (rbn.bronze OURS-2) | fix rbn.bronze OURS-2; build from silver |
 
 ### Freshness
@@ -3926,7 +3928,8 @@ wsprdaemon-ingest, loading the whole-day files wsprdaemon-download keeps (ionis-
 
 | Consumer | Use |
 |---|---|
-| wspr.wsprdaemon_silver (planned) | the curated WsprDaemon spots, its only reader in silver; its minute 0-9 spots stay there, never in wspr.bronze or wspr.silver (D8) |
+| wspr.wsprdaemon_silver (planned) | the curated WsprDaemon spots, its only reader of spots in silver; its minute 0-9 spots stay there, never in wspr.bronze or wspr.silver (D8) |
+| wspr.balloon_list (planned) | location evidence only: a callsign with a valid locator here is not type-2 telemetry (its RULE-3) |
 
 ### Storage
 
@@ -4034,9 +4037,7 @@ Not published.
 
 **Layer:** silver · **Status:** active · **Changed in:** 1.1.0
 
-Transmitters flagged as balloons or telemetry, so the signature build can leave them out. Two kinds: a callsign heard from 45 or more different grid squares in one day (it's moving), and type-2 telemetry callsigns that never appear as a station. 1,495 rows.
-
-**Open:** These lists catch about 0.02% of the telemetry in wspr.bronze (SOURCE-15). Silver's prefix rule replaces them as the main filter; whether the lists are kept beside it is decided with silver.
+Transmitters flagged as balloons or telemetry, so the signature build can leave them out. Two kinds: a callsign heard from 45 or more different grid squares in one day (it's moving), and type-2 telemetry callsigns that never appear as a station. 1,495 rows. Replaced by wspr.balloon_list (planned), built from bronze alone in frozen versions; retired only once that is built and its readers here have moved to it or been retired. The lists catch about 0.02% of the telemetry in wspr.bronze (wspr.bronze SOURCE-15); silver keeps them beside its callsign-prefix rule (wspr.silver RULE-8), which is the main filter.
 
 ### Derived from
 
@@ -4077,7 +4078,7 @@ MergeTree, partitioned by `none`, ordered by `(callsign, flag_date)`.
 
 | Id | Defect | Rows | Detail | Fix |
 |---|---|--:|---|---|
-| OURS-1 | a published list of callsigns |  | published figures come only from gold tables, without station identifiers (the spec's privacy rule) | withdrawn from v2 (decided 2026-12-10). The rule is published instead, in the spec and docs: the callsign pattern, the velocity method, and the 1A structure check. Publish clean, teach the method. v1.0 stays as published |
+| OURS-1 | a published list of callsigns |  | published figures come only from gold tables, without station identifiers (the spec's privacy rule) | withdrawn from v2 (decided 2026-12-10). The rule is published instead, in the spec and docs: the callsign pattern, the velocity method, and the 1A structure check. Publish clean, teach the method. v1.0 stays as published Silver: no rule (no-silver-consequence): a publishing decision: silver reads the list and publishes nothing; wspr.balloon_list is never published either |
 
 ### Defects: source (garbage in, handled by curation)
 
@@ -4097,17 +4098,86 @@ MergeTree, partitioned by `none`, ordered by `(callsign, flag_date)`.
 
 Not published from v2: the list is withdrawn and the method is published instead (OURS-1). The v1.0 balloon callsign list (SourceForge, 1,495 callsigns) stays as published.
 
+## `wspr.balloon_list`
+
+**Layer:** silver · **Status:** planned · **Changed in:** 6.0.0
+
+Transmitters that are balloons or telemetry, for the silver builds to leave out beside their callsign-prefix rule. Two kinds: a callsign heard from 45 or more 4-character squares in one UTC day (it's moving), and a callsign never heard with a valid locator (type-2 telemetry). Built from bronze alone (wspr.bronze, and wspr.wsprdaemon_raw as location evidence), in numbered versions that are never changed once made; each silver build names the version it read. Replaces wspr.balloon_callsigns_v2, which read wspr.callsign_grid and so depended on what silver feeds. Not built yet.
+
+### Planned (not built yet)
+
+The fix package builds to this:
+
+- the build order is wspr.bronze, then this list, then wspr.silver and wspr.wsprdaemon_silver, then wspr.callsign_square: nothing here reads silver or anything built from it (M4)
+- a version is frozen: never rebuilt in place, never changed; a new version gets the next list_version and every older one is kept, so any silver build can be repeated
+- never published: the method is published instead, in this spec and the docs (wspr.balloon_callsigns_v2 OURS-1)
+
+### Derived from
+
+- Tables: `wspr.bronze`, `wspr.wsprdaemon_raw`, `wspr.wsprdaemon_ingest_log`
+
+**Reproducible:** yes; a version is rebuilt from wspr.bronze and wspr.wsprdaemon_raw through its bronze_through day, and gives the same rows while they hold the same rows for those days
+
+### Writer
+
+one program, built to these rules, from bronze only (wspr.bronze, and wspr.wsprdaemon_raw as location evidence); it runs before the silver builds
+
+### Consumers
+
+| Consumer | Use |
+|---|---|
+| wspr.silver | rejects the listed transmitters (its RULE-8), from the version the build names |
+| wspr.wsprdaemon_silver | the same, by the same version (its RULE-6) |
+
+### Storage
+
+MergeTree, partitioned by `none`, ordered by `(list_version, callsign, flag_date)`. 
+
+### Columns
+
+| Column | Type | Unit | Meaning | Values | Empty / zero means | Checked against source |
+|---|---|---|---|---|---|---|
+| `list_version` | UInt32 |  | the list's version, 1 and up; a silver build names one (RULE-1) | 1 and up |  |  |
+| `bronze_through` | Date |  | the last UTC day of wspr.bronze this version read; every row of the version carries the same day | a day bronze held when the version was built |  |  |
+| `callsign` | String |  | the transmitter, wspr.bronze callsign with null bytes stripped, exactly as silver compares it (RULE-2) | passes wspr.silver RULE-7: ^[A-Z0-9/]{3,12}$ |  |  |
+| `flag_reason` | LowCardinality(String) |  | why it's listed (RULE-2, RULE-3) | velocity_day or type2_telemetry |  |  |
+| `flag_date` | Date |  | the UTC day it moved (velocity_day); 1970-01-01 for type2_telemetry, which applies on every day through bronze_through (wspr.silver RULE-8) | a date |  |  |
+| `daily_squares` | UInt16 |  | distinct 4-character squares it was heard from that day (velocity_day); 0 for type2_telemetry | 45 or more, or 0 |  |  |
+| `total_spots` | UInt64 |  | its wspr.bronze spots behind the entry: that day's (velocity_day), every day's through bronze_through (type2_telemetry) | positive |  |  |
+
+### Silver rules
+
+| Id | Rule | Covers | Output | Test | Credit | Status |
+|---|---|---|---|---|---|---|
+| RULE-1 | **built from bronze only, in frozen versions, before silver.** A version reads wspr.bronze (and wspr.wsprdaemon_raw, for RULE-3's location evidence) through one UTC day, bronze_through; to check completeness before freezing it reads only wspr.wsprdaemon_ingest_log and wspr.live's per-day ids as fetched (its reconciliation record). Nothing else: never wspr.silver, wspr.wsprdaemon_silver, wspr.callsign_grid or wspr.callsign_square, so the order bronze, list, silver, callsign_square has no cycle (M4). A version once written is never changed; a new one takes the next list_version, and every earlier version stays. A silver build names the version it reads, and a new version reaches silver only through a full rebuild (wspr.silver RULE-1, wspr.wsprdaemon_silver RULE-1) | wspr.balloon_callsigns_v2 SOURCE-1 | order | check: from a database holding the bronze inputs only (wspr.bronze, wspr.live's per-day ids as fetched, wspr.wsprdaemon_raw and wspr.wsprdaemon_ingest_log), build version 1, then wspr.wsprdaemon_silver, wspr.silver (whose singleton flag reads it) and wspr.callsign_square; drop every silver table and the list and build again in the same order, with the same bronze_through and the same build time (so wspr.silver RULE-5's later-than-the-build test answers alike); the two builds agree by key and value. Building version 2 leaves version 1's rows unchanged by key and value, and with both kept a silver build naming version 2 accepts a callsign only version 1 lists (wspr.silver's cases) |  | settled |
+| RULE-2 | **a transmitter heard from 45 or more squares in one day is a balloon that day.** Only a transmitter callsign that passes wspr.silver RULE-7 (null bytes stripped, matched with no change of case) can be listed: any other is rejected by silver before the list is read, and folding case could merge a malformed name with a station. For each such callsign and UTC day through bronze_through, count the distinct 4-character squares of its locators that are valid by wspr.silver RULE-9's test (4 or 6 characters, [A-R][A-R][0-9][0-9], then [A-X][A-X], case ignored). 45 or more is a velocity_day entry for that day only: a 4-character square is about 200 km by 100 km, so 45 in a day means thousands of km, which only a balloon covers. total_spots counts the day's spots, valid locator or not. A ground station's other days are never listed. A version screens days through its bronze_through only, which is at least 93 days back: a later day has no velocity_day entry until a newer version, so a silver build's record names the version and its bronze_through, and a reader treats spots after that day as not yet balloon-screened (the callsign-prefix rule still applies to them) | wspr.balloon_callsigns_v2 SOURCE-1 | column | fixtures: a callsign heard from 45 squares on 2024-06-01 is listed for 2024-06-01 with daily_squares 45, and not for 2024-06-02 when it was heard from one; a callsign heard from 44 is not listed; 45 locators that make 44 squares (two 6-character locators in one square) are not listed | the velocity method: the IONIS balloon list v1.0 | settled |
+| RULE-3 | **a transmitter never heard with a valid locator is telemetry.** A transmitter callsign that passes wspr.silver RULE-7 (as RULE-2) and, in wspr.bronze through bronze_through, never has a locator valid by wspr.silver RULE-9's test, as transmitter or as reporter (a reporter name, null bytes stripped, equal to it exactly), nor in wspr.wsprdaemon_raw as tx_sign (one pair of brackets stripped) with a valid tx_loc or as rx_sign with a valid rx_loc, is a type2_telemetry entry, flag_date 1970-01-01, daily_squares 0, total_spots all its spots. A type-2 WSPR message carries a compound callsign and no locator, and a station heard even once with a locator is a station. Silver applies an entry only to spots through the version's bronze_through (wspr.silver RULE-8). PSK Reporter isn't read: its bronze lost locators (pskr.bronze OURS-1); it joins when pskr.silver exists. This is the evidence wspr.balloon_callsigns_v2 took from wspr.callsign_grid, read from bronze directly | wspr.balloon_callsigns_v2 SOURCE-1 | column | fixtures: a callsign located only by a WsprDaemon spot is not listed; a callsign heard only with locator '' and 'FN4' is listed; a callsign heard once with 'FN42' and otherwise with '' is not; a callsign never heard as transmitter with a locator but heard as reporter with 'IO91' is not |  | settled |
+
+### Freshness
+
+- **Expected lag:** none; a version is made by hand before a full silver rebuild
+- **Check:** a production silver build refuses a list_version that doesn't exist, and one with fewer than 100 rows; the known-answer cases build from their own synthetic lists, which the minimum doesn't apply to
+
+### Reconciliation
+
+- Against **wspr.bronze:** before a version is frozen, RULE-2 and RULE-3 recomputed from bronze through bronze_through give exactly the version's keys (callsign, flag_reason, flag_date), both ways, and the same daily_squares and total_spots; a version that differs is never frozen
+- Against **the inputs' completeness:** bronze_through is a day both inputs have settled: at least 93 days back (wspr.bronze re-counts its last 93 days, its settle), and every UTC day from WsprDaemon's first through it has a logged spots file that reconciles by wspr.wsprdaemon_silver RULE-1's file test (a logged file of zero rows counts; a day with no logged file stops the freeze). Evidence loaded later changes no frozen version: it reaches silver through the next version and a full rebuild. And a production version is frozen only when every UTC day through bronze_through, old or newly covered, has a reconciliation record that passes: per day, bronze's ids against wspr.live's ids as fetched, both ways, and every difference accounted to the source differences wspr.bronze records (such as SOURCE-17 and SOURCE-18). Nothing records this per day today, so the list's build produces it, kept with the version; a day without a passing record stops the freeze. Every such day also holds at least as many rows as when the previous version was built (each version's build record keeps bronze's rows per day); a day that doesn't stops the freeze. RULE-3 reads a missing locator as telemetry, so a short bronze would list real stations
+
+### Published
+
+Not published: the list holds callsigns. The method is published in this spec and the docs (wspr.balloon_callsigns_v2 OURS-1).
+
 ## `wspr.callsign_grid`
 
 **Layer:** silver · **Status:** active · **Changed in:** 1.0.0
 
-Each callsign's usual Maidenhead locator: the most common grid it reported on WSPR, as transmitter or receiver. It places RBN skimmers and contest stations, whose own data carry no grid. About 3.68 million callsigns.
+A Maidenhead locator for each callsign heard on WSPR or PSK Reporter, as transmitter or receiver: the one seen latest, not the most common (OURS-3). It places RBN skimmers and contest stations, whose own data carry no grid. About 3.68 million callsigns. Replaced by wspr.callsign_square (planned); retired only once that is built and every reader and writer named here has moved to it or been retired.
 
 ### Derived from
 
-- Tables: `wspr.bronze`
+- Tables: `wspr.bronze`, `pskr.bronze`
 
-**Reproducible:** yes for the WSPR rows; not for the contest-log rows (OURS-1)
+**Reproducible:** no: the contest-log rows (OURS-1) can't be rebuilt, and where two locators share the latest last_seen either can survive (OURS-3)
 
 ### Writer
 
@@ -4115,7 +4185,7 @@ ionis-core scripts/populate_callsign_grid.sh, from wspr.bronze only
 
 | Today | Repo | Input | Scheduled |
 |---|---|---|---|
-| `populate_callsign_grid.sh` | IONIS-AI/ionis-core | wspr.bronze | no |
+| `populate_callsign_grid.sh` | IONIS-AI/ionis-core | wspr.bronze, pskr.bronze | no |
 | `contest-ingest --enrich` | IONIS-AI/ionis-apps | GRID-LOCATOR lines in contest logs | no |
 
 ### Consumers
@@ -4124,7 +4194,9 @@ ionis-core scripts/populate_callsign_grid.sh, from wspr.bronze only
 |---|---|
 | contest ingest | places contest stations by callsign |
 | RBN and contest signature builds | places skimmers and stations by callsign |
-| wspr.balloon_callsigns_v2 | finds type-2 telemetry callsigns (never seen as a station) |
+| rbn.dxpedition_paths | the skimmer's square |
+| validation.dxpedition_contest_paths | the contester's square |
+| wspr.balloon_callsigns_v2 | finds type-2 telemetry callsigns (never seen as a station); wspr.balloon_list reads bronze for this instead |
 
 ### Storage
 
@@ -4135,9 +4207,9 @@ ReplacingMergeTree(last_seen), partitioned by `none`, ordered by `(callsign)`. o
 | Column | Type | Unit | Meaning | Values | Empty / zero means | Checked against source |
 |---|---|---|---|---|---|---|
 | `callsign` | String |  | the station | upper case, no blanks |  |  |
-| `grid` | FixedString(6) |  | its most common 6-character locator | Maidenhead 4 or 6 |  |  |
+| `grid` | FixedString(6) |  | the locator of the row the table kept: the one seen latest (OURS-3) | Maidenhead 4 or 6 |  |  |
 | `grid_4` | FixedString(4) |  | its field and square | the first 4 characters of grid |  |  |
-| `spot_count` | UInt32 |  | WSPR spots behind the grid | positive |  |  |
+| `spot_count` | UInt32 |  | spots behind the kept row: one locator, from one of the builder's four inserts (WSPR or PSK Reporter, as transmitter or receiver), not the callsign's total nor all its spots in that locator (OURS-3) | positive; 0 on contest-log rows (OURS-1) |  |  |
 | `last_seen` | Date |  | its latest spot | 2008-03 to today |  |  |
 
 ### Defects: ours (to fix)
@@ -4146,6 +4218,8 @@ ReplacingMergeTree(last_seen), partitioned by `none`, ordered by `(callsign)`. o
 |---|---|--:|---|---|
 | OURS-1 | a second writer replaces measured rows with contest-log rows | 23,680 | contest-ingest --enrich inserts a grid from a contest log's header with spot_count 0 and last_seen set to the day it ran (2026-02-08). The table keeps the row with the latest last_seen, so these replace the WSPR-measured grid for any callsign last heard on WSPR before that day. It also pads a 4-character grid with "MM", inventing a subsquare: 1,372 rows. | one writer; enrichment never overwrites a measured row. Contest-log grids go to their own table, as a separate source |
 | OURS-2 | garbage from bronze reaches a curated table | 328 | invalid grids (326) and lower-case callsigns (2) | build from silver |
+| OURS-3 | the latest locator, not the most common |  | The builder inserts one row per (callsign, locator) and the table, a ReplacingMergeTree(last_seen) read after OPTIMIZE FINAL, keeps the one with the latest last_seen; a tie keeps either. A station that operated portable last month has that square for every day, however few spots it has there. spot_count is the kept row's count from one of four separate inserts (WSPR transmitters, WSPR receivers, PSK Reporter senders and receivers): 100 spots sent from a square and one received there later leave 1. The spec and the table's comment said "most common" until 6.0.0 | the most common square, a tie broken by the latest and then the alphabet, with total_spots, square_count and top_share beside it (wspr.callsign_square RULE-2, RULE-3) |
+| OURS-4 | an undeclared PSK Reporter input |  | The builder also inserts pskr.bronze's senders and receivers (its steps 3 and 4) whenever pskr.bronze holds rows, so its rows compete with WSPR's for the latest last_seen. This spec named wspr.bronze as the only input until 6.0.0 | WSPR silver only, until pskr.silver exists and is added as its own source (wspr.callsign_square RULE-4) |
 
 ### Freshness
 
@@ -4158,6 +4232,75 @@ ReplacingMergeTree(last_seen), partitioned by `none`, ordered by `(callsign)`. o
 ### Published
 
 Not published.
+
+## `wspr.callsign_square`
+
+**Layer:** silver · **Status:** planned · **Changed in:** 6.0.0
+
+Each callsign's most common 4-character square on WSPR, as transmitter or receiver, with how much of its WSPR spots that square holds. It places RBN skimmers and contest stations, whose own data carry no square, so a station that moves gets the square it used most, wherever it was that day: square_count and top_share tell a reader how far to trust it. Built from wspr.silver after silver; never read by silver or the balloon list. Replaces wspr.callsign_grid. Not built yet.
+
+### Planned (not built yet)
+
+The fix package builds to this:
+
+- the build order is wspr.bronze, wspr.balloon_list, wspr.silver, then this table: wspr.balloon_list and the silver builds never read it (M4)
+- measured WSPR positions only: no contest-log, PSK Reporter or other source writes here (wspr.callsign_grid OURS-1, OURS-4); PSK Reporter is added from pskr.silver once that is built, as its own source
+- the square only, never a 6-character locator (ADR 0006): station identity reads the full locator from bronze
+
+### Derived from
+
+- Tables: `wspr.silver`, `the silver build's record (the balloon list version and its bronze_through)`
+
+**Reproducible:** yes; rebuilt in full from wspr.silver and its build record after every silver build
+
+### Writer
+
+one program, built to these rules, from wspr.silver only; the only writer
+
+### Consumers
+
+| Consumer | Use |
+|---|---|
+| RBN and contest signature builds | places skimmers and stations by callsign, with square_count and top_share to judge it, once each moves from wspr.callsign_grid; a silver table that reads this one names it in its own derived_from and is built after it |
+| rbn.dxpedition_paths | the skimmer's square (skimmer_grid) |
+
+### Storage
+
+MergeTree, partitioned by `none`, ordered by `(callsign)`. 
+
+### Columns
+
+| Column | Type | Unit | Meaning | Values | Empty / zero means | Checked against source |
+|---|---|---|---|---|---|---|
+| `callsign` | String |  | the station: wspr.silver's tx_call or rx_call | upper case, no blanks; one row per callsign |  |  |
+| `grid_4` | FixedString(4) |  | its most common square (RULE-2) | Maidenhead square, AA00 to RR99 |  |  |
+| `spot_count` | UInt64 |  | its observations in grid_4: transmissions sent from there and receptions reported there (RULE-2) | positive |  |  |
+| `last_seen` | Date |  | its latest spot in grid_4 (RULE-2) | 2008-03 to the silver build's last day |  |  |
+| `total_spots` | UInt64 |  | its observations in every square, counted as RULE-2 counts them (RULE-3) | spot_count or more |  |  |
+| `square_count` | UInt32 |  | distinct squares it was heard from (RULE-3) | 1 and up |  |  |
+| `top_share` | Float32 |  | spot_count / total_spots: how much of its WSPR life grid_4 holds (RULE-3) | above 0 to 1 |  |  |
+
+### Silver rules
+
+| Id | Rule | Covers | Output | Test | Credit | Status |
+|---|---|---|---|---|---|---|
+| RULE-1 | **built from silver, after silver, and read by nothing silver depends on.** Built from wspr.silver once a silver build is complete, in full each time, so bronze's garbage (invalid locators, callsigns that aren't callsigns) never reaches it: silver has rejected it. wspr.silver, wspr.wsprdaemon_silver and wspr.balloon_list never read this table (wspr.balloon_list RULE-1), so a build from a database with no silver at all gives the same table as one over an old silver | wspr.callsign_grid OURS-2 | order | check: the clean build of wspr.balloon_list RULE-1 gives the same rows by key and value both times; a build over a database still holding an older silver and callsign_square gives them too |  | settled |
+| RULE-2 | **the most common square, ties broken without chance.** A callsign is observed two ways in wspr.silver. As a transmitter: each transmission once, that is each distinct (tx_call, timestamp, band, mode), silver's transmission identity, however many receivers reported it, so re-uploads, alias decodes and reports by placeholder or multi-field receivers add nothing; a transmission whose reports give more than one tx_grid counts for none; not counted where tx_call is a name on wspr.silver RULE-15's placeholder list (N0CALL and the like pass RULE-7), nor after the balloon list version's bronze_through, whose days aren't yet balloon-screened (wspr.balloon_list RULE-2). As a receiver: each wspr.silver row in the reporting view (in_reporting_view, RULE-18: one row per transmission and receiver), not counted where placeholder_receiver or receiver_multi_field is set (the name isn't one station); a row with rx_grid_from_tx counts, since its square is the receiver's own in every proven case (wspr.silver RULE-12). grid_4 is the callsign's square with the most observations; a tie goes to the square seen on the latest UTC day (last_seen, a date, not the time of day), then to the first in alphabetical order. spot_count and last_seen are that square's. The table never keeps whichever square was seen last for its own sake (wspr.callsign_grid OURS-3) | wspr.callsign_grid OURS-3 | column | fixtures: 10 spots in FN42 and 3 in FN31 seen later give FN42 with spot_count 10; 5 and 5, FN42 seen later, give FN42; 5 and 5 last seen the same day, FN42 later in it, give FN31; a re-upload or an alias decode adds nothing, so 5 reports of one transmission in FN31 don't outweigh 3 transmissions in FN42, as a receiver or a transmitter; a transmission after the list's bronze_through adds nothing; a placeholder or multi-field receiver's square adds nothing for it; a receiver square flagged rx_grid_from_tx counts |  | settled |
+| RULE-3 | **how far to trust the square.** total_spots counts the callsign's observations in every square, square_count its distinct squares, and top_share is spot_count / total_spots. A station that moved (a portable operation, a new home) still gets its most common square, which can be wrong for a given day: a reader that places a station by this table weighs it by top_share and square_count, and no reader treats it as where the station was on a day. No time window is applied | wspr.callsign_grid OURS-3 | column | fixtures: 10 spots in FN42 and 3 in FN31 give total_spots 13, square_count 2, top_share 0.769 (to 0.001); one square gives square_count 1, top_share 1 |  | settled |
+| RULE-4 | **one writer, WSPR positions only.** This program is the table's only writer, and wspr.silver its only input: no contest-log grid, no padded or invented subsquare (a 4-character square is all it holds), no PSK Reporter row until pskr.silver exists and is added as a source by a change to this spec. A reader that wants a contest log's own grid reads it from that log (contest.silver) | wspr.callsign_grid OURS-1, wspr.callsign_grid OURS-4 | keep | check: every row's grid_4 and counts are reproduced from wspr.silver and its build record's bronze_through alone |  | settled |
+
+### Freshness
+
+- **Expected lag:** rebuilt after each silver build
+- **Check:** its build names the silver build it read, and the table is refused if that is not the latest
+
+### Reconciliation
+
+- Against **wspr.silver:** the sum of total_spots equals RULE-2's two counts recomputed from wspr.silver: distinct eligible transmissions, plus eligible receiver sides of rows in the reporting view
+
+### Published
+
+Not published: it holds callsigns.
 
 ## `wspr.silver`
 
@@ -4175,7 +4318,7 @@ The fix package builds to this:
 
 ### Derived from
 
-- Tables: `wspr.bronze`, `wspr.balloon_callsigns_v2`, `WsprDaemon's silver spots (the singleton flag only)`
+- Tables: `wspr.bronze`, `wspr.balloon_list`, `WsprDaemon's silver spots (the singleton flag only)`
 
 **Reproducible:** yes; rebuilt from wspr.bronze, a frozen version of the balloon list (RULE-8), and WsprDaemon's silver spots for the singleton flag only (RULE-19)
 
@@ -4258,7 +4401,7 @@ one curation program, built to these rules, from bronze only
 | RULE-5 | **reject a time off the mode's minute grid, or outside the archive's span.** A row is rejected when its timestamp is not a whole minute, is before 2008-03-01 or after the build, or is off its mode's grid: even minutes for WSPR-2 and FST4W-120, minutes divisible by 5, 15 or 30 for FST4W-300, -900 and -1800, and by 15 for WSPR-15. A row whose mode is unknown or ambiguous is kept when the minute fits the grid of any mode its code can mean (code 1 before 2023-01-16: even, or divisible by 15; unknown: any of the grids) | wspr.bronze SOURCE-12 | reject | fixtures: WSPR-2 at :03 rejected, at :04 kept; WSPR-15 at :30 kept, at :20 rejected; ambiguous code 1 at :15 kept; unknown mode at :05 kept, at :07 rejected |  | settled |
 | RULE-6 | **reject a receiver name that isn't a callsign.** reporter, null bytes stripped, must match ^[A-Z0-9/]{3,12}(-[A-Z0-9]{1,2})?$. Placeholder names are callsign-shaped and pass; RULE-15 flags them | wspr.bronze SOURCE-2 | reject | fixtures: 'K1ABC-2' kept, 'K1ABC/P' kept, 'k1abc' rejected, 'AB' rejected, 'N0CALL' kept (then flagged by RULE-15) |  | settled |
 | RULE-7 | **reject a transmitter name that isn't a callsign.** callsign, null bytes stripped, must match ^[A-Z0-9/]{3,12}$ | wspr.bronze SOURCE-3 | reject | fixtures: 'G3ABC' kept, 'G3ABC/MM' kept, 'G3-ABC' rejected |  | settled |
-| RULE-8 | **reject telemetry transmitters.** A transmitter callsign starting with Q or 0 is rejected. One starting with 1 is rejected unless it is 1A, a digit and one to four letters or digits (1A is a DXCC entity; no other 1 prefix is a station). Also rejected: every callsign on the balloon list as of the frozen version the build names (wspr.balloon_callsigns_v2), by its own dates: a velocity_day entry on its flag_date only (UTC), a type2_telemetry entry on every day. The list is never regenerated from this silver build (D12 review, must-fix 4); its own spec says how a new version is made | wspr.bronze SOURCE-15 | reject | fixtures: 'Q12ABC' and '0A1BCD' rejected; '1A0KM' kept; '1X2ABC' rejected; with a synthetic frozen list, a velocity_day callsign rejected on its flag_date and kept the day after, a type2_telemetry callsign rejected on any day | wspr.rocks (Phil VK7JJ) | settled |
+| RULE-8 | **reject telemetry transmitters.** A transmitter callsign starting with Q or 0 is rejected. One starting with 1 is rejected unless it is 1A, a digit and one to four letters or digits (1A is a DXCC entity; no other 1 prefix is a station). Also rejected: every callsign on the balloon list of the frozen version the build names (wspr.balloon_list list_version), by its own dates: a velocity_day entry on its flag_date only (UTC), a type2_telemetry entry on every day through the version's bronze_through (a later spot waits for a version that has seen it, since its station may since have been heard with a locator). The list is never regenerated from this silver build (D12 review, must-fix 4); its own spec says how a new version is made | wspr.bronze SOURCE-15 | reject | fixtures: 'Q12ABC' and '0A1BCD' rejected; '1A0KM' kept; '1X2ABC' rejected; with a synthetic frozen list, a velocity_day callsign rejected on its flag_date and kept the day after, a type2_telemetry callsign rejected on any day through bronze_through and kept after it | wspr.rocks (Phil VK7JJ) | settled |
 | RULE-9 | **reject an invalid locator at either end.** reporter_grid and grid, null bytes stripped and compared case-insensitively, must each be a Maidenhead locator of 4 characters ([A-R][A-R][0-9][0-9]) or 6 (plus [A-X][A-X]). Silver keeps only the 4-character square, upper-case: a subsquare adds nothing usable for skywave, in practice or in physics (KI7MT, 2026-12-21). Bronze keeps the locator as reported | wspr.bronze SOURCE-4 | reject | fixtures: 'FN42' kept as 'FN42'; 'fn42ab' kept as 'FN42'; 'FN4', 'SZ42', 'FN42zz' and '' rejected |  | settled |
 | RULE-10 | **reject impossible SNR, power and drift.** rejected when snr is outside -50..+50, power outside 0..60 dBm, or drift outside -4..+4; counted per defect | wspr.bronze SOURCE-5, wspr.bronze SOURCE-6, wspr.bronze SOURCE-7 | reject | fixtures: snr -99 rejected and -50 kept; power 61 rejected and 60 kept; drift 5 rejected and -4 kept |  | settled |
 | RULE-11 | **reject a row outside every amateur band.** Rejected when RULE-2's band is outside every amateur band (code below 100). An 'Hz' row with frequency 0 (SOURCE-20: 178,614) and a wrapped negative frequency bronze still holds (OURS-4) are rejected this way. An 'MHz' row is judged by the export's band code, never its frequency, so the 42 coarse zeros on 2200 m and 630 m are kept (D12 review, must-fix 6) | wspr.bronze SOURCE-11, wspr.bronze SOURCE-20, wspr.bronze OURS-4 | reject | fixtures: 'Hz' frequency 0 rejected; frequency near 2^64 rejected; 'MHz' frequency 0 with band 101 kept; 'Hz' 14,097,100 kept |  | settled |
@@ -4382,7 +4525,7 @@ The fix package builds to this:
 
 ### Derived from
 
-- Tables: `wspr.wsprdaemon_raw`, `wspr.wsprdaemon_ingest_log`, `wspr.balloon_callsigns_v2`
+- Tables: `wspr.wsprdaemon_raw`, `wspr.wsprdaemon_ingest_log`, `wspr.balloon_list`
 
 **Reproducible:** yes; rebuilt from wspr.wsprdaemon_raw, its load records (which days are built, RULE-1) and the frozen version of the balloon list wspr.silver's RULE-8 names, the same version for both tables in one build
 

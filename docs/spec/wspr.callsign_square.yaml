@@ -1,0 +1,114 @@
+# Table spec: wspr.callsign_square (planned). Format: docs/spec/README.md.
+# Requirements: M4 (a non-circular build order) of the silver plan and ADR 0006 (4-character
+# squares).
+
+table: wspr.callsign_square
+layer: silver
+status: planned
+changed_in: 6.0.0
+summary: >-
+  Each callsign's most common 4-character square on WSPR, as transmitter or receiver, with how much
+  of its WSPR spots that square holds. It places RBN skimmers and contest stations, whose own data
+  carry no square, so a station that moves gets the square it used most, wherever it was that day:
+  square_count and top_share tell a reader how far to trust it. Built from wspr.silver after silver;
+  never read by silver or the balloon list. Replaces wspr.callsign_grid. Not built yet.
+
+derived_from:
+  tables: [wspr.silver, "the silver build's record (the balloon list version and its bronze_through)"]
+  reproducible: "yes; rebuilt in full from wspr.silver and its build record after every silver build"
+
+writer:
+  target: "one program, built to these rules, from wspr.silver only; the only writer"
+  today: []
+
+consumers:
+  - {name: RBN and contest signature builds, use: "places skimmers and stations by callsign, with square_count and top_share to judge it, once each moves from wspr.callsign_grid; a silver table that reads this one names it in its own derived_from and is built after it"}
+  - {name: rbn.dxpedition_paths, use: "the skimmer's square (skimmer_grid)"}
+
+planned:
+  - "the build order is wspr.bronze, wspr.balloon_list, wspr.silver, then this table: wspr.balloon_list and the silver builds never read it (M4)"
+  - "measured WSPR positions only: no contest-log, PSK Reporter or other source writes here (wspr.callsign_grid OURS-1, OURS-4); PSK Reporter is added from pskr.silver once that is built, as its own source"
+  - "the square only, never a 6-character locator (ADR 0006): station identity reads the full locator from bronze"
+
+storage: {engine: MergeTree, partition_by: none, order_by: [callsign]}
+
+columns:
+  callsign: {type: String, meaning: "the station: wspr.silver's tx_call or rx_call", values: "upper case, no blanks; one row per callsign"}
+  grid_4: {type: FixedString(4), meaning: "its most common square (RULE-2)", values: "Maidenhead square, AA00 to RR99"}
+  spot_count: {type: UInt64, meaning: "its observations in grid_4: transmissions sent from there and receptions reported there (RULE-2)", values: positive}
+  last_seen: {type: Date, meaning: "its latest spot in grid_4 (RULE-2)", values: "2008-03 to the silver build's last day"}
+  total_spots: {type: UInt64, meaning: "its observations in every square, counted as RULE-2 counts them (RULE-3)", values: "spot_count or more"}
+  square_count: {type: UInt32, meaning: "distinct squares it was heard from (RULE-3)", values: "1 and up"}
+  top_share: {type: Float32, meaning: "spot_count / total_spots: how much of its WSPR life grid_4 holds (RULE-3)", values: "above 0 to 1"}
+
+defects:
+  ours: []
+  source: []
+
+rules:
+  - id: RULE-1
+    title: built from silver, after silver, and read by nothing silver depends on
+    covers: [wspr.callsign_grid OURS-2]
+    output: order
+    detail: >-
+      Built from wspr.silver once a silver build is complete, in full each time, so bronze's garbage
+      (invalid locators, callsigns that aren't callsigns) never reaches it: silver has rejected it.
+      wspr.silver, wspr.wsprdaemon_silver and wspr.balloon_list never read this table (wspr.balloon_list
+      RULE-1), so a build from a database with no silver at all gives the same table as one over an
+      old silver
+    test: "check: the clean build of wspr.balloon_list RULE-1 gives the same rows by key and value both times; a build over a database still holding an older silver and callsign_square gives them too"
+    status: settled
+  - id: RULE-2
+    title: the most common square, ties broken without chance
+    covers: [wspr.callsign_grid OURS-3]
+    output: column
+    sets: [grid_4, spot_count, last_seen]
+    detail: >-
+      A callsign is observed two ways in wspr.silver. As a transmitter: each transmission once,
+      that is each distinct (tx_call, timestamp, band, mode), silver's transmission identity, however
+      many receivers reported it, so re-uploads, alias decodes and reports by placeholder or
+      multi-field receivers add nothing; a transmission whose reports give more than one tx_grid
+      counts for none;
+      not counted where tx_call is a name on wspr.silver RULE-15's placeholder list (N0CALL and the
+      like pass RULE-7), nor after the balloon list version's bronze_through, whose days aren't yet
+      balloon-screened (wspr.balloon_list RULE-2). As a receiver: each wspr.silver row in the
+      reporting view (in_reporting_view, RULE-18: one row per transmission and receiver), not counted
+      where placeholder_receiver or receiver_multi_field is set (the name isn't one station); a row
+      with rx_grid_from_tx counts, since its square is the receiver's own in every proven case
+      (wspr.silver RULE-12). grid_4 is the callsign's square with the most observations; a tie goes
+      to the square seen on the latest UTC day (last_seen, a date, not the time of day), then to the
+      first in alphabetical order. spot_count and last_seen are that square's. The table never keeps
+      whichever square was seen last for its own sake
+      (wspr.callsign_grid OURS-3)
+    test: "fixtures: 10 spots in FN42 and 3 in FN31 seen later give FN42 with spot_count 10; 5 and 5, FN42 seen later, give FN42; 5 and 5 last seen the same day, FN42 later in it, give FN31; a re-upload or an alias decode adds nothing, so 5 reports of one transmission in FN31 don't outweigh 3 transmissions in FN42, as a receiver or a transmitter; a transmission after the list's bronze_through adds nothing; a placeholder or multi-field receiver's square adds nothing for it; a receiver square flagged rx_grid_from_tx counts"
+    status: settled
+  - id: RULE-3
+    title: how far to trust the square
+    covers: [wspr.callsign_grid OURS-3]
+    output: column
+    sets: [total_spots, square_count, top_share]
+    detail: >-
+      total_spots counts the callsign's observations in every square, square_count its distinct
+      squares, and top_share is spot_count / total_spots. A station that moved (a portable operation,
+      a new home) still gets its most common square, which can be wrong for a given day: a reader
+      that places a station by this table weighs it by top_share and square_count, and no reader
+      treats it as where the station was on a day. No time window is applied
+    test: "fixtures: 10 spots in FN42 and 3 in FN31 give total_spots 13, square_count 2, top_share 0.769 (to 0.001); one square gives square_count 1, top_share 1"
+    status: settled
+  - id: RULE-4
+    title: one writer, WSPR positions only
+    covers: [wspr.callsign_grid OURS-1, wspr.callsign_grid OURS-4]
+    output: keep
+    detail: >-
+      This program is the table's only writer, and wspr.silver its only input: no contest-log grid,
+      no padded or invented subsquare (a 4-character square is all it holds), no PSK Reporter row
+      until pskr.silver exists and is added as a source by a change to this spec. A reader that
+      wants a contest log's own grid reads it from that log (contest.silver)
+    test: "check: every row's grid_4 and counts are reproduced from wspr.silver and its build record's bronze_through alone"
+    status: settled
+
+freshness: {expected_lag: "rebuilt after each silver build", check: "its build names the silver build it read, and the table is refused if that is not the latest"}
+reconciliation:
+  - {against: wspr.silver, how: "the sum of total_spots equals RULE-2's two counts recomputed from wspr.silver: distinct eligible transmissions, plus eligible receiver sides of rows in the reporting view"}
+published:
+  none_directly: "Not published: it holds callsigns."

@@ -5,24 +5,28 @@ layer: silver
 status: active
 changed_in: 1.0.0
 summary: >-
-  Each callsign's usual Maidenhead locator: the most common grid it reported on WSPR, as
-  transmitter or receiver. It places RBN skimmers and contest stations, whose own data carry no
-  grid. About 3.68 million callsigns.
+  A Maidenhead locator for each callsign heard on WSPR or PSK Reporter, as transmitter or receiver:
+  the one seen latest, not the most common (OURS-3). It places RBN skimmers and contest stations,
+  whose own data carry no grid. About 3.68 million callsigns. Replaced by wspr.callsign_square
+  (planned); retired only once that is built and every reader and writer named here has moved to it
+  or been retired.
 
 derived_from:
-  tables: [wspr.bronze]
-  reproducible: yes for the WSPR rows; not for the contest-log rows (OURS-1)
+  tables: [wspr.bronze, pskr.bronze]
+  reproducible: "no: the contest-log rows (OURS-1) can't be rebuilt, and where two locators share the latest last_seen either can survive (OURS-3)"
 
 writer:
   target: ionis-core scripts/populate_callsign_grid.sh, from wspr.bronze only
   today:
-    - {program: populate_callsign_grid.sh, repo: IONIS-AI/ionis-core, input: wspr.bronze, scheduled: false}
+    - {program: populate_callsign_grid.sh, repo: IONIS-AI/ionis-core, input: "wspr.bronze, pskr.bronze", scheduled: false}
     - {program: "contest-ingest --enrich", repo: IONIS-AI/ionis-apps, input: GRID-LOCATOR lines in contest logs, scheduled: false}
 
 consumers:
   - {name: contest ingest, use: "places contest stations by callsign"}
   - {name: RBN and contest signature builds, use: "places skimmers and stations by callsign"}
-  - {name: wspr.balloon_callsigns_v2, use: "finds type-2 telemetry callsigns (never seen as a station)"}
+  - {name: rbn.dxpedition_paths, use: "the skimmer's square"}
+  - {name: validation.dxpedition_contest_paths, use: "the contester's square"}
+  - {name: wspr.balloon_callsigns_v2, use: "finds type-2 telemetry callsigns (never seen as a station); wspr.balloon_list reads bronze for this instead"}
 
 storage:
   engine: ReplacingMergeTree(last_seen)
@@ -32,9 +36,9 @@ storage:
 
 columns:
   callsign: {type: String, meaning: the station, values: "upper case, no blanks"}
-  grid: {type: FixedString(6), meaning: its most common 6-character locator, values: Maidenhead 4 or 6}
+  grid: {type: FixedString(6), meaning: "the locator of the row the table kept: the one seen latest (OURS-3)", values: Maidenhead 4 or 6}
   grid_4: {type: FixedString(4), meaning: its field and square, values: the first 4 characters of grid}
-  spot_count: {type: UInt32, meaning: WSPR spots behind the grid, values: positive}
+  spot_count: {type: UInt32, meaning: "spots behind the kept row: one locator, from one of the builder's four inserts (WSPR or PSK Reporter, as transmitter or receiver), not the callsign's total nor all its spots in that locator (OURS-3)", values: "positive; 0 on contest-log rows (OURS-1)"}
   last_seen: {type: Date, meaning: its latest spot, values: 2008-03 to today}
 
 defects:
@@ -56,6 +60,26 @@ defects:
       rows: 328
       detail: invalid grids (326) and lower-case callsigns (2)
       fix: build from silver
+    - id: OURS-3
+      title: the latest locator, not the most common
+      columns: [grid, grid_4, spot_count, last_seen]
+      detail: >-
+        The builder inserts one row per (callsign, locator) and the table, a
+        ReplacingMergeTree(last_seen) read after OPTIMIZE FINAL, keeps the one with the latest
+        last_seen; a tie keeps either. A station that operated portable last month has that square
+        for every day, however few spots it has there. spot_count is the kept row's count from one of
+        four separate inserts (WSPR transmitters, WSPR receivers, PSK Reporter senders and receivers):
+        100 spots sent from a square and one received there later leave 1. The
+        spec and the table's comment said "most common" until 6.0.0
+      fix: "the most common square, a tie broken by the latest and then the alphabet, with total_spots, square_count and top_share beside it (wspr.callsign_square RULE-2, RULE-3)"
+    - id: OURS-4
+      title: an undeclared PSK Reporter input
+      columns: [callsign, grid]
+      detail: >-
+        The builder also inserts pskr.bronze's senders and receivers (its steps 3 and 4) whenever
+        pskr.bronze holds rows, so its rows compete with WSPR's for the latest last_seen. This spec
+        named wspr.bronze as the only input until 6.0.0
+      fix: "WSPR silver only, until pskr.silver exists and is added as its own source (wspr.callsign_square RULE-4)"
 
 freshness: {expected_lag: none; rebuilt by hand, check: none yet}
 reconciliation: []
