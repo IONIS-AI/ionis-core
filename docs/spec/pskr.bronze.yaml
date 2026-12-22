@@ -23,6 +23,7 @@ writer:
 consumers:
   - {name: ham-stats.com, use: "PSK Reporter spot counts and activity figures"}
   - {name: pskr.signatures build, use: "its input (February 2026 only)"}
+  - {name: pskr.silver build, use: "its collector era, report times before 2026-09-26 14:12:00 (planned)"}
   - {name: service-intelligence and the daily health check, use: "monitoring"}
 
 storage: {engine: MergeTree, partition_by: toYYYYMM(timestamp), order_by: [band, timestamp, sender_grid, receiver_grid]}
@@ -65,7 +66,7 @@ defects:
         said before this was counted
       fix: "none; a stated gap"
     - {id: OURS-4, title: HF only, columns: [frequency, band], detail: "the collector discarded every other band", fix: "none for this era"}
-    - {id: OURS-5, title: "ham-stats.com publishes its PSK Reporter totals from this bronze table", detail: "published figures come only from gold tables, without station identifiers (the spec's privacy rule)", fix: "the totals come from a gold table (#67)"}
+    - {id: OURS-5, title: "ham-stats.com publishes its PSK Reporter totals from this bronze table", detail: "published figures come only from gold tables, without station identifiers (the spec's privacy rule)", fix: "the totals come from a gold table (#67)", silver: {none: gold-only, why: "published figures are gold's; pskr.silver is never published as rows"}}
     - id: OURS-6
       title: a 7-hour gap on 2026-05-07/08
       detail: >-
@@ -76,9 +77,18 @@ defects:
         rows, 58,544 of them late reports in the next file. The same window holds 10,074,323 rows a
         day before and 10,375,538 a day after, so about 10.17 million spots were never recorded
       fix: "none; a stated gap"
+    - id: OURS-7
+      title: every spot written twice, 2026-05-09 19:00 to 05-12 21:00
+      rows: 107184072
+      measured: "excess over distinct rows on all eight fields in the window, 2026-12-22 (about 109 million said on 2026-10-30)"
+      detail: >-
+        For 75 hours the collector wrote each spot twice into its own files; each file was loaded once
+        and pskr.ingest_log agrees with the files, so bronze holds both copies. An hour outside the
+        window has 7 identical rows in 1.22 million
+      fix: "none in bronze, which equals the files; silver counts each spot once (pskr.silver RULE-4)"
   source:
     - {id: SOURCE-1, title: reporters' clocks, columns: [timestamp], rows: 85, detail: "74 at epoch zero, 11 dated 2023 to 2025", curation: reject from silver}
-    - {id: SOURCE-2, title: SNR outside ±50, columns: [snr], rows: 97636, curation: reject from silver}
+    - {id: SOURCE-2, title: SNR outside ±50, columns: [snr], rows: 97636, curation: "kept in silver with snr NULL: a heard message is an observation (pskr.silver RULE-6)"}
 
 freshness: {expected_lag: "none: frozen 2026-09-26", check: none}
 reconciliation:
