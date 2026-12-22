@@ -117,6 +117,7 @@ defects:
       the raw folder''s history/ (Parquet, SHA-256). The NCEI archive is not written into this table: it
       stays in solar.dscovr_f1m_bronze and solar.dscovr_m1m_bronze, and differs from this feed (see
       reconciliation); a combined series is an open item'
+    silver: {none: fixed-in-bronze, why: "no zero of this kind remains before 2026-09-24 05:25 (checked 2026-12-22)"}
   - id: OURS-2
     title: 66 days with no solar wind
     detail: '2026-07-01 to 2026-09-04: the old feed''s last row is 2026-06-30, the new feed''s first 2026-09-05,
@@ -126,7 +127,8 @@ defects:
     title: the feed's responses weren't kept before 2026-12-11
     detail: nothing to rebuild a row before then from
     fix: "applied: dscovr-ingest keeps each response as received before parsing it, from 2026-12-11 00:00 (the raw layer)"
-  - {id: OURS-4, title: "published from bronze: the v1.0 dscovr dataset (SourceForge) and ham-stats.com's solar-wind panel", detail: "published figures come only from gold tables, without station identifiers (the spec's privacy rule)", fix: "publish from solar.silver; v1.0 stays as published"}
+    silver: {none: no-silver-consequence, why: "silver reads the rows bronze holds; the kept responses only make them rebuildable"}
+  - {id: OURS-4, title: "published from bronze: the v1.0 dscovr dataset (SourceForge) and ham-stats.com's solar-wind panel", detail: "published figures come only from gold tables, without station identifiers (the spec's privacy rule)", fix: "publish from a gold table built on solar.silver; v1.0 stays as published", silver: {none: gold-only, why: "published figures come from gold; silver is never published"}}
   source:
   - id: SOURCE-2
     title: hours the feed carried no minute for
@@ -170,11 +172,25 @@ defects:
       hold them). JSON parsing refused them, so those runs inserted nothing; the next poll, 15
       minutes later, carried the same minutes, and no minute was lost (the re-audit's D4 match)
     curation: "a replay of a kept poll strips trailing NUL bytes before parsing; nothing else changes"
+    silver: {none: replay, why: "no minute was lost, and a replay strips the bytes"}
   - id: SOURCE-1
     title: two spacecraft for one minute
     rows: 12832
     detail: before a merge both rows exist; one is kept, by updated_at
-    curation: read with FINAL; record which spacecraft
+    curation: read with FINAL; record which spacecraft (solar.silver RULE-4)
+  - id: SOURCE-6
+    title: the real-time density reads about a quarter of an independent measurement
+    columns: [density]
+    measured: >-
+      2026-12-22, hourly medians against OMNI's 1-minute data (NASA SPDF, from the Wind spacecraft),
+      March 2026: density 0.23 times OMNI's (log correlation 0.61, 731 hours), while speed is 1.001 and
+      Bt 0.986 times; NCEI's archived DSCOVR density for the same hours is 1.29 times OMNI's
+    detail: >-
+      Monthly medians of this feed's density run 1.2 to 4.9 cm⁻³ from 2026-02 to 2026-12, on both feeds
+      and all three spacecraft, against 6 to 10 in the NCEI archive to 2026-06. Speed and the field
+      agree with OMNI, so the timing and the spacecraft do; the density alone is low. One month gives no
+      calibration, so none is applied
+    curation: "kept as sent under its source, never pooled with the archive's; V28 reads density from the archive only (solar.silver RULE-4)"
 freshness:
   expected_lag: 'up to one poll: dscovr-ingest polls NOAA''s real-time feed every 15 minutes, and NOAA''s
     newest minute is already a few minutes old when polled, so just before a poll the newest minute

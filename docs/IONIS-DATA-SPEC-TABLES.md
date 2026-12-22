@@ -49,7 +49,7 @@ they hold no observations.
 | [`solar.sfi_versions`](#solarsfi_versions) | bronze | active |
 | [`solar.ssn_bronze`](#solarssn_bronze) | bronze | active |
 | [`solar.ssn_versions`](#solarssn_versions) | bronze | active |
-| [`solar.silver`](#solarsilver) | silver | active |
+| [`solar.silver`](#solarsilver) | silver | planned |
 | [`solar.iri_lookup`](#solariri_lookup) | gold | active |
 | [`solar.ingest_log`](#solaringest_log) | meta | active |
 | [`training.epochs`](#trainingepochs) | meta | retired |
@@ -1955,10 +1955,10 @@ ReplacingMergeTree(updated_at), partitioned by `none`, ordered by `(date, time)`
 
 | Id | Defect | Rows | Detail | Fix |
 |---|---|--:|---|---|
-| OURS-1 | 0 stored for missing before 2026-09-24 | 12,510 | dscovr-ingest 4.3.2 and earlier wrote the feed's null as 0 into a column that couldn't hold NULL; 4.4.0 (installed 2026-09-24 05:24:57 UTC) stores NULL. Rows written before then (measured 2026-12-16), 2026-02-14 to 2026-09-23: speed 7,046, density 6,430 and temperature 7,631 zeros; Bt 4,947 zeros, each with all three components 0. A Bz of 0 with Bt above 0 is a reading, not this | dscovr-ingest -null-false-zeros (ionis-apps) restores NULL where the feed sent null: each plasma 0, and Bt with its components where all four are 0. The rows as they were are kept first in the raw folder's history/ (Parquet, SHA-256). The NCEI archive is not written into this table: it stays in solar.dscovr_f1m_bronze and solar.dscovr_m1m_bronze, and differs from this feed (see reconciliation); a combined series is an open item |
+| OURS-1 | 0 stored for missing before 2026-09-24 | 12,510 | dscovr-ingest 4.3.2 and earlier wrote the feed's null as 0 into a column that couldn't hold NULL; 4.4.0 (installed 2026-09-24 05:24:57 UTC) stores NULL. Rows written before then (measured 2026-12-16), 2026-02-14 to 2026-09-23: speed 7,046, density 6,430 and temperature 7,631 zeros; Bt 4,947 zeros, each with all three components 0. A Bz of 0 with Bt above 0 is a reading, not this | dscovr-ingest -null-false-zeros (ionis-apps) restores NULL where the feed sent null: each plasma 0, and Bt with its components where all four are 0. The rows as they were are kept first in the raw folder's history/ (Parquet, SHA-256). The NCEI archive is not written into this table: it stays in solar.dscovr_f1m_bronze and solar.dscovr_m1m_bronze, and differs from this feed (see reconciliation); a combined series is an open item Silver: no rule (fixed-in-bronze): no zero of this kind remains before 2026-09-24 05:25 (checked 2026-12-22) |
 | OURS-2 | 66 days with no solar wind |  | 2026-07-01 to 2026-09-04: the old feed's last row is 2026-06-30, the new feed's first 2026-09-05, and the NCEI archive ends 2026-06-29; no table holds them | fill from NCEI when it publishes them; until then a stated gap |
-| OURS-3 | the feed's responses weren't kept before 2026-12-11 |  | nothing to rebuild a row before then from | applied: dscovr-ingest keeps each response as received before parsing it, from 2026-12-11 00:00 (the raw layer) |
-| OURS-4 | published from bronze: the v1.0 dscovr dataset (SourceForge) and ham-stats.com's solar-wind panel |  | published figures come only from gold tables, without station identifiers (the spec's privacy rule) | publish from solar.silver; v1.0 stays as published |
+| OURS-3 | the feed's responses weren't kept before 2026-12-11 |  | nothing to rebuild a row before then from | applied: dscovr-ingest keeps each response as received before parsing it, from 2026-12-11 00:00 (the raw layer) Silver: no rule (no-silver-consequence): silver reads the rows bronze holds; the kept responses only make them rebuildable |
+| OURS-4 | published from bronze: the v1.0 dscovr dataset (SourceForge) and ham-stats.com's solar-wind panel |  | published figures come only from gold tables, without station identifiers (the spec's privacy rule) | publish from a gold table built on solar.silver; v1.0 stays as published Silver: no rule (gold-only): published figures come from gold; silver is never published |
 
 ### Defects: source (garbage in, handled by curation)
 
@@ -1967,8 +1967,9 @@ ReplacingMergeTree(updated_at), partitioned by `none`, ordered by `(date, time)`
 | SOURCE-2 | hours the feed carried no minute for (every UTC hour from 2026-02-14 23:00 to 2026-12-18 00:00 (the feed revises its last day), on FINAL, by the bronze re-audit (D1) and scripts/bronze-checks/) 1,632 whole hours: OURS-2's 1,603 (2026-06-30 19:00 to 09-05 14:59) and 29 more in 13 runs. Also 966 hours that hold some minutes but not all 60, 5,680 minutes missing in them. Runs (first hour, consecutive hours): 2026-03-09 23 +2, 2026-06-12 05 +5, 2026-06-13 05 +5, 2026-06-14 05 +2, 2026-06-14 09 +1, 2026-06-15 05 +1, 2026-06-25 05 +4, 2026-06-30 19 +1603, 2026-09-10 21 +1, 2026-09-25 03 +1, 2026-09-25 08 +1, 2026-09-25 11 +1, 2026-10-31 18 +3, 2026-12-07 02 +2. The cause is not established. The feed holds about a day and is polled every 15 minutes, so losing an hour takes a day of failed polls, and the run log from 2026-12-10 shows no failure longer than one poll; before 2026-12-11 no poll was kept to say what the feed held |  | 0 | none: a gap is no observation, never a quiet solar wind; silver marks it |
 | SOURCE-3 | minutes with a measurement missing (on FINAL, to 2026-12-18 00:00 (the feed revises its last day), the bronze re-audit (D2) and scripts/bronze-checks/) The feed sends null where a reading is missing: the magnetic field (all four together) on 6,930 minutes, speed 15,611, density 14,995, temperature 16,196. On 68 minutes nothing at all: one of the old feed's (2026-03-09 22:52) and 67 of SOLAR-1's | bt, bx_gsm, by_gsm, bz_gsm, speed, density, temperature | 68 | a NULL is missing; a row with nothing is a minute with no observation |
 | SOURCE-4 | the components' magnitude above Bt (on FINAL, to 2026-12-18 00:00, the bronze re-audit (D3) and scripts/bronze-checks/) sqrt(Bx² + By² + Bz²) exceeds Bt by more than 0.02 nT on 1,124 minutes, by more than 0.1 on 31, up to 1.918 nT (2026-10-10 15:33). Averaged over the same samples the vector's magnitude cannot exceed the average magnitude, so NOAA's minute values for the two come from different samples or processing. No single component exceeds Bt | bt, bx_gsm, by_gsm, bz_gsm | 1,124 | silver uses Bt as sent and never derives a magnitude from the components |
-| SOURCE-5 | two polls padded with NUL bytes The magnetometer responses of 2026-12-15 20:45 and 2026-12-18 11:30 ended in 851 and 874 NUL bytes after the JSON, as received (the run log counts them in the body's bytes, and the kept files hold them). JSON parsing refused them, so those runs inserted nothing; the next poll, 15 minutes later, carried the same minutes, and no minute was lost (the re-audit's D4 match) |  | 0 | a replay of a kept poll strips trailing NUL bytes before parsing; nothing else changes |
-| SOURCE-1 | two spacecraft for one minute before a merge both rows exist; one is kept, by updated_at |  | 12,832 | read with FINAL; record which spacecraft |
+| SOURCE-5 | two polls padded with NUL bytes The magnetometer responses of 2026-12-15 20:45 and 2026-12-18 11:30 ended in 851 and 874 NUL bytes after the JSON, as received (the run log counts them in the body's bytes, and the kept files hold them). JSON parsing refused them, so those runs inserted nothing; the next poll, 15 minutes later, carried the same minutes, and no minute was lost (the re-audit's D4 match) |  | 0 | a replay of a kept poll strips trailing NUL bytes before parsing; nothing else changes Silver: no rule (replay): no minute was lost, and a replay strips the bytes |
+| SOURCE-1 | two spacecraft for one minute before a merge both rows exist; one is kept, by updated_at |  | 12,832 | read with FINAL; record which spacecraft (solar.silver RULE-4) |
+| SOURCE-6 | the real-time density reads about a quarter of an independent measurement (2026-12-22, hourly medians against OMNI's 1-minute data (NASA SPDF, from the Wind spacecraft), March 2026: density 0.23 times OMNI's (log correlation 0.61, 731 hours), while speed is 1.001 and Bt 0.986 times; NCEI's archived DSCOVR density for the same hours is 1.29 times OMNI's) Monthly medians of this feed's density run 1.2 to 4.9 cm⁻³ from 2026-02 to 2026-12, on both feeds and all three spacecraft, against 6 to 10 in the NCEI archive to 2026-06. Speed and the field agree with OMNI, so the timing and the spacecraft do; the density alone is low. One month gives no calibration, so none is applied | density |  | kept as sent under its source, never pooled with the archive's; V28 reads density from the archive only (solar.silver RULE-4) |
 
 ### Freshness
 
@@ -2049,7 +2050,7 @@ MergeTree, partitioned by `toYear(observed_at)`, ordered by `(file_path, record_
 
 | Id | Defect | Rows | Detail | Fix |
 |---|---|--:|---|---|
-| OURS-1 | not scheduled |  | loaded once (2026-09-24); a day NCEI adds or reprocesses doesn't reach the table | run the download and ingest on a schedule |
+| OURS-1 | not scheduled |  | loaded once (2026-09-24); a day NCEI adds or reprocesses doesn't reach the table | run the download and ingest on a schedule Silver: no rule (no-silver-consequence): silver reads what bronze holds; the archive ended 2026-06-29, and a schedule would only bring a reprocessed day in |
 
 ### Defects: source (garbage in, handled by curation)
 
@@ -2057,7 +2058,7 @@ MergeTree, partitioned by `toYear(observed_at)`, ordered by `(file_path, record_
 |---|---|---|--:|---|
 | SOURCE-1 | one day in two processing versions 69 days published twice; bronze keeps both |  | 99,360 | take the latest version |
 | SOURCE-2 | days with no file 46 in 2025-08/09, when DSCOVR was out of service |  | 51 | none; a stated gap |
-| SOURCE-3 | the alpha-particle block is always missing NOAA publishes it as -99999 in every file (2017, 2021, 2025 checked); stored as NULL | alpha_vx_gse, alpha_vy_gse, alpha_vz_gse, alpha_vx_gsm, alpha_vy_gsm, alpha_vz_gsm, alpha_speed, alpha_density, alpha_temperature |  | none; the columns stay NULL |
+| SOURCE-3 | the alpha-particle block is always missing NOAA publishes it as -99999 in every file (2017, 2021, 2025 checked); stored as NULL | alpha_vx_gse, alpha_vy_gse, alpha_vz_gse, alpha_vx_gsm, alpha_vy_gsm, alpha_vz_gsm, alpha_speed, alpha_density, alpha_temperature |  | none; the columns stay NULL Silver: no rule (no-silver-consequence): silver reads proton values only |
 
 ### Freshness
 
@@ -2134,7 +2135,7 @@ MergeTree, partitioned by `toYear(observed_at)`, ordered by `(file_path, record_
 
 | Id | Defect | Rows | Detail | Fix |
 |---|---|--:|---|---|
-| OURS-1 | not scheduled |  | loaded once (2026-09-24); a day NCEI adds or reprocesses doesn't reach the table | run the download and ingest on a schedule |
+| OURS-1 | not scheduled |  | loaded once (2026-09-24); a day NCEI adds or reprocesses doesn't reach the table | run the download and ingest on a schedule Silver: no rule (no-silver-consequence): silver reads what bronze holds; the archive ended 2026-06-29, and a schedule would only bring a reprocessed day in |
 
 ### Defects: source (garbage in, handled by curation)
 
@@ -2247,7 +2248,7 @@ MergeTree, partitioned by `toYear(observed_at)`, ordered by `(file_path, record_
 | Id | What arrives | Columns | Rows | Curation |
 |---|---|---|--:|---|
 | SOURCE-1 | the same satellite-minute in two processing versions NCEI publishes most days as v2-2-1 and v2-2-2; bronze keeps both |  | 9,848,160 | a consumer takes the latest version and one satellite per minute (the primary) |
-| SOURCE-2 | roll_angle placeholders GOES-17's 2020-07-20 file writes -999 and -940.06 instead of its declared fill value -9999 | roll_angle | 1,440 | read as missing |
+| SOURCE-2 | roll_angle placeholders GOES-17's 2020-07-20 file writes -999 and -940.06 instead of its declared fill value -9999 | roll_angle | 1,440 | read as missing Silver: no rule (no-silver-consequence): silver reads the X-ray flux, not roll_angle |
 
 ### Freshness
 
@@ -2829,81 +2830,92 @@ Not published itself.
 
 ## `solar.silver`
 
-**Layer:** silver · **Status:** active · **Changed in:** 1.0.0
+**Layer:** silver · **Status:** planned · **Changed in:** 6.0.0
 
-The curated solar record, one row per 3-hour Kp interval since 1932: Kp, ap, the day's 10.7 cm flux and sunspot number, and the interval's X-ray peak. The table every signature joins for its solar conditions. About 277,000 rows, stale since 2026-09-21.
-
-**Open:** It can't be rebuilt (its X-ray input was retired) and nothing reads it yet: the signature builds that should are broken. The published solar-indices dataset (v1.0, SourceForge) was exported from the former solar.bronze, not from this table; v2 publishes from here.
+Every solar and geomagnetic observation at its native resolution, one row per series, time and version: Kp and ap every 3 hours, Hp30 and ap30 every 30 minutes, NOAA's estimated Kp, each DRAO 10.7 cm flux reading, SIDC's daily sunspot number, GOES X-ray flux and L1 solar wind by the minute. Never aggregated: a daily flux, an interval's X-ray peak or an hourly mean is a reader's. Versioned series keep every version with when it was first seen, so a value can be read as of any time. Not built yet: the installed solar.silver is the old 3-hourly table, stale since 2026-09-21, which this spec replaces when its build and DDL ship together.
 
 ### Planned (not built yet)
 
 The fix package builds to this:
 
-- the daily flux is the burst-screened median of the day's DRAO readings, never the mean; a burst flag where a reading exceeds 1.5 × the day's median
-- the X-ray peak from solar.goes_xrs_1m_bronze: latest processing version, primary satellite
-- NULL, never 0, for anything missing
-- built daily, so it is never more than 2 days behind
-- a definitive or provisional flag per value, from GFZ and SIDC
+- one row per observation and version; aggregation happens only in a reader or gold
+- the as-of join (RULE-1) can run here or in the extract (E2): the rule fixes its result, not its place
+- a missing value is NULL, never 0; a minute or interval with no row is no observation
+- the primary GOES X-ray satellite by date (RULE-3): g16 to 2025-04-07, its last day in the archive and the day NCEI dates GOES-19's takeover of GOES-East; g18 from 2025-04-08, SWPC's primary in services.swpc.noaa.gov/json/goes/instrument-sources.json (read 2026-12-22). NOAA publishes no dated history; a dated one replaces this list
 
 ### Derived from
 
-- Tables: `solar.kp_bronze`, `solar.sfi_bronze`, `solar.ssn_bronze`, `solar.xray_bronze (retired)`
+- Tables: `solar.kp_versions`, `solar.kp_noaa_versions`, `solar.hp30_versions`, `solar.sfi_versions`, `solar.ssn_versions`, `solar.goes_xrs_1m_bronze`, `solar.dscovr`, `solar.dscovr_m1m_bronze`, `solar.dscovr_f1m_bronze`
 
-**Reproducible:** no; its X-ray input is retired
+**Reproducible:** yes; rebuilt from the versions and bronze tables at any time
 
 ### Writer
 
-ionis-core scripts/populate_solar_silver.sh, scheduled daily
-
-| Today | Repo | Input | Scheduled |
-|---|---|---|---|
-| `populate_solar_silver.sh` | IONIS-AI/ionis-core | solar.kp_bronze, sfi_bronze, ssn_bronze, the retired xray_bronze | no |
+one curation program, built to these rules, daily
 
 ### Consumers
 
 | Consumer | Use |
 |---|---|
-| none | nothing reads it; the signature builds that join it are broken |
+| IONIS model training (V28) | SFI, Kp and Hp30 as of each observation, the solar wind and X-ray as hindcast to that time (RULE-1; the extract, E2) |
+| signature builds | solar conditions per signature |
+| gold solar tables | the published solar datasets and ham-stats.com's figures, built from here (solar.dscovr OURS-4) |
 
 ### Storage
 
-ReplacingMergeTree, partitioned by `decade of observed_at`, ordered by `(observed_at)`. 
+MergeTree, partitioned by `series, toYear(observed_at)`, ordered by `(series, observed_at, source)`. 
 
 ### Columns
 
 | Column | Type | Unit | Meaning | Values | Empty / zero means | Checked against source |
 |---|---|---|---|---|---|---|
-| `observed_at` | DateTime64(0) | UTC | start of the 3-hour Kp interval, UTC | on the 3-hour grid |  |  |
-| `kp` | Nullable(Float32) |  | planetary Kp, real-valued, 0-9 in thirds | 0-9 |  |  |
-| `ap` | Nullable(UInt16) |  | linear equivalent of Kp (GFZ table) | 0-400 |  |  |
-| `sfi_observed` | Nullable(Float32) | solar flux units | the day's 10.7 cm flux at DRAO; today the MEAN of the day's readings, bursts included (OURS-2) | within the physical daily range (50-400 sfu) |  |  |
-| `sfi_adjusted` | Nullable(Float32) | solar flux units | the day's 10.7 cm flux normalised to 1 AU, sfu | within 50-400 sfu |  |  |
-| `ssn` | Nullable(Int16) |  | daily total sunspot number (SIDC) | 0-600 |  |  |
-| `xray_short_max` | Nullable(Float64) | W/m² | 0.05-0.4 nm X-ray peak in the interval, W/m2 | positive and below 1e-2 |  |  |
-| `xray_long_max` | Nullable(Float64) | W/m² | 0.1-0.8 nm X-ray peak in the interval (flare class), W/m2 | positive and below 1e-2 |  |  |
-| `built_at` | DateTime |  | when the row was built | not in the future |  |  |
+| `series` | LowCardinality(String) |  | the quantity: kp, ap, kp_noaa, hp30, ap30, sfi_observed, sfi_adjusted, ssn, xrs_long, xrs_short, bt, bx_gsm, by_gsm, bz_gsm, speed, density, temperature | one of these |  |  |
+| `observed_at` | DateTime64(3, 'UTC') | UTC | start of the interval (Kp, Hp30, minute), the reading time as DRAO publishes it (SFI, fluxdate + fluxtime), or 00:00 of the day (SSN) | by series: SSN from 1818, Kp from 1932, Hp30 from 1985, SFI from 2004, X-ray from 2017, solar wind from 2016 |  |  |
+| `interval_s` | UInt32 | seconds | the series' native interval | 10800, 1800, 60, 86400; 0 for an SFI reading |  |  |
+| `source` | LowCardinality(String) |  | who measured it: gfz, noaa, drao, sidc, a GOES satellite (g16 to g19), or the solar-wind feed and spacecraft (rtsw-7day, rtsw-SOLAR1, rtsw-ACE, ncei-dscovr) | present |  |  |
+| `value` | Nullable(Float64) |  | the value as published, in the series' unit (sfu, W/m², nT, km/s, cm⁻³, K) | as published | missing, or withdrawn (RULE-1) |  |
+| `julian` | Nullable(Float64) |  | an SFI reading's julian date, part of its key (solar.sfi_versions) | as sent | not an SFI series |  |
+| `carrington` | Nullable(Float64) |  | an SFI reading's Carrington time, part of its key (solar.sfi_versions) | as sent | not an SFI series |  |
+| `definitive` | Nullable(UInt8) |  | 1 definitive, 0 provisional, as the source flags it | 0, 1 | the source flags none |  |
+| `first_seen` | Nullable(DateTime64(3, 'UTC')) |  | when this version was first seen, from the versions table (RULE-1) | 2026-12-11 on | a series without versions |  |
+| `copy_order` | Nullable(DateTime64(3, 'UTC')) |  | orders the versions of one key, newest last (RULE-1) | 2026-12-11 on | a series without versions |  |
+| `asof_known` | Nullable(UInt8) |  | 1: first_seen is when it appeared; 0: it was in the first kept copy, published earlier at an unknown time | 0, 1 | a series without versions |  |
+| `withdrawn` | Bool |  | this version is the key's removal from the source (RULE-1) | true or false |  |  |
+| `is_latest` | Bool |  | the key's version with the greatest copy_order: the hindcast value (RULE-1) | true or false |  |  |
+| `burst` | Bool |  | an SFI reading above 1.5 times its day's median reading (RULE-2) | true or false |  |  |
+| `xrs_fallback` | Bool |  | an X-ray minute taken from the other satellite because the primary had none (RULE-3) | true or false |  |  |
 
 ### Defects: ours (to fix)
 
 | Id | Defect | Rows | Detail | Fix |
 |---|---|--:|---|---|
-| OURS-1 | stale and can't be rebuilt |  | newest interval 2026-09-21; the build needs solar.xray_bronze, retired on 2026-09-25 | build from goes_xrs_1m_bronze, daily |
-| OURS-2 | the daily flux averages radio bursts in | 69 | 69 days differ from the median of their readings by more than 5%, and 16 rows exceed 400 sfu. 2019-09-17, at solar minimum, stores 593.6, the mean of 68.1, 67.5 and a 1645.2 burst. The reference is the daily median, not the 20 UT reading, which can itself be the burst (2011-03-07: 938.6 at 20 UT). | the burst-screened daily median with a burst flag (planned); a V28 input requirement |
-| OURS-3 | one of two readings for an hour kept |  | built before sfi_bronze kept both lines of a day-hour (50 such) | the daily median over every reading |
+| OURS-1 | stale and can't be rebuilt |  | the installed table: newest interval 2026-09-21; its build needs solar.xray_bronze, retired on 2026-09-25 | replaced by this spec's build, from goes_xrs_1m_bronze |
+| OURS-2 | the daily flux averages radio bursts in |  | the installed table: 69 days differ from the median of their readings by more than 5%; 2019-09-17 stores 593.6, the mean of 68.1, 67.5 and a 1645.2 burst | every reading kept with a burst flag (RULE-2) |
+| OURS-3 | one of two readings for an hour kept |  | the installed table: built before sfi_bronze kept both lines of a day-hour | every reading kept (RULE-2) |
+
+### Silver rules
+
+| Id | Rule | Covers | Output | Test | Credit | Status |
+|---|---|---|---|---|---|---|
+| RULE-1 | **every version kept; the as-of value.** Kp, ap, NOAA's Kp, Hp30, ap30, SFI and SSN come from their versions tables, one row per version. The value of a key as of time t is the version with the greatest copy_order among those with first_seen at or before t. If that version is withdrawn, the key has no value at t: an older version is never taken in its place, so a withdrawn value is never resurrected. A key with no version first seen by t has no as-of value; a hindcast reader takes is_latest instead and says so. asof_known 0 marks a version that was already published when kept copies began (the SOURCE-1 of each versions table): its first_seen is an upper bound, and an as-of read before it is a hindcast. The X-ray and solar-wind minutes have no versions: they are hindcast only, the latest processing, and an as-of read at t takes a minute only once it has ended (observed_at plus 60 seconds at or before t). The join to an observation's time can run here or in the extract (E2); either gives these values | solar.kp_versions SOURCE-1, solar.kp_noaa_versions SOURCE-1, solar.hp30_versions SOURCE-1, solar.sfi_versions SOURCE-1, solar.ssn_versions SOURCE-1 | keep | fixtures: a minute starting 12:00 is read as of 12:01, not as of 12:00:15; two versions first seen 12-12 and 12-15 give the first as of 12-14 and the second as of 12-16; a withdrawal first seen 12-18 gives no value as of 12-19, not the 12-15 version, and is the latest; without it, as of 12-11 there is no value; a copy ordered later wins once both are first seen, even with the earlier first_seen |  | settled |
+| RULE-2 | **every SFI reading kept, bursts flagged.** Each DRAO reading is its own row, keyed as solar.sfi_versions keys it (time, julian date and Carrington time), so two readings in one hour are both kept (SOURCE-2: 50 such lines). burst is set where a reading's observed flux exceeds 1.5 times the median of its UTC day's readings, latest versions: a radio burst, a real measurement but not the quiet-Sun flux (SOURCE-1, up to 1645.2 sfu). The stored flag is the hindcast's; an as-of read at t recomputes it from the day's readings as of t (RULE-1), so a later correction never changes what was known then. A reader's daily flux is the median of the day's readings without a burst. The adjusted flux of a burst reading is flagged with it | solar.sfi_bronze SOURCE-1, solar.sfi_bronze SOURCE-2 | flag | fixtures: readings of 68.1, 67.5 and 1645.2 on one day flag only the 1645.2; two readings in one hour are both kept; a day of 150, 152 and 149 flags none |  | settled |
+| RULE-3 | **GOES X-ray, one satellite per minute, the latest version.** The X-ray flux (xrsb, 0.1-0.8 nm, as xrs_long; xrsa, 0.05-0.4 nm, as xrs_short) is one row per minute: the latest processing version of the satellite's day (v2-2-2 over v2-2-1, SOURCE-1) from the primary satellite on that date in planned; where the primary has no record that minute, the next in the order g19, g18, g17, g16 (the newest first, the primary left out) that has one, with xrs_fallback set. NOAA publishes no dated history of its primary X-ray satellite, so the dates in planned are ours, with their sources | solar.goes_xrs_1m_bronze SOURCE-1 | flag | fixtures: a g16 minute in 2024 in both versions gives one row from v2-2-2; a 2024 minute g16 lacks, with g18 and g19 both present, takes g19 with xrs_fallback; a 2026 minute takes g18 |  | settled |
+| RULE-4 | **the real-time solar wind, read with FINAL, by spacecraft.** solar.dscovr is read with FINAL, so a minute two spacecraft reported before a merge is one row (SOURCE-1), and its source names the feed and spacecraft from source_file (rtsw-7day before 2026-07; rtsw-SOLAR1 or rtsw-ACE from 2026-09-05). A NULL stays NULL, a minute with nothing is no row, and Bt is as sent, never computed from the components (SOURCE-4). The real-time density reads about a quarter of an independent one (SOURCE-6), so it is kept as sent under its source, never pooled with the archive's, and V28 reads density from the archive only | solar.dscovr SOURCE-1, solar.dscovr SOURCE-4, solar.dscovr SOURCE-6 | column | fixtures: two rows for one minute read with FINAL give the later updated_at's; a rtsw-1m/ACE row gives source rtsw-ACE; a null speed stays NULL |  | settled |
+| RULE-5 | **the NCEI archive, latest version, good minutes.** The NCEI magnetometer and Faraday-cup minutes (2016-07-26 to 2026-06-29) come from the latest file of each day, by its production date (SOURCE-1: 69 days published twice), as source ncei-dscovr. A minute whose overall_quality isn't 0 has NULL values. Where the real-time feed and the archive both hold a minute, both rows are kept under their own source; a reader picks one and never averages them | solar.dscovr_m1m_bronze SOURCE-1, solar.dscovr_f1m_bronze SOURCE-1 | keep | fixtures: a day in files produced 06-27 and 06-28 takes the 06-28 file; a quality-1 minute has NULL values; a minute in both the archive and the real-time feed is two rows |  | settled |
 
 ### Freshness
 
 - **Expected lag:** 1 day
-- **Check:** the newest interval is within 2 days
+- **Check:** every series' newest row is within 2 days of its source's
 
 ### Reconciliation
 
-- Against **solar.kp_bronze:** one row per Kp interval, Kp and ap equal
-- Against **solar.sfi_bronze:** each day's flux equals the median of its readings
+- Against **the versions tables:** silver holds each version row of each, once
+- Against **solar.goes_xrs_1m_bronze:** one row per series and minute where any satellite has a record
 
 ### Published
 
-Not published directly today (see open).
+Never published: the public solar datasets and figures come from gold tables built on it.
 
 ## `solar.iri_lookup`
 

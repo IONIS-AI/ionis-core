@@ -122,6 +122,7 @@ defects:
     title: not scheduled
     detail: loaded once (2026-09-24); a day NCEI adds or reprocesses doesn't reach the table
     fix: run the download and ingest on a schedule
+    silver: {none: no-silver-consequence, why: "silver reads what bronze holds; the archive ended 2026-06-29, and a schedule would only bring a reprocessed day in"}
   source:
   - id: SOURCE-1
     title: one day in two processing versions
