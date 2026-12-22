@@ -29,7 +29,8 @@ writer:
 consumers:
   - {name: wspr.wsprdaemon_link, use: "WsprDaemon's per-spot fields attached to the one WSPR row (D4)"}
   - {name: wspr.silver, use: "the singleton flag only (wspr.silver RULE-19): a WsprDaemon-only decode by a second receiver clears it"}
-  - {name: the opportunity table, use: "the decodes of each WsprDaemon receiver (D5), with the noise table"}
+  - {name: wspr.opportunity, use: "the decodes and rejects of each WsprDaemon receiver (D5), with the noise table"}
+  - {name: wspr.transmission_evidence, use: "every accepted decode, by site name, as on-air evidence"}
   - {name: IONIS model training (V28), use: "through the join and the opportunity table (E2), never directly"}
 
 planned:

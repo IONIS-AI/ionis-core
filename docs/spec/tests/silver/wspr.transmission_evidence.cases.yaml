@@ -1,0 +1,20 @@
+# Known-answer cases for wspr.transmission_evidence's rules (docs/spec/wspr.transmission_evidence.yaml).
+# Each case gives silver decodes of both inputs: `side: wspr` rows are wspr.silver reporting-view rows
+# (differences from `base_wspr`) and `side: wd` rows are wspr.wsprdaemon_silver rows (differences from
+# `base_wd`); `link` on a wd row names the wspr row id wspr.wsprdaemon_link links it to (`selected` true
+# where it is the selected row). An expectation
+# names a decode row and describes the evidence row of its transmission (n_receivers null: no row).
+# docs/spec/cases.py checks that every rule has its cases; the build runs them as its tests.
+table: wspr.transmission_evidence
+base_wspr: {side: wspr, timestamp: '2025-06-01 12:00:00', tx_call: G3ABC, rx_call: K1ABC, band: 107, mode: WSPR-2, code: 1, frequency_hz: 14097100, placeholder_receiver: false, receiver_multi_field: false}
+base_wd: {side: wd, time: '2025-06-01 12:00:00', tx_call: G3ABC, rx_sign: W7WKR, rx_id: KIWI_0, band: 107, mode: WSPR-2, frequency_hz: 14097100}
+cases:
+  - {rule: RULE-1, name: every decode of either input in exactly one row, fires: true, rows: [{id: 1}, {id: d1}, {id: d2, tx_call: F5XYZ}], expect: [{id: 1, n_receivers: 2, receivers: [K1ABC, W7WKR]}, {id: d2, n_receivers: 1, receivers: [W7WKR]}]}
+  - {rule: RULE-2, name: two receivers sorted, fires: true, rows: [{id: 1, rx_call: W1XYZ}, {id: 2}], expect: [{id: 1, n_receivers: 2, receivers: [K1ABC, W1XYZ], receiver_sources: [wspr, wspr]}]}
+  - {rule: RULE-2, name: a linked WsprDaemon site is one name from both, fires: true, rows: [{id: 1, rx_call: W7WKR}, {id: d1, link: 1, selected: true}, {id: d2, rx_id: KIWI_1, link: 1}], expect: [{id: 1, n_receivers: 1, receivers: [W7WKR], receiver_sources: [both]}]}
+  - {rule: RULE-2, name: a placeholder is no receiver, fires: false, rows: [{id: 1}, {id: 2, rx_call: N0CALL, placeholder_receiver: true}], expect: [{id: 1, n_receivers: 1, receivers: [K1ABC]}]}
+  - {rule: RULE-2, name: a transmission only a placeholder decoded has no row, fires: false, rows: [{id: 2, rx_call: N0CALL, placeholder_receiver: true}], expect: [{id: 2, n_receivers: null}]}
+  - {rule: RULE-2, name: a pre-2023 code 1 decode makes the row ambiguous, fires: true, rows: [{id: 1, timestamp: '2022-06-01 12:00:00'}], expect: [{id: 1, ambiguous_receivers: [K1ABC], n_receivers: 1}]}
+  - {rule: RULE-1, name: "a linked WSPR code 1 counts under its WsprDaemon row's FST4W-120 key", fires: true, rows: [{id: 1, rx_call: W7WKR, timestamp: '2022-06-01 12:00:00'}, {id: d1, time: '2022-06-01 12:00:00', mode: FST4W-120, link: 1, selected: true}], expect: [{id: d1, mode: FST4W-120, n_receivers: 1, receiver_sources: [both]}]}
+  - {rule: RULE-1, name: an MHz-precision WSPR row on 80 m is no evidence, fires: true, rows: [{id: 1, band: 103, frequency_hz: null}], expect: [{id: 1, n_receivers: null}]}
+  - {rule: RULE-2, name: a WsprDaemon decoder-mismatch decode makes the row ambiguous, fires: true, rows: [{id: d1, mode_ambiguous: true}], expect: [{id: d1, ambiguous_receivers: [W7WKR], n_receivers: 1}]}

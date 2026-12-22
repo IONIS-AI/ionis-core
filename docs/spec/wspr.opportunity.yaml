@@ -1,0 +1,121 @@
+# Table spec: wspr.opportunity (planned view). Format: docs/spec/README.md.
+# Requirements: D5 (the opportunity rows), M1 (the trial denominator, independent of reception) and
+# D8 of the silver plan, the gap register (D16), and the V28 extract contract (E2, Tier A).
+
+table: wspr.opportunity
+layer: silver
+status: planned
+changed_in: 6.0.0
+summary: >-
+  The trials: one row per WsprDaemon receiver-segment and transmission in a 2-minute cycle where
+  both were active, with the state decoded, not decoded or unknown. A stated, deterministic view
+  over tested silver inputs (the noise table, wspr.transmission_evidence, the WsprDaemon spots and
+  their rejects, the gap register), never a stored table: about 29 million candidate trials a day
+  would be mostly transmitters a run never qualifies, so the extract (E2) materialises it only for
+  the transmitters M2 qualifies (DC5). Not built yet.
+
+derived_from:
+  tables: [wspr.wsprdaemon_noise_silver, wspr.transmission_evidence, wspr.wsprdaemon_silver, data_mgmt.gap_register]
+  reproducible: "yes; a view, the same rows from the same inputs and register build"
+
+writer:
+  target: "none: a view, materialised by the extract (E2) for the transmitters and receivers a run selects"
+  today: []
+
+consumers:
+  - {name: IONIS model training (V28), use: "Tier A trials (E2): the state, with noise and the receiver-health inputs joined by receiver, band, segment and the noise rows overlapping the window, as RULE-1 matches them"}
+
+planned:
+  - "the receiver is the device (rx_sign, rx_id), never the reporting view: two receivers of one site are two trials"
+  - "trials = decoded + not decoded + unknown, per receiver-segment and cycle; a gap holds none"
+
+storage: {engine: "View (E2 materialises it per extract)", partition_by: none, order_by: [cycle, rx_sign, rx_id, band, segment, tx_call, mode]}
+
+columns:
+  cycle: {type: DateTime, unit: UTC, meaning: "the 2-minute cycle", values: an even minute}
+  rx_sign: {type: String, meaning: "the WsprDaemon site, as wspr.wsprdaemon_noise_silver", values: present}
+  rx_id: {type: String, meaning: "the receiver at the site, as wspr.wsprdaemon_noise_silver", values: present}
+  band: {type: Int32, meaning: "IONIS band code", values: "an amateur-band code, 100 and up"}
+  segment: {type: "Enum: main, eu", meaning: "the receive segment, as wspr.wsprdaemon_noise_silver", values: main or eu}
+  tx_call: {type: String, meaning: "the transmitter, as wspr.transmission_evidence", values: present}
+  mode: {type: "Enum: WSPR-2, FST4W-120", meaning: "the transmission's mode: trials are 2-minute modes only, one transmission per cycle (RULE-1)", values: one of the two}
+  state: {type: "Enum: decoded, not_decoded, unknown", meaning: "whether this receiver decoded the transmission (RULE-2)", values: one of the three}
+  unknown_reason: {type: LowCardinality(String), meaning: "why the state is unknown (RULE-2)", values: "'feed partial', 'rejected spot' or 'ambiguous mode'", empty_means: "the state is not unknown"}
+  snr: {type: "Nullable(Int8)", unit: dB in 2500 Hz, meaning: "the receiver's SNR for the decode (RULE-2)", values: -50 to +50, empty_means: "not decoded, or unknown"}
+  evidence_receivers: {type: UInt16, meaning: "receivers other than the target that decoded the transmission (RULE-1)", values: "1 and up"}
+  crowding: {type: UInt16, meaning: "accepted decodes at this receiver, band, segment and cycle (DC2's p_crowd input, RULE-4)", values: "0 and up"}
+
+defects:
+  ours: []
+  source: []
+
+rules:
+  - id: RULE-1
+    title: a trial needs both sides active in the same cycle
+    covers: [wspr.wsprdaemon_noise SOURCE-7, wspr.wsprdaemon_raw SOURCE-15]
+    output: keep
+    detail: >-
+      A trial is a receiver-segment (rx_sign, rx_id, band, segment) and a transmission of
+      wspr.transmission_evidence (tx_call, band, segment, WSPR-2 or FST4W-120 starting on an even
+      minute, cycle) when: a noise row of the receiver-segment overlaps the transmission window
+      (wspr.wsprdaemon_noise_silver RULE-7; several give one trial); the transmission was decoded by a
+      receiver other than the target; and the register build the view names covers the cycle with
+      both WsprDaemon feeds observed or partial (no interval or a gap: no trial). Other means another
+      callsign: each name upper-cased and cut at its first '/', '-' or '_', so a site's WSPRnet name is
+      never its own evidence; the target's own decode never shows a transmission was on the air. A
+      receiver-segment with no noise row there is idle: no trial, its outcome unknown, never not
+      decoded. Longer modes make no trial here. This is evidence, not qualification (RULE-4)
+    test: "fixtures: a listening receiver and a transmission decoded elsewhere make a trial; a noise row at 12:03 makes the 12:04 trial; no overlapping noise row, no trial; decoded only by the target, or by its WSPRnet name, no trial; a cycle in a WsprDaemon gap, or past the spots feed's end, no trial; an FST4W-300 transmission, or code 1 at :15, no trial"
+    credit: "both sides active in the same cycle, an idle receiver unknown: David Lengacher KR4QIB"
+    status: settled
+  - id: RULE-2
+    title: decoded, not decoded or unknown, and why
+    covers: [wspr.wsprdaemon_raw SOURCE-21]
+    output: column
+    sets: [state, unknown_reason, snr]
+    detail: >-
+      The state is read in this order. Unknown, 'ambiguous mode', where another receiver's decode of
+      the transmission is ambiguous (wspr.transmission_evidence's ambiguous_receivers, the target
+      left out, so it never depends on the target's reception), decoded or not. Decoded, where the
+      receiver has an accepted wspr.wsprdaemon_silver spot of the transmission (tx_call, time, band,
+      segment, the same mode) with mode_ambiguous false; snr is that spot's, the lowest by
+      frequency_hz, tx_sign then wd_band where it has two. Otherwise unknown, the first reason that
+      holds: 'feed partial' where the gap register marks either WsprDaemon feed partial in the cycle;
+      'rejected spot' where a wspr.wsprdaemon_silver reject of this receiver can belong to the trial;
+      'ambiguous mode' where an accepted ambiguous spot of this receiver can (a pre-2023 code 1, or a
+      decoder mismatch, SOURCE-21), as wspr.wsprdaemon_silver's ambiguity contract says. Otherwise not
+      decoded. Unknown is never scored as not decoded
+    test: "fixtures: an accepted spot gives decoded with its snr; none gives not decoded; a partial spots feed gives unknown 'feed partial'; a rejected spot of the receiver gives unknown 'rejected spot'; an accepted spot beside a rejected one gives decoded; a transmission another receiver decoded as code 1 in 2022 gives unknown 'ambiguous mode', decoded by the target or not; an accepted decoder-mismatch spot gives unknown 'ambiguous mode', never decoded"
+    status: settled
+  - id: RULE-3
+    title: WSPRnet's minutes 0-9 depletion is not applied
+    covers: [wspr.bronze SOURCE-1]
+    output: keep
+    detail: >-
+      WSPRnet's minutes 0-9 depletion (wspr.bronze SOURCE-1, D8) is WSPRnet's, and WsprDaemon holds its
+      own minute 0-9 decodes, so a trial's state never reads it. A WSPRnet decode missing in those
+      minutes can only take away another receiver's evidence, so a trial can be lost, never turned
+      into not decoded. The gap register's 'minutes 0-9' substream is for readers of wspr.silver
+    test: "fixture: a trial at minute 4 in 2024-03, decoded elsewhere and not by the target, is not decoded"
+    status: settled
+  - id: RULE-4
+    title: evidence, not qualification; crowding counted
+    covers: [wspr.bronze SOURCE-16]
+    output: keep
+    detail: >-
+      On-air evidence is one other receiver's decode, which can be false (SOURCE-16) and fails exactly
+      when a band is closed everywhere; it puts a trial in the denominator and qualifies nothing.
+      Transmitter qualification (DC5's witnesses and schedules) and receiver health (DC4) are fitted
+      by the run inside its folds (M2), from evidence_receivers, the receivers in
+      wspr.transmission_evidence and the noise table's inputs; this view applies neither. crowding is
+      the count of this receiver's accepted decodes in the band, segment and cycle, decoded trials or
+      not
+    test: "fixture: a trial evidenced by one other receiver is kept with evidence_receivers 1; a receiver with three decodes in the cycle gives crowding 3 on each of its trials"
+    status: settled
+
+freshness: {expected_lag: "a view: as current as its inputs and the register build it names", check: "none: E2 records the register build and the silver builds it read"}
+reconciliation:
+  - {against: wspr.wsprdaemon_noise_silver, how: "every trial's receiver-segment has a noise row overlapping its window; per receiver-segment and cycle, trials = decoded + not_decoded + unknown"}
+  - {against: wspr.wsprdaemon_silver, how: "every accepted WsprDaemon spot with mode_ambiguous false, of a 2-minute mode starting on an even minute, whose transmission another receiver decoded, in a cycle with an overlapping noise row and both feeds covered and not a gap, is exactly one decoded trial"}
+published:
+  none_directly: "Not published."

@@ -1,0 +1,90 @@
+# Table spec: wspr.transmission_evidence (planned). Format: docs/spec/README.md.
+# Requirements: D5 (the opportunity rows) and M1 (the trial denominator, with provenance) of the
+# silver plan, and the V28 extract contract (E2).
+
+table: wspr.transmission_evidence
+layer: silver
+status: planned
+changed_in: 6.0.0
+summary: >-
+  Which receivers decoded each transmission: one row per transmitter, start time, band, segment and
+  mode that any receiver decoded, WSPRnet's or WsprDaemon's, with the receivers named. It is the
+  on-air evidence the opportunity view reads: a transmission decoded by a receiver other than the
+  target was on the air in that cycle. Evidence, not qualification: a decode can be false and a
+  transmitter heard by no one makes no row, so which transmitters a run trusts is M2's (DC5), never
+  this table's. Not built yet.
+
+derived_from:
+  tables: [wspr.silver, wspr.wsprdaemon_silver, wspr.wsprdaemon_link]
+  reproducible: "yes; rebuilt from the two silver tables, per UTC day"
+
+writer:
+  target: "the curation program that builds wspr.silver and wspr.wsprdaemon_silver, after both and wspr.wsprdaemon_link (RULE-1)"
+  today: []
+
+consumers:
+  - {name: wspr.opportunity, use: "a transmission is on the air in a cycle when a receiver other than the target decoded it (its RULE-1)"}
+  - {name: IONIS model training (V28), use: "through wspr.opportunity; M2 reads the receivers to qualify transmitters (DC5)"}
+
+planned:
+  - "one row per decoded transmission; about 272,000 a day on 2025-06-01"
+  - "a receiver is a name, never a device: a WsprDaemon site's receivers are one receiver here, since they share an antenna site"
+
+storage: {engine: MergeTree, partition_by: toYYYYMM(cycle), order_by: [cycle, band, tx_call, time, segment, mode]}
+
+columns:
+  time: {type: DateTime, unit: UTC, meaning: "start of the transmission window", values: "on the mode's minute grid"}
+  cycle: {type: DateTime, unit: UTC, meaning: "the 2-minute cycle time starts in", values: an even minute}
+  tx_call: {type: String, meaning: "the transmitter, as both silver tables give it", values: "passes their callsign rules"}
+  band: {type: Int32, meaning: "IONIS band code, from frequency", values: "an amateur-band code, 100 and up"}
+  segment: {type: "Enum: main, eu", meaning: "the WsprDaemon receive segment the frequency falls in, as wspr.wsprdaemon_silver RULE-3 sets it", values: "main or eu; main on every band but 80 m and 60 m"}
+  mode: {type: "Enum: WSPR-2, WSPR-15, FST4W-120, FST4W-300, FST4W-900, FST4W-1800, unknown", meaning: "the mode, as each silver table reads it by its day; unknown where wspr.silver has it so (its RULE-3)", values: one of the seven}
+  ambiguous_receivers: {type: "Array(String)", meaning: "the names in receivers whose decode has mode_ambiguous set in its own silver table: a pre-2023 code 1, or a decoder mismatch (RULE-2)", values: "a subset of receivers, sorted"}
+  receivers: {type: "Array(String)", meaning: "the receiver names that decoded it, sorted, each once (RULE-2)", values: "one or more names"}
+  receiver_sources: {type: "Array(Enum: wspr, wsprdaemon, both)", meaning: "for each name in receivers, where its decode came from", values: "same length as receivers"}
+  n_receivers: {type: UInt16, meaning: "length of receivers", values: "1 and up"}
+
+defects:
+  ours: []
+  source: []
+
+rules:
+  - id: RULE-1
+    title: built from both sources' accepted decodes, after the join
+    covers: [wspr.wsprdaemon_raw SOURCE-6]
+    output: order
+    detail: >-
+      The table reads wspr.silver's reporting view (in_reporting_view true) and every
+      wspr.wsprdaemon_silver row; rejected rows are no evidence. A decode is one row's transmitter,
+      start time, band, segment and mode. A WSPR row linked by wspr.wsprdaemon_link is counted under
+      its selected WsprDaemon row's key, so a site that uploads to WSPRnet counts once, as both, and
+      the segment comes from WsprDaemon's frequency to the Hz. An unlinked WSPR row takes its segment
+      from its frequency as wspr.wsprdaemon_silver RULE-3 does; an 'MHz'-precision one on 80 m or 60 m,
+      whose segment can't be told, is no evidence. A WSPR row of mode unknown is kept, and never makes
+      a trial. Built after wspr.wsprdaemon_link; a UTC day is rebuilt whenever either silver table's day
+      changes
+    test: "check: every decode of either input by a name that is one station is in exactly one row, or counted as an MHz 80 m or 60 m row; rebuilding from shuffled inputs is equal by key and value"
+    status: settled
+  - id: RULE-2
+    title: receivers are names that are one station
+    covers: [wspr.bronze SOURCE-22, wspr.wsprdaemon_raw SOURCE-20]
+    output: column
+    sets: [receivers, receiver_sources, n_receivers, ambiguous_receivers]
+    detail: >-
+      receivers holds the names that decoded the transmission: wspr.silver's rx_call and
+      wspr.wsprdaemon_silver's rx_sign, as served, each once. A placeholder_receiver or
+      receiver_multi_field name is not one station and is never a receiver here (SOURCE-22); a
+      transmission only such names decoded makes no row. receiver_sources says, per name, whether its
+      decode came from WSPRnet, WsprDaemon or both. A WsprDaemon site and its WSPRnet name can differ
+      (SOURCE-20), so one site can appear under two names; the opportunity view compares names by
+      callsign, never as they stand (its RULE-1). ambiguous_receivers names those whose decode has
+      mode_ambiguous set in its own silver table (a pre-2023 code 1, or wspr.wsprdaemon_silver's
+      decoder mismatch), so a reader can judge the mode without the target's own decode
+    test: "fixtures: two receivers give n_receivers 2, sorted; a WsprDaemon site that also uploads to WSPRnet is one name, source both; N0CALL is no receiver; a transmission only N0CALL decoded has no row"
+    status: settled
+
+freshness: {expected_lag: "as wspr.wsprdaemon_silver: a day is complete when its WsprDaemon spots arrive", check: "every day both silver tables hold is built, from their current rows (RULE-1)"}
+reconciliation:
+  - {against: "wspr.silver and wspr.wsprdaemon_silver", how: "every accepted decode by a name that is one station is in exactly one row, under its name, except an MHz-precision WSPR row on 80 m or 60 m, counted apart; per day, the rows' distinct (receiver, transmission) pairs equal the inputs' after the join"}
+published:
+  none_directly: "Not published."

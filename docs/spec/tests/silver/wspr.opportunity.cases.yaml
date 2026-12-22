@@ -1,0 +1,35 @@
+# Known-answer cases for wspr.opportunity's rules (docs/spec/wspr.opportunity.yaml). Each case gives its
+# inputs as rows of a `kind`: `noise` (a wspr.wsprdaemon_noise_silver row, differences from `base_noise`),
+# `evidence` (a wspr.transmission_evidence row, differences from `base_evidence`), `spot` (an accepted
+# wspr.wsprdaemon_silver spot, from `base_spot`), `reject` (a wspr.wsprdaemon_silver reject record, from
+# `base_spot`) and `register` (a gap register interval for a WsprDaemon feed: feed, start, end, state).
+# An expectation names a noise row (the receiver-segment and cycle) and the trial's tx_call: `trial`
+# (false: no trial) and its columns. The register build holds both WsprDaemon feeds observed over every
+# case's cycles unless a register row says otherwise; `end_of_spots` ends the spots feed's lifetime.
+# docs/spec/cases.py checks that every rule has its cases; E2's extract runs them as its tests.
+table: wspr.opportunity
+base_noise: {kind: noise, cycle: '2025-06-01 12:00:00', rx_sign: W7WKR, rx_id: KIWI_0, band: 107, segment: main}
+base_evidence: {kind: evidence, time: '2025-06-01 12:00:00', cycle: '2025-06-01 12:00:00', tx_call: G3ABC, band: 107, segment: main, mode: WSPR-2, receivers: [K1ABC], ambiguous_receivers: []}
+base_spot: {kind: spot, time: '2025-06-01 12:00:00', tx_call: G3ABC, rx_sign: W7WKR, rx_id: KIWI_0, band: 107, segment: main, mode: WSPR-2, frequency_hz: 14097100, snr: -18}
+cases:
+  - {rule: RULE-1, name: a listening receiver and a transmission decoded elsewhere make a trial, fires: true, rows: [{id: n1}, {id: e1}], expect: [{id: n1, tx_call: G3ABC, trial: true, state: not_decoded, evidence_receivers: 1}]}
+  - {rule: RULE-1, name: no noise row in the cycle is no trial, fires: false, rows: [{id: n1, cycle: '2025-06-01 12:02:00'}, {id: e1}], expect: [{id: n1, tx_call: G3ABC, trial: false}]}
+  - {rule: RULE-1, name: decoded only by the target is no trial, fires: false, rows: [{id: n1}, {id: e1, receivers: [W7WKR]}, {id: s1}], expect: [{id: n1, tx_call: G3ABC, trial: false}]}
+  - {rule: RULE-1, name: "decoded only by the target site's WSPRnet name is no trial", fires: false, rows: [{id: n1, rx_sign: W7WKR/B1}, {id: e1, receivers: [W7WKR, W7WKR/B1]}], expect: [{id: n1, tx_call: G3ABC, trial: false}]}
+  - {rule: RULE-1, name: a cycle in a WsprDaemon gap is no trial, fires: false, rows: [{id: n1}, {id: e1}, {id: g1, kind: register, feed: wsprdaemon_spots, start: '2025-06-01 12:00:00', end: '2025-06-01 13:00:00', state: gap}], expect: [{id: n1, tx_call: G3ABC, trial: false}]}
+  - {rule: RULE-1, name: an FST4W-300 transmission is no trial, fires: false, rows: [{id: n1}, {id: e1, mode: FST4W-300}], expect: [{id: n1, tx_call: G3ABC, trial: false}]}
+  - {rule: RULE-1, name: a noise row at 12:03 makes the 12:04 trial, fires: true, rows: [{id: n1, cycle: '2025-06-01 12:02:00', time: '2025-06-01 12:03:00'}, {id: e1, time: '2025-06-01 12:04:00', cycle: '2025-06-01 12:04:00'}], expect: [{id: n1, tx_call: G3ABC, trial: true, state: not_decoded}]}
+  - {rule: RULE-1, name: "a code 1 at :15 is no trial", fires: false, rows: [{id: n1, cycle: '2022-06-01 12:14:00'}, {id: e1, time: '2022-06-01 12:15:00', cycle: '2022-06-01 12:14:00', ambiguous_receivers: [K1ABC]}], expect: [{id: n1, tx_call: G3ABC, trial: false}]}
+  - {rule: RULE-1, name: "past the spots feed's end is no trial", fires: false, end_of_spots: '2025-06-01 12:00:00', rows: [{id: n1}, {id: e1}], expect: [{id: n1, tx_call: G3ABC, trial: false}]}
+  - {rule: RULE-2, name: an accepted spot gives decoded with its snr, fires: true, rows: [{id: n1}, {id: e1, receivers: [K1ABC, W7WKR]}, {id: s1}], expect: [{id: n1, tx_call: G3ABC, state: decoded, snr: -18, unknown_reason: ''}]}
+  - {rule: RULE-2, name: no spot gives not decoded, fires: false, rows: [{id: n1}, {id: e1}], expect: [{id: n1, tx_call: G3ABC, state: not_decoded, snr: null, unknown_reason: ''}]}
+  - {rule: RULE-2, name: a partial spots feed gives unknown, fires: true, rows: [{id: n1}, {id: e1}, {id: g1, kind: register, feed: wsprdaemon_spots, start: '2025-06-01 00:00:00', end: '2025-06-02 00:00:00', state: partial}], expect: [{id: n1, tx_call: G3ABC, state: unknown, unknown_reason: feed partial}]}
+  - {rule: RULE-2, name: a rejected spot of the receiver gives unknown, fires: true, rows: [{id: n1}, {id: e1}, {id: r1, kind: reject}], expect: [{id: n1, tx_call: G3ABC, state: unknown, unknown_reason: rejected spot}]}
+  - {rule: RULE-2, name: an accepted spot beside a rejected one gives decoded, fires: true, rows: [{id: n1}, {id: e1, receivers: [K1ABC, W7WKR]}, {id: s1}, {id: r1, kind: reject, tx_call: G3ABC}], expect: [{id: n1, tx_call: G3ABC, state: decoded, snr: -18}]}
+  - {rule: RULE-2, name: a code 1 transmission in 2022 gives unknown, fires: true, rows: [{id: n1, cycle: '2022-06-01 12:00:00'}, {id: e1, time: '2022-06-01 12:00:00', cycle: '2022-06-01 12:00:00', ambiguous_receivers: [K1ABC]}], expect: [{id: n1, tx_call: G3ABC, state: unknown, unknown_reason: ambiguous mode}]}
+  - {rule: RULE-2, name: "another receiver's code 1 makes it unknown even when the target decoded it", fires: true, rows: [{id: n1, cycle: '2022-06-01 12:00:00'}, {id: e1, time: '2022-06-01 12:00:00', cycle: '2022-06-01 12:00:00', receivers: [K1ABC, W7WKR], ambiguous_receivers: [K1ABC]}, {id: s1, time: '2022-06-01 12:00:00'}], expect: [{id: n1, tx_call: G3ABC, state: unknown, unknown_reason: ambiguous mode, snr: null}]}
+  - {rule: RULE-1, name: an underscore-form site name is not its own evidence, fires: false, rows: [{id: n1, rx_sign: K8NVH_K0}, {id: e1, receivers: [K8NVH]}], expect: [{id: n1, tx_call: G3ABC, trial: false}]}
+  - {rule: RULE-2, name: an accepted decoder-mismatch spot gives unknown, fires: true, rows: [{id: n1}, {id: e1, receivers: [K1ABC, W7WKR]}, {id: s1, mode_ambiguous: true}], expect: [{id: n1, tx_call: G3ABC, state: unknown, unknown_reason: ambiguous mode, snr: null}]}
+  - {rule: RULE-3, name: minute 4 in a depleted month is not decoded, fires: true, rows: [{id: n1, cycle: '2024-03-01 12:04:00'}, {id: e1, time: '2024-03-01 12:04:00', cycle: '2024-03-01 12:04:00'}], expect: [{id: n1, tx_call: G3ABC, state: not_decoded}]}
+  - {rule: RULE-4, name: one other receiver is evidence enough to be a trial, fires: true, rows: [{id: n1}, {id: e1}], expect: [{id: n1, tx_call: G3ABC, trial: true, evidence_receivers: 1}]}
+  - {rule: RULE-4, name: three decodes in the cycle give crowding 3, fires: true, rows: [{id: n1}, {id: e1}, {id: e2, tx_call: F5XYZ, receivers: [K1ABC, W7WKR]}, {id: s2, tx_call: F5XYZ}, {id: s3, tx_call: DL1AA}, {id: s4, tx_call: EA1AA}], expect: [{id: n1, tx_call: G3ABC, crowding: 3, state: not_decoded}]}
