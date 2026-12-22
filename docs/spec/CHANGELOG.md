@@ -6,6 +6,16 @@ rule changes.
 
 ## Unreleased
 
+rbn.silver, rewritten (D20, M9). Minor: eight rules over rbn.bronze. A day is built only when the gap
+register shows it whole; junk callsigns on either side, SNR outside -50 to 100 and off-band spots are
+rejected; speed is NULL where absent or negative and flagged above 100; RBN's own repeats are flagged,
+one kept; positions are WSPR-measured squares only (wspr.callsign_square, with top_share), never a
+DXCC entity's or the catalogue's grid, with distance and same-square from them; DXpedition spots are
+flagged from the catalogue windows, and rbn.dxpedition_paths becomes those rows of silver. NCDXF/IARU
+beacon spots are flagged (is_ncdxf) and take the beacon's published square, from NCDXF's list. rbn.bronze
+OURS-1, 2, 3, 6 and 7 and dxpedition.catalog OURS-1, 2 and 4 are fixed in bronze; rbn.bronze OURS-4 and
+8 have no silver consequence; OURS-5 is gold's. Uncovered defects fall from 76 to 56.
+
 wspr.transmission_evidence and wspr.opportunity, new (D5, M1). Minor: the trials, by option (b).
 wspr.transmission_evidence is a planned silver table, one row per decoded transmission (transmitter,
 start time, band, segment, mode) with the receiver names that decoded it and where each decode came
