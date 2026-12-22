@@ -14,7 +14,7 @@ they hold no observations.
 |---|---|---|
 | [`contest.bronze`](#contestbronze) | bronze | active |
 | [`contest.log_metadata`](#contestlog_metadata) | bronze | active |
-| [`contest.silver`](#contestsilver) | silver | active |
+| [`contest.silver`](#contestsilver) | silver | planned |
 | [`contest.signatures`](#contestsignatures) | gold | active |
 | [`contest.ingest_log`](#contestingest_log) | meta | active |
 | [`contest.parse_rejects`](#contestparse_rejects) | meta | active |
@@ -148,19 +148,21 @@ MergeTree, partitioned by `declared_year`, ordered by `(source, file_path, line_
 
 | Id | Defect | Rows | Detail | Fix |
 |---|---|--:|---|---|
-| OURS-1 | the parser changes values without tagging them | 225,169 | An empty patches didn't mean the line was read as-is: calls and modes upper-cased, calls with bytes that aren't valid text replaced by U+FFFD (173 rows, the SOURCE-5 callsigns), times zero-padded or cut, US-style dates converted, a trailing Z dropped, and five-digit times cut to four (18105 to 1810), which is a guess that changes meaning. | Every change is tagged (2.1.0): call-upcased, mode-upcased, nbsp-replaced, call-from-header, their-call-positional, time-z-dropped, time-seconds-dropped, time-digits-cut (the guess), time-zero-padded, date-us-format, frequency-fraction-dropped. Upper-casing touches ASCII letters only, so other bytes are kept as sent. |
-| OURS-2 | two files skipped without a record |  | an empty log (ww-digi/2019/w6rig.log) and one with no QSO line (cq-ww/2005ph/pu2mxu.log) | every file is recorded in the load log, these as 0 read and 0 loaded (2.1.0) |
-| OURS-3 | ham-stats.com publishes its contest totals from this bronze table |  | published figures come only from gold tables, without station identifiers (the spec's privacy rule) | the totals come from a gold table (#67), counting each contact once |
+| OURS-1 | the parser changes values without tagging them | 225,169 | An empty patches didn't mean the line was read as-is: calls and modes upper-cased, calls with bytes that aren't valid text replaced by U+FFFD (173 rows, the SOURCE-5 callsigns), times zero-padded or cut, US-style dates converted, a trailing Z dropped, and five-digit times cut to four (18105 to 1810), which is a guess that changes meaning. | Every change is tagged (2.1.0): call-upcased, mode-upcased, nbsp-replaced, call-from-header, their-call-positional, time-z-dropped, time-seconds-dropped, time-digits-cut (the guess), time-zero-padded, date-us-format, frequency-fraction-dropped. Upper-casing touches ASCII letters only, so other bytes are kept as sent. Silver: no rule (fixed-in-bronze): every change is tagged in patches, which contest.silver carries (its RULE-1) |
+| OURS-2 | two files skipped without a record |  | an empty log (ww-digi/2019/w6rig.log) and one with no QSO line (cq-ww/2005ph/pu2mxu.log) | every file is recorded in the load log, these as 0 read and 0 loaded (2.1.0) Silver: no rule (fixed-in-bronze): the load log records both files; they hold no QSO line |
+| OURS-3 | ham-stats.com publishes its contest totals from this bronze table |  | published figures come only from gold tables, without station identifiers (the spec's privacy rule) | the totals come from a gold table (#67), counting each contact once Silver: no rule (gold-only): published figures are gold's |
 
 ### Defects: source (garbage in, handled by curation)
 
 | Id | What arrives | Columns | Rows | Curation |
 |---|---|---|--:|---|
-| SOURCE-1 | logger clocks outside the contest's year | timestamp | 538,004 | tagged off-declared-year; reject from silver unless the date fits the contest weekend |
+| SOURCE-1 | logger clocks outside the contest's year | timestamp | 538,004 | tagged off-declared-year; rejected unless inside the contest window (contest.silver RULE-2) |
 | SOURCE-2 | off-band or WARC frequencies | band, frequency | 3,683 | reject from silver |
-| SOURCE-3 | non-Cabrillo modes (PK | mode | 1,044 | map where the meaning is clear (SSB to PH), else reject |
+| SOURCE-3 | non-Cabrillo modes (PK | mode | 1,044 | SSB read as PH, any other rejected (contest.silver RULE-4) |
 | SOURCE-4 | lines that can't be read kept with the reason (see contest.parse_rejects) |  | 785 | reject from silver |
 | SOURCE-5 | callsigns holding bytes that aren't valid text | call_2 | 171 | reject from silver |
+| SOURCE-6 | QSO lines identical to another (excess over distinct lines on source, timestamp, frequency, mode, both calls, both reports and both exchanges, read lines only, 2026-12-22) 57,295 of them are in another file of the same source (one log's content in two files, such as R4HQ's 3,272 in IARU-HF 2025), the rest the same line twice in one log. A repeat contact at a different time is not one of these: hams work a station again on purpose, and that is data |  | 201,806 | counted once in silver (contest.silver RULE-6) |
+| SOURCE-7 | a contact both stations logged is two rows (cq-ww/2020cw, 2026-12-22: 87.5% of its 5,375,760 read lines have a reversed line in another log within 3 minutes) Each submitted log holds its own side of a contact, so a count of rows counts a contact once when one station submitted a log and twice when both did |  |  | paired in silver (contest.silver RULE-7), so a reader counts each contact once |
 
 ### Freshness
 
@@ -230,17 +232,17 @@ MergeTree, partitioned by `none`, ordered by `(contest, year, logger, mode)`.
 
 | Id | Defect | Rows | Detail | Fix |
 |---|---|--:|---|---|
-| OURS-1 | a negative claimed score wraps (-1 to 4294967295) | 3 |  | Nullable(Int64), kept as claimed (2.1.0) |
-| OURS-2 | logs missing, and QSO counts short |  | The script stopped at a file's first END-OF-LOG, so only the first log of a file holding several was counted, and the 889 files of 2020 whose END-OF-LOG comes before the QSOs counted 0; it also dropped logs without a CALLSIGN header. 824,859 rows and 386,855,581 QSOs against the archive's 824,977 logs and 387,893,061 QSO lines. | contest-ingest writes one row per log in the same pass as bronze (2.1.0); sum(qso_count) equals bronze's rows |
-| OURS-3 | a one-off script outside the loader |  | written once by hand; a reload doesn't refresh it | contest-ingest writes it (2.1.0) |
-| OURS-4 | no column comments |  |  | add them |
-| OURS-5 | ham-stats.com publishes logging-program and category figures from this bronze table |  | published figures come only from gold tables, without station identifiers (the spec's privacy rule) | a gold aggregate with at least 3 logs per figure (#67) |
+| OURS-1 | a negative claimed score wraps (-1 to 4294967295) | 3 |  | Nullable(Int64), kept as claimed (2.1.0) Silver: no rule (fixed-in-bronze): the 3 negative scores are held negative (checked 2026-12-22) |
+| OURS-2 | logs missing, and QSO counts short |  | The script stopped at a file's first END-OF-LOG, so only the first log of a file holding several was counted, and the 889 files of 2020 whose END-OF-LOG comes before the QSOs counted 0; it also dropped logs without a CALLSIGN header. 824,859 rows and 386,855,581 QSOs against the archive's 824,977 logs and 387,893,061 QSO lines. | contest-ingest writes one row per log in the same pass as bronze (2.1.0); sum(qso_count) equals bronze's rows Silver: no rule (fixed-in-bronze): sum(qso_count) equals bronze's 397,626,230 rows (checked 2026-12-22) |
+| OURS-3 | a one-off script outside the loader |  | written once by hand; a reload doesn't refresh it | contest-ingest writes it (2.1.0) Silver: no rule (fixed-in-bronze): contest-ingest writes it with bronze |
+| OURS-4 | no column comments |  |  | add them Silver: no rule (fixed-in-bronze): every column of the live table has a comment (checked 2026-12-22) |
+| OURS-5 | ham-stats.com publishes logging-program and category figures from this bronze table |  | published figures come only from gold tables, without station identifiers (the spec's privacy rule) | a gold aggregate with at least 3 logs per figure (#67) Silver: no rule (gold-only): published figures are gold's |
 
 ### Defects: source (garbage in, handled by curation)
 
 | Id | What arrives | Columns | Rows | Curation |
 |---|---|---|--:|---|
-| SOURCE-1 | logs with no CONTEST header | contest | 5 | take the contest from the archive directory |
+| SOURCE-1 | logs with no CONTEST header | contest | 5 | take the contest from the archive directory Silver: no rule (no-silver-consequence): contest.silver takes the contest from the archive directory, as bronze does |
 
 ### Freshness
 
@@ -257,33 +259,27 @@ Not published under the spec's rule. Today ham-stats.com publishes logging-progr
 
 ## `contest.silver`
 
-**Layer:** silver · **Status:** active · **Changed in:** 1.0.0
+**Layer:** silver · **Status:** planned · **Changed in:** 6.0.0
 
-contest.bronze with exact duplicate rows removed: the curated contest QSOs. Empty since the contest reload of 2026-09-22; the rebuild that should have followed never ran.
-
-**Open:** Rebuilt to the planned shape below, not to its current one.
+Every contest QSO line that's a real contact, one row per line, cleaned and flagged but never aggregated, with its file and line in bronze. A contest QSO proves a path was open at that time on that band and says nothing about signal strength: there is no SNR here. The two logs of one contact are linked (qso_pair_id), so a reader counts contacts once. Not built yet: the installed contest.silver is the old 12-column table, empty since 2026-09-22 (OURS-1), which this spec replaces when its build and DDL ship together.
 
 ### Planned (not built yet)
 
 The fix package builds to this:
 
-- one row per logged QSO line, never aggregated; aggregation happens only in gold
-- rejected (counted per class): unreadable lines, off-band or WARC, dates outside the contest weekend, invalid callsigns
-- flagged (kept): confirmed (the other station's log holds the same contact), unconfirmed, a value the parser changed (from patches, once bronze tags them all)
-- qso_pair_id links the two sides of a mutually logged QSO, so signatures count unique contacts (one per pair, direction kept), not rows
-- the line's file and line number kept, so every row traces to bronze
-- positions from the station's own log header (GRID-LOCATOR) or a measured WSPR or RBN position, with grid_source as in rbn.silver; never from wspr.callsign_grid's contest-log rows, which come from these same logs
-- no SNR: a contest QSO proves a path was open and says nothing about signal strength
+- one row per QSO line; aggregation happens only in gold
+- rejects in rule order: a row two rules reject belongs to the first; bronze rows = silver rows + rejected rows, per rule
+- station identity kept on every row, for internal use only; never published, plain or hashed
 
 ### Derived from
 
-- Tables: `contest.bronze`
+- Tables: `contest.bronze`, `wspr.callsign_square`
 
-**Reproducible:** yes; rebuilt from bronze at any time
+**Reproducible:** yes; rebuilt from bronze and the callsign_square build it names
 
 ### Writer
 
-ionis-core scripts/populate_contest_silver.sh, after every contest reload
+one curation program, built to these rules, after every contest reload
 
 | Today | Repo | Input | Scheduled |
 |---|---|---|---|
@@ -293,48 +289,74 @@ ionis-core scripts/populate_contest_silver.sh, after every contest reload
 
 | Consumer | Use |
 |---|---|
-| none | empty; nothing reads it |
+| contest signature build | its input (contest.signatures) |
+| IONIS model training (V28) | paths open, by band and time, with the squares where known |
 
 ### Storage
 
-MergeTree, partitioned by `toYYYYMM(timestamp)`, ordered by `(timestamp, band, call_1, call_2)`. 
+MergeTree, partitioned by `toYear(timestamp)`, ordered by `(timestamp, band, call_1, call_2)`. 
 
 ### Columns
 
 | Column | Type | Unit | Meaning | Values | Empty / zero means | Checked against source |
 |---|---|---|---|---|---|---|
-| `timestamp` | DateTime | UTC | QSO time | 2005 to now |  |  |
+| `file_path` | String |  | the log file, as in contest.bronze | contest/year/file.log |  |  |
+| `line_no` | UInt32 |  | the line in the file; with file_path, the row's bronze row | positive |  |  |
+| `source` | LowCardinality(String) |  | the archive directory, one contest in one year (cq-ww/2020cw) | present |  |  |
+| `contest` | LowCardinality(String) |  | canonical label | one of 18 |  |  |
+| `timestamp` | DateTime | UTC | QSO time as logged | inside the contest's window (RULE-2) |  |  |
 | `frequency` | UInt32 | kHz | frequency as logged | 1800 to 30000 |  |  |
 | `band` | Int32 |  | IONIS band code | 102, 103, 105, 107, 109, 111 (the contest bands) |  |  |
-| `mode` | LowCardinality(String) |  | Cabrillo mode | CW, PH, RY, DG or FM |  |  |
+| `mode` | LowCardinality(String) |  | Cabrillo mode (RULE-4) | CW, PH, RY, DG or FM |  |  |
 | `call_1` | String |  | the logging station | a callsign |  |  |
 | `call_2` | String |  | the station worked | a callsign |  |  |
 | `rst_sent` | String |  | report sent | as logged |  |  |
 | `exch_sent` | String |  | exchange sent | as logged |  |  |
 | `rst_rcvd` | String |  | report received | as logged |  |  |
 | `exch_rcvd` | String |  | exchange received | as logged |  |  |
-| `contest` | LowCardinality(String) |  | canonical label | one of 18 |  |  |
-| `source` | LowCardinality(String) |  | archive directory | present |  |  |
+| `patches` | Array(LowCardinality(String)) |  | bronze's tags, carried: every change the parser made and the facts it found | as contest.bronze | the line was read as written |  |
+| `qso_pair_id` | Nullable(UInt64) |  | the same value on the two logs' rows of one contact (RULE-7) | a hash of the two rows' file_path and line_no | no matching line in the other station's log |  |
+| `is_confirmed` | Bool |  | the other station's log holds the same contact (RULE-7) | true or false |  |  |
+| `call_1_grid` | Nullable(FixedString(4)) |  | call_1's square (RULE-8) | Maidenhead square | not known |  |
+| `call_1_grid_source` | Nullable(Enum8('exchange' = 1, 'wspr' = 2)) |  | where call_1_grid comes from (RULE-8) | one of the two | call_1_grid is NULL |  |
+| `call_1_grid_share` | Nullable(Float32) |  | wspr.callsign_square top_share for call_1_grid (RULE-8) | above 0 to 1 | call_1_grid is NULL or from the exchange |  |
+| `call_2_grid` | Nullable(FixedString(4)) |  | call_2's square (RULE-8) | Maidenhead square | not known |  |
+| `call_2_grid_source` | Nullable(Enum8('exchange' = 1, 'wspr' = 2)) |  | where call_2_grid comes from (RULE-8) | one of the two | call_2_grid is NULL |  |
+| `call_2_grid_share` | Nullable(Float32) |  | wspr.callsign_square top_share for call_2_grid (RULE-8) | above 0 to 1 | call_2_grid is NULL or from the exchange |  |
+| `distance_km` | Nullable(UInt32) | km | short-path great-circle distance between the square centres (RULE-8) | 0 to 20038 | a square is missing |  |
 
 ### Defects: ours (to fix)
 
 | Id | Defect | Rows | Detail | Fix |
 |---|---|--:|---|---|
-| OURS-1 | empty since 2026-09-22 |  | the reload emptied it and the rebuild never ran | rebuild to the planned shape |
-| OURS-2 | removes exact duplicates only, and loses the trace to bronze |  | no file or line number, so a silver row can't be traced; no rejection of the source classes | the planned shape |
+| OURS-1 | empty since 2026-09-22 |  | the installed table: the reload emptied it and the rebuild never ran | replaced by this spec's build |
+| OURS-2 | removes exact duplicates only, and loses the trace to bronze |  | the installed table: no file or line number, so a silver row can't be traced; no rejection of the source classes | file_path and line_no on every row (RULE-1); the source classes rejected (RULE-1 to RULE-6); contacts counted once by pair (RULE-7) |
+
+### Silver rules
+
+| Id | Rule | Covers | Output | Test | Credit | Status |
+|---|---|---|---|---|---|---|
+| RULE-1 | **unreadable lines rejected; every row traced to bronze.** A line bronze couldn't read (parse_error set) or that has no timestamp or frequency is rejected and counted: 860 rows. Every kept row carries its bronze file_path and line_no, so it traces to the line in the archive, and bronze's patches, so a value the parser changed stays visible | contest.bronze SOURCE-4 | reject | fixtures: a line with a parse_error is rejected; a line with a NULL timestamp and no parse_error is rejected; a read line is kept with its file_path, line_no and patches |  | settled |
+| RULE-2 | **the contest weekend.** A contest's window is the 72 hours from 00:00 UTC of the day before its busiest day, per source (one contest in one year): it holds every contest's 24 to 48 hours whichever day of the weekend is busiest; where two days tie, the earlier is the busiest. A QSO outside it is a logger clock, not a contact in the contest, and is rejected: 558,076 rows, 538,004 of them tagged off-declared-year (SOURCE-1). The tag is carried in patches; no off-year row falls inside a window, so none is kept, and no date is corrected. The busiest day is counted on lines RULE-1 keeps | contest.bronze SOURCE-1 | reject | fixtures: with the busiest day 2020-11-28, a QSO at 11-27 00:00 and one at 11-29 23:59 are kept; one at 11-30 00:00 is rejected; one dated 2019-11-28 is rejected |  | settled |
+| RULE-3 | **contest bands only.** A QSO whose band isn't one of the six contest bands (160, 80, 40, 20, 15 and 10 m: codes 102, 103, 105, 107, 109, 111) is rejected: a WARC band, VHF, or a frequency in no band. 3,669 rows | contest.bronze SOURCE-2 | reject | fixtures: 14025 kHz is kept; 10120 kHz (30 m) is rejected; 50100 kHz is rejected |  | settled |
+| RULE-4 | **Cabrillo modes; SSB read as PH.** mode is kept where it is a Cabrillo mode (CW, PH, RY, DG, FM). SSB is phone, and is PH; every other mode (PK, LS, 100, US, FO and the rest, 845 rows) has no clear meaning and is rejected. A mode that disagrees with its contest (a PH QSO in a CW contest) is kept as logged | contest.bronze SOURCE-3 | reject | fixtures: CW is kept; SSB is kept as PH; PK is rejected |  | settled |
+| RULE-5 | **callsigns.** A QSO is rejected when call_1 or call_2 isn't a callsign: a character outside A-Z, 0-9 and '/' (including the replacement character of SOURCE-5), fewer than 3 characters, or no digit, as rbn.silver RULE-2 tests. 16,601 rows | contest.bronze SOURCE-5 | reject | fixtures: K1ABC and DL1ABC/P are kept; a call holding the replacement character is rejected; a call 'QRZ' is rejected |  | settled |
+| RULE-6 | **a QSO line identical to another counted once.** Rows of one source identical on timestamp, frequency, mode as logged (before RULE-4 reads SSB as PH), both calls, both reports and both exchanges are one QSO line: the lowest file_path and line_no is kept, the others rejected, reason 'duplicate' (201,806 rows; 57,295 of them one log's content in two files). A repeat contact at a different time differs in timestamp and is kept: a station worked again is data | contest.bronze SOURCE-6 | reject | fixtures: two identical lines in two files keep the lower file_path; the same contact 5 minutes later is kept; the same line logged SSB and PH is two lines |  | settled |
+| RULE-7 | **the two logs of one contact paired.** Two kept rows can be one contact when they are in the same source, on the same band and mode, with the calls reversed (one's call_1 is the other's call_2) and times within 3 minutes. Within each such group the rows are taken in time order (then file_path, line_no), and an unpaired row pairs with the earliest unpaired row of the other station within 3 minutes of it, so repeat contacts pair one to one and as many pair as can. Both rows of a pair get the same qso_pair_id and is_confirmed; a row without a pair keeps NULL and false and stays in silver. A pair is what lets a reader count each contact once (contest.bronze SOURCE-7). Measured on cq-ww/2020cw: 87.5% of rows have a reversed row within 3 minutes, 86.8% within 1 and 87.7% within 10, so 3 minutes takes the logging-clock spread and little more | contest.bronze SOURCE-7 | flag | fixtures: K1ABC's 12:00 and DL1ABC's 12:02 lines, calls reversed, are one pair; the same at 12:04 are not; K1ABC at 12:00 and 12:03 with DL1ABC at 12:02 and 12:05 make two pairs; of two candidates the earlier pairs and the other stays unconfirmed; a different band does not pair |  | settled |
+| RULE-8 | **squares from the digi exchange or WSPR; none invented.** In WW-DIGI and ARRL-DIGI the exchange is the station's 4-character square, which bronze holds where the line puts it: rst_sent if it is a square, else exch_sent, gives call_1's; rst_rcvd, else exch_rcvd, gives call_2's (98% are in the rst fields), upper-cased, source 'exchange'. Otherwise a station's square is wspr.callsign_square's grid_4 for the same callsign, source 'wspr', with its top_share, by which a reader judges a station that moved; else NULL. Never a log header's, a DXCC entity's or a square wspr.callsign_grid took from these same logs (its OURS-1). distance_km is computed as wspr.silver RULE-13 does | wspr.callsign_grid OURS-1 | column | fixtures: an ARRL-DIGI line 'IO91 ... FM19' gives IO91 and FM19 from the exchange and their distance; a digi line with the grid in exch_rcvd gives it; a CW line takes K1ABC's WSPR square; a station WSPR never measured has NULL |  | settled |
 
 ### Freshness
 
 - **Expected lag:** none; rebuilt after each reload
-- **Check:** rows plus rejected rows equal bronze rows
+- **Check:** silver rows plus rejected rows equal bronze rows
 
 ### Reconciliation
 
-- Against **contest.bronze:** silver rows plus rejected rows (by class) equal bronze rows
+- Against **contest.bronze:** silver rows plus rejected rows, per rule, equal bronze rows; every silver row's file_path and line_no is one bronze row
 
 ### Published
 
-Not published.
+Not published; contest figures come from gold, as aggregates.
 
 ## `contest.signatures`
 
@@ -4385,6 +4407,7 @@ one program, built to these rules, from wspr.silver only; the only writer
 | Consumer | Use |
 |---|---|
 | RBN and contest signature builds | places skimmers and stations by callsign, with square_count and top_share to judge it, once each moves from wspr.callsign_grid; a silver table that reads this one names it in its own derived_from and is built after it |
+| contest.silver | a station's square where the log's exchange gives none (its RULE-7) |
 | rbn.silver | the skimmer's and the spotted station's squares, with top_share (its RULE-7); rbn.dxpedition_paths takes them from there |
 
 ### Storage

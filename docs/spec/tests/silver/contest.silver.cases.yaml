@@ -1,0 +1,41 @@
+# Known-answer cases for contest.silver's rules (docs/spec/contest.silver.yaml). Each case gives
+# contest.bronze rows as the differences from `base`, and what silver must do with them, as
+# wspr.silver.cases.yaml does: `fires` says whether the case's rule acts, and every reject, flag and
+# column rule has a case each way (docs/spec/cases.py checks that). Optional per case: `busiest_day`
+# (the source's busiest day, which sets RULE-2's window; 2020-11-28 when absent, and `rows` to count it
+# from the case's rows) and `squares`
+# (wspr.callsign_square rows: callsign, grid_4, top_share). Distances are on a sphere of radius 6,371.0088 km, to
+# the km. `same_pair_as: N` says the row has the qso_pair_id of row N. A row without an id is id 1.
+table: contest.silver
+base: {id: 1, source: cq-ww/2020cw, contest: CQ-WW-CW, file_path: cq-ww/2020cw/k1abc.log, line_no: 20, timestamp: '2020-11-28 12:00:00', frequency: 14025, band: 107, mode: CW, call_1: K1ABC, call_2: DL1ABC, rst_sent: '599', exch_sent: '05', rst_rcvd: '599', exch_rcvd: '14', patches: [], parse_error: ''}
+cases:
+  - {rule: RULE-1, name: a line with a parse error is rejected, fires: true, rows: [{parse_error: no time field, timestamp: null}], expect: [{id: 1, rejected_by: RULE-1}]}
+  - {rule: RULE-1, name: a NULL timestamp without a parse error is rejected, fires: true, rows: [{timestamp: null, patches: [timestamp-unrepresentable]}], expect: [{id: 1, rejected_by: RULE-1}]}
+  - {rule: RULE-1, name: a line with no frequency is rejected, fires: true, rows: [{frequency: null, band: null}], expect: [{id: 1, rejected_by: RULE-1}]}
+  - {rule: RULE-1, name: a read line is kept with its trace and patches, fires: false, rows: [{patches: [call-upcased]}], expect: [{id: 1, file_path: cq-ww/2020cw/k1abc.log, line_no: 20, patches: [call-upcased]}]}
+  - {rule: RULE-2, name: the window's first minute is kept, fires: false, rows: [{timestamp: '2020-11-27 00:00:00'}], expect: [{id: 1, timestamp: '2020-11-27 00:00:00'}]}
+  - {rule: RULE-2, name: the window's last minute is kept, fires: false, rows: [{timestamp: '2020-11-29 23:59:00'}], expect: [{id: 1, timestamp: '2020-11-29 23:59:00'}]}
+  - {rule: RULE-2, name: the day after the window is rejected, fires: true, rows: [{timestamp: '2020-11-30 00:00:00'}], expect: [{id: 1, rejected_by: RULE-2}]}
+  - {rule: RULE-2, name: an off-year date is rejected and not corrected, fires: true, rows: [{timestamp: '2019-11-28 12:00:00', patches: [off-declared-year]}], expect: [{id: 1, rejected_by: RULE-2}]}
+  - {rule: RULE-3, name: 20 m is kept, fires: false, rows: [{frequency: 14025, band: 107}], expect: [{id: 1, band: 107}]}
+  - {rule: RULE-3, name: 30 m is rejected, fires: true, rows: [{frequency: 10120, band: 106}], expect: [{id: 1, rejected_by: RULE-3}]}
+  - {rule: RULE-3, name: 6 m is rejected, fires: true, rows: [{frequency: 50100, band: 200}], expect: [{id: 1, rejected_by: RULE-3}]}
+  - {rule: RULE-4, name: CW is kept, fires: false, rows: [{mode: CW}], expect: [{id: 1, mode: CW}]}
+  - {rule: RULE-4, name: SSB is kept as PH, fires: false, rows: [{mode: SSB}], expect: [{id: 1, mode: PH}]}
+  - {rule: RULE-4, name: PK is rejected, fires: true, rows: [{mode: PK}], expect: [{id: 1, rejected_by: RULE-4}]}
+  - {rule: RULE-5, name: "K1ABC and a portable DL1ABC/P are kept", fires: false, rows: [{call_2: DL1ABC/P}], expect: [{id: 1, call_2: DL1ABC/P}]}
+  - {rule: RULE-5, name: a call holding the replacement character is rejected, fires: true, rows: [{call_2: "DL1A�C"}], expect: [{id: 1, rejected_by: RULE-5}]}
+  - {rule: RULE-5, name: QRZ is rejected, fires: true, rows: [{call_2: QRZ}], expect: [{id: 1, rejected_by: RULE-5}]}
+  - {rule: RULE-6, name: two identical lines in two files keep the lower file_path, fires: true, rows: [{id: 1, file_path: iaru-hf/2025/r4hq-a.log}, {id: 2, file_path: iaru-hf/2025/r4hq-b.log}], expect: [{id: 1, file_path: iaru-hf/2025/r4hq-a.log}, {id: 2, rejected_by: RULE-6, reason: duplicate}]}
+  - {rule: RULE-6, name: the same contact 5 minutes later is kept, fires: false, rows: [{id: 1}, {id: 2, line_no: 21, timestamp: '2020-11-28 12:05:00'}], expect: [{id: 1, timestamp: '2020-11-28 12:00:00'}, {id: 2, timestamp: '2020-11-28 12:05:00'}]}
+  - {rule: RULE-2, name: of two tied busiest days the earlier sets the window, fires: true, busiest_day: rows, rows: [{id: 1, timestamp: '2020-11-28 10:00:00'}, {id: 2, line_no: 21, timestamp: '2020-11-28 11:00:00'}, {id: 3, line_no: 22, timestamp: '2020-11-29 10:00:00'}, {id: 4, line_no: 23, timestamp: '2020-11-29 11:00:00'}, {id: 5, line_no: 24, timestamp: '2020-11-30 01:00:00'}], expect: [{id: 1, timestamp: '2020-11-28 10:00:00'}, {id: 3, timestamp: '2020-11-29 10:00:00'}, {id: 5, rejected_by: RULE-2}]}
+  - {rule: RULE-6, name: the same line logged SSB and PH is two lines, fires: false, rows: [{id: 1, mode: SSB, rst_sent: '59', rst_rcvd: '59'}, {id: 2, line_no: 21, mode: PH, rst_sent: '59', rst_rcvd: '59'}], expect: [{id: 1, mode: PH}, {id: 2, mode: PH}]}
+  - {rule: RULE-7, name: two lines with calls reversed 2 minutes apart are one pair, fires: true, rows: [{id: 1}, {id: 2, file_path: cq-ww/2020cw/dl1abc.log, line_no: 7, call_1: DL1ABC, call_2: K1ABC, timestamp: '2020-11-28 12:02:00'}], expect: [{id: 1, is_confirmed: true, same_pair_as: 2}, {id: 2, is_confirmed: true, same_pair_as: 1}]}
+  - {rule: RULE-7, name: the same 4 minutes apart are not paired, fires: false, rows: [{id: 1}, {id: 2, file_path: cq-ww/2020cw/dl1abc.log, line_no: 7, call_1: DL1ABC, call_2: K1ABC, timestamp: '2020-11-28 12:04:00'}], expect: [{id: 1, is_confirmed: false, qso_pair_id: null}, {id: 2, is_confirmed: false, qso_pair_id: null}]}
+  - {rule: RULE-7, name: of two candidates the earlier pairs, fires: true, rows: [{id: 1}, {id: 2, file_path: cq-ww/2020cw/dl1abc.log, line_no: 7, call_1: DL1ABC, call_2: K1ABC, timestamp: '2020-11-28 12:01:00'}, {id: 3, file_path: cq-ww/2020cw/dl1abc.log, line_no: 9, call_1: DL1ABC, call_2: K1ABC, timestamp: '2020-11-28 12:02:30'}], expect: [{id: 1, is_confirmed: true, same_pair_as: 2}, {id: 2, is_confirmed: true}, {id: 3, is_confirmed: false, qso_pair_id: null}]}
+  - {rule: RULE-7, name: two repeat contacts make two pairs, fires: true, rows: [{id: 1}, {id: 2, line_no: 21, timestamp: '2020-11-28 12:03:00'}, {id: 3, file_path: cq-ww/2020cw/dl1abc.log, line_no: 7, call_1: DL1ABC, call_2: K1ABC, timestamp: '2020-11-28 12:02:00'}, {id: 4, file_path: cq-ww/2020cw/dl1abc.log, line_no: 8, call_1: DL1ABC, call_2: K1ABC, timestamp: '2020-11-28 12:05:00'}], expect: [{id: 1, is_confirmed: true, same_pair_as: 3}, {id: 2, is_confirmed: true, same_pair_as: 4}, {id: 3, is_confirmed: true}, {id: 4, is_confirmed: true}]}
+  - {rule: RULE-7, name: a different band does not pair, fires: false, rows: [{id: 1}, {id: 2, file_path: cq-ww/2020cw/dl1abc.log, line_no: 7, call_1: DL1ABC, call_2: K1ABC, frequency: 21025, band: 109}], expect: [{id: 1, is_confirmed: false}, {id: 2, is_confirmed: false}]}
+  - {rule: RULE-8, name: an ARRL-DIGI exchange gives both squares, fires: true, rows: [{source: arrl-digi/2025, contest: ARRL-DIGI, timestamp: '2025-06-07 21:24:00', frequency: 21093, band: 109, mode: DG, call_1: 2E0FVN, rst_sent: IO91, exch_sent: '', call_2: K3MM, rst_rcvd: FM19, exch_rcvd: ''}], busiest_day: '2025-06-07', expect: [{id: 1, call_1_grid: IO91, call_1_grid_source: exchange, call_1_grid_share: null, call_2_grid: FM19, call_2_grid_source: exchange, distance_km: 5796}]}
+  - {rule: RULE-8, name: a digi square in exch_rcvd is read there, fires: true, rows: [{source: ww-digi/2025, contest: WW-DIGI, timestamp: '2025-08-30 13:45:00', frequency: 14090, band: 107, mode: DG, rst_sent: io91, exch_sent: '', rst_rcvd: '', exch_rcvd: fn42}], busiest_day: '2025-08-30', expect: [{id: 1, call_1_grid: IO91, call_2_grid: FN42, call_2_grid_source: exchange}]}
+  - {rule: RULE-8, name: a CW line takes the WSPR square, fires: true, squares: [{callsign: K1ABC, grid_4: FN42, top_share: 0.97}], rows: [{id: 1}], expect: [{id: 1, call_1_grid: FN42, call_1_grid_source: wspr, call_1_grid_share: 0.97, call_2_grid: null, distance_km: null}]}
+  - {rule: RULE-8, name: a station WSPR never measured has no square, fires: false, rows: [{id: 1}], expect: [{id: 1, call_1_grid: null, call_1_grid_source: null, call_2_grid: null}]}

@@ -1,58 +1,170 @@
 # Table spec: contest.silver. Format: docs/spec/README.md.
+# Requirements: D11 and M9 (the contest rules) of the silver plan, and ADR 0006 (4-character squares).
+# Figures measured on contest.bronze, 2026-12-22, unless a line says otherwise.
 
 table: contest.silver
 layer: silver
-status: active
-changed_in: 1.0.0
+status: planned
+changed_in: 6.0.0
 summary: >-
-  contest.bronze with exact duplicate rows removed: the curated contest QSOs. Empty since the
-  contest reload of 2026-09-22; the rebuild that should have followed never ran.
-open: Rebuilt to the planned shape below, not to its current one.
-
-planned:
-  - "one row per logged QSO line, never aggregated; aggregation happens only in gold"
-  - "rejected (counted per class): unreadable lines, off-band or WARC, dates outside the contest weekend, invalid callsigns"
-  - "flagged (kept): confirmed (the other station's log holds the same contact), unconfirmed, a value the parser changed (from patches, once bronze tags them all)"
-  - "qso_pair_id links the two sides of a mutually logged QSO, so signatures count unique contacts (one per pair, direction kept), not rows"
-  - "the line's file and line number kept, so every row traces to bronze"
-  - "positions from the station's own log header (GRID-LOCATOR) or a measured WSPR or RBN position, with grid_source as in rbn.silver; never from wspr.callsign_grid's contest-log rows, which come from these same logs"
-  - "no SNR: a contest QSO proves a path was open and says nothing about signal strength"
+  Every contest QSO line that's a real contact, one row per line, cleaned and flagged but never
+  aggregated, with its file and line in bronze. A contest QSO proves a path was open at that time on
+  that band and says nothing about signal strength: there is no SNR here. The two logs of one contact
+  are linked (qso_pair_id), so a reader counts contacts once. Not built yet: the installed
+  contest.silver is the old 12-column table, empty since 2026-09-22 (OURS-1), which this spec replaces
+  when its build and DDL ship together.
 
 derived_from:
-  tables: [contest.bronze]
-  reproducible: yes; rebuilt from bronze at any time
+  tables: [contest.bronze, wspr.callsign_square]
+  reproducible: "yes; rebuilt from bronze and the callsign_square build it names"
 
 writer:
-  target: ionis-core scripts/populate_contest_silver.sh, after every contest reload
+  target: one curation program, built to these rules, after every contest reload
   today:
     - {program: populate_contest_silver.sh, repo: IONIS-AI/ionis-core, input: contest.bronze, scheduled: false}
 
 consumers:
-  - {name: none, use: "empty; nothing reads it"}
+  - {name: contest signature build, use: "its input (contest.signatures)"}
+  - {name: IONIS model training (V28), use: "paths open, by band and time, with the squares where known"}
 
-storage: {engine: MergeTree, partition_by: toYYYYMM(timestamp), order_by: [timestamp, band, call_1, call_2]}
+planned:
+  - "one row per QSO line; aggregation happens only in gold"
+  - "rejects in rule order: a row two rules reject belongs to the first; bronze rows = silver rows + rejected rows, per rule"
+  - "station identity kept on every row, for internal use only; never published, plain or hashed"
+
+storage: {engine: MergeTree, partition_by: toYear(timestamp), order_by: [timestamp, band, call_1, call_2]}
 
 columns:
-  timestamp: {type: DateTime, unit: UTC, meaning: QSO time, values: 2005 to now}
+  file_path: {type: String, meaning: "the log file, as in contest.bronze", values: contest/year/file.log}
+  line_no: {type: UInt32, meaning: "the line in the file; with file_path, the row's bronze row", values: positive}
+  source: {type: LowCardinality(String), meaning: "the archive directory, one contest in one year (cq-ww/2020cw)", values: present}
+  contest: {type: LowCardinality(String), meaning: canonical label, values: one of 18}
+  timestamp: {type: DateTime, unit: UTC, meaning: QSO time as logged, values: "inside the contest's window (RULE-2)"}
   frequency: {type: UInt32, unit: kHz, meaning: frequency as logged, values: 1800 to 30000}
   band: {type: Int32, meaning: IONIS band code, values: "102, 103, 105, 107, 109, 111 (the contest bands)"}
-  mode: {type: LowCardinality(String), meaning: Cabrillo mode, values: "CW, PH, RY, DG or FM"}
+  mode: {type: LowCardinality(String), meaning: "Cabrillo mode (RULE-4)", values: "CW, PH, RY, DG or FM"}
   call_1: {type: String, meaning: the logging station, values: a callsign}
   call_2: {type: String, meaning: the station worked, values: a callsign}
   rst_sent: {type: String, meaning: report sent, values: as logged}
   exch_sent: {type: String, meaning: exchange sent, values: as logged}
   rst_rcvd: {type: String, meaning: report received, values: as logged}
   exch_rcvd: {type: String, meaning: exchange received, values: as logged}
-  contest: {type: LowCardinality(String), meaning: canonical label, values: one of 18}
-  source: {type: LowCardinality(String), meaning: archive directory, values: present}
+  patches: {type: "Array(LowCardinality(String))", meaning: "bronze's tags, carried: every change the parser made and the facts it found", values: "as contest.bronze", empty_means: "the line was read as written"}
+  qso_pair_id: {type: "Nullable(UInt64)", meaning: "the same value on the two logs' rows of one contact (RULE-7)", values: "a hash of the two rows' file_path and line_no", empty_means: "no matching line in the other station's log"}
+  is_confirmed: {type: Bool, meaning: "the other station's log holds the same contact (RULE-7)", values: true or false}
+  call_1_grid: {type: "Nullable(FixedString(4))", meaning: "call_1's square (RULE-8)", values: "Maidenhead square", empty_means: "not known"}
+  call_1_grid_source: {type: "Nullable(Enum8('exchange' = 1, 'wspr' = 2))", meaning: "where call_1_grid comes from (RULE-8)", values: one of the two, empty_means: "call_1_grid is NULL"}
+  call_1_grid_share: {type: "Nullable(Float32)", meaning: "wspr.callsign_square top_share for call_1_grid (RULE-8)", values: "above 0 to 1", empty_means: "call_1_grid is NULL or from the exchange"}
+  call_2_grid: {type: "Nullable(FixedString(4))", meaning: "call_2's square (RULE-8)", values: "Maidenhead square", empty_means: "not known"}
+  call_2_grid_source: {type: "Nullable(Enum8('exchange' = 1, 'wspr' = 2))", meaning: "where call_2_grid comes from (RULE-8)", values: one of the two, empty_means: "call_2_grid is NULL"}
+  call_2_grid_share: {type: "Nullable(Float32)", meaning: "wspr.callsign_square top_share for call_2_grid (RULE-8)", values: "above 0 to 1", empty_means: "call_2_grid is NULL or from the exchange"}
+  distance_km: {type: "Nullable(UInt32)", unit: km, meaning: "short-path great-circle distance between the square centres (RULE-8)", values: 0 to 20038, empty_means: "a square is missing"}
 
 defects:
   ours:
-    - {id: OURS-1, title: empty since 2026-09-22, detail: "the reload emptied it and the rebuild never ran", fix: "rebuild to the planned shape"}
-    - {id: OURS-2, title: "removes exact duplicates only, and loses the trace to bronze", detail: "no file or line number, so a silver row can't be traced; no rejection of the source classes", fix: "the planned shape"}
+    - {id: OURS-1, title: empty since 2026-09-22, detail: "the installed table: the reload emptied it and the rebuild never ran", fix: "replaced by this spec's build"}
+    - {id: OURS-2, title: "removes exact duplicates only, and loses the trace to bronze", detail: "the installed table: no file or line number, so a silver row can't be traced; no rejection of the source classes", fix: "file_path and line_no on every row (RULE-1); the source classes rejected (RULE-1 to RULE-6); contacts counted once by pair (RULE-7)"}
+  source: []
 
-freshness: {expected_lag: "none; rebuilt after each reload", check: "rows plus rejected rows equal bronze rows"}
+rules:
+  - id: RULE-1
+    title: unreadable lines rejected; every row traced to bronze
+    covers: [contest.bronze SOURCE-4]
+    output: reject
+    detail: >-
+      A line bronze couldn't read (parse_error set) or that has no timestamp or frequency is rejected
+      and counted: 860 rows. Every kept row carries its bronze file_path and line_no, so it traces to
+      the line in the archive, and bronze's patches, so a value the parser changed stays visible
+    test: "fixtures: a line with a parse_error is rejected; a line with a NULL timestamp and no parse_error is rejected; a read line is kept with its file_path, line_no and patches"
+    status: settled
+  - id: RULE-2
+    title: the contest weekend
+    covers: [contest.bronze SOURCE-1]
+    output: reject
+    detail: >-
+      A contest's window is the 72 hours from 00:00 UTC of the day before its busiest day, per
+      source (one contest in one year): it holds every contest's 24 to 48 hours whichever day of the
+      weekend is busiest; where two days tie, the earlier is the busiest. A QSO outside it is a logger clock, not a contact in the contest, and is
+      rejected: 558,076 rows, 538,004 of them tagged off-declared-year (SOURCE-1). The tag is
+      carried in patches; no off-year row falls inside a window, so none is kept, and no date is
+      corrected. The busiest day is counted on lines RULE-1 keeps
+    test: "fixtures: with the busiest day 2020-11-28, a QSO at 11-27 00:00 and one at 11-29 23:59 are kept; one at 11-30 00:00 is rejected; one dated 2019-11-28 is rejected"
+    status: settled
+  - id: RULE-3
+    title: contest bands only
+    covers: [contest.bronze SOURCE-2]
+    output: reject
+    detail: >-
+      A QSO whose band isn't one of the six contest bands (160, 80, 40, 20, 15 and 10 m: codes 102,
+      103, 105, 107, 109, 111) is rejected: a WARC band, VHF, or a frequency in no band. 3,669 rows
+    test: "fixtures: 14025 kHz is kept; 10120 kHz (30 m) is rejected; 50100 kHz is rejected"
+    status: settled
+  - id: RULE-4
+    title: Cabrillo modes; SSB read as PH
+    covers: [contest.bronze SOURCE-3]
+    output: reject
+    detail: >-
+      mode is kept where it is a Cabrillo mode (CW, PH, RY, DG, FM). SSB is phone, and is PH; every
+      other mode (PK, LS, 100, US, FO and the rest, 845 rows) has no clear meaning and is rejected.
+      A mode that disagrees with its contest (a PH QSO in a CW contest) is kept as logged
+    test: "fixtures: CW is kept; SSB is kept as PH; PK is rejected"
+    status: settled
+  - id: RULE-5
+    title: callsigns
+    covers: [contest.bronze SOURCE-5]
+    output: reject
+    detail: >-
+      A QSO is rejected when call_1 or call_2 isn't a callsign: a character outside A-Z, 0-9 and '/'
+      (including the replacement character of SOURCE-5), fewer than 3 characters, or no digit, as
+      rbn.silver RULE-2 tests. 16,601 rows
+    test: "fixtures: K1ABC and DL1ABC/P are kept; a call holding the replacement character is rejected; a call 'QRZ' is rejected"
+    status: settled
+  - id: RULE-6
+    title: a QSO line identical to another counted once
+    covers: [contest.bronze SOURCE-6]
+    output: reject
+    detail: >-
+      Rows of one source identical on timestamp, frequency, mode as logged (before RULE-4 reads SSB as
+      PH), both calls, both reports and both exchanges are one QSO line: the lowest file_path and line_no is kept, the others rejected,
+      reason 'duplicate' (201,806 rows; 57,295 of them one log's content in two files). A repeat
+      contact at a different time differs in timestamp and is kept: a station worked again is data
+    test: "fixtures: two identical lines in two files keep the lower file_path; the same contact 5 minutes later is kept; the same line logged SSB and PH is two lines"
+    status: settled
+  - id: RULE-7
+    title: the two logs of one contact paired
+    covers: [contest.bronze SOURCE-7]
+    output: flag
+    flag_column: is_confirmed
+    sets: [qso_pair_id, is_confirmed]
+    detail: >-
+      Two kept rows can be one contact when they are in the same source, on the same band and mode,
+      with the calls reversed (one's call_1 is the other's call_2) and times within 3 minutes. Within
+      each such group the rows are taken in time order (then file_path, line_no), and an unpaired row
+      pairs with the earliest unpaired row of the other station within 3 minutes of it, so repeat
+      contacts pair one to one and as many pair as can. Both rows of a pair get the same qso_pair_id
+      and is_confirmed; a row without a pair keeps NULL and false and stays in silver. A pair is what
+      lets a reader count each contact once (contest.bronze SOURCE-7). Measured on cq-ww/2020cw:
+      87.5% of rows have a reversed row within 3 minutes, 86.8% within 1 and 87.7% within 10, so 3
+      minutes takes the logging-clock spread and little more
+    test: "fixtures: K1ABC's 12:00 and DL1ABC's 12:02 lines, calls reversed, are one pair; the same at 12:04 are not; K1ABC at 12:00 and 12:03 with DL1ABC at 12:02 and 12:05 make two pairs; of two candidates the earlier pairs and the other stays unconfirmed; a different band does not pair"
+    status: settled
+  - id: RULE-8
+    title: squares from the digi exchange or WSPR; none invented
+    covers: [wspr.callsign_grid OURS-1]
+    output: column
+    sets: [call_1_grid, call_1_grid_source, call_1_grid_share, call_2_grid, call_2_grid_source, call_2_grid_share, distance_km]
+    detail: >-
+      In WW-DIGI and ARRL-DIGI the exchange is the station's 4-character square, which bronze holds
+      where the line puts it: rst_sent if it is a square, else exch_sent, gives call_1's; rst_rcvd,
+      else exch_rcvd, gives call_2's (98% are in the rst fields), upper-cased, source 'exchange'.
+      Otherwise a station's square is wspr.callsign_square's grid_4 for the same callsign, source
+      'wspr', with its top_share, by which a reader judges a station that moved; else NULL. Never a log header's, a DXCC entity's or a square wspr.callsign_grid took
+      from these same logs (its OURS-1). distance_km is computed as wspr.silver RULE-13 does
+    test: "fixtures: an ARRL-DIGI line 'IO91 ... FM19' gives IO91 and FM19 from the exchange and their distance; a digi line with the grid in exch_rcvd gives it; a CW line takes K1ABC's WSPR square; a station WSPR never measured has NULL"
+    status: settled
+
+freshness: {expected_lag: "none; rebuilt after each reload", check: "silver rows plus rejected rows equal bronze rows"}
 reconciliation:
-  - {against: contest.bronze, how: "silver rows plus rejected rows (by class) equal bronze rows"}
+  - {against: contest.bronze, how: "silver rows plus rejected rows, per rule, equal bronze rows; every silver row's file_path and line_no is one bronze row"}
 published:
-  none_directly: Not published.
+  none_directly: Not published; contest figures come from gold, as aggregates.
