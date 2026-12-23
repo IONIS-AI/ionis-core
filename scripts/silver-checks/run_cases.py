@@ -92,6 +92,31 @@ def strip(s):
     return str(s).replace("\0", "")
 
 
+def expand(rows):
+    """A case row with `repeat: N` stands for N identical bronze rows."""
+    out = []
+    for r in rows:
+        r = dict(r)
+        n = r.pop("repeat", 1)
+        if not isinstance(n, int) or isinstance(n, bool) or n < 1:
+            sys.exit(f"repeat must be a positive integer, not {n!r}")
+        out += [r] * n
+    return out
+
+
+def inserts(db, table, rows):
+    """One INSERT per run of rows with the same columns, so a repeated row is not thousands of parts."""
+    out, run = [], []
+    for r in rows + [None]:
+        if run and (r is None or list(r) != list(run[0])):
+            vals = ", ".join("(" + ", ".join(lit(v) for v in x.values()) + ")" for x in run)
+            out.append(f"INSERT INTO {db}.{table} ({', '.join(run[0])}) VALUES {vals};")
+            run = []
+        if r is not None:
+            run.append(r)
+    return out
+
+
 # --- wspr.balloon_list ----------------------------------------------------------------------------
 class BalloonList:
     table = "wspr.balloon_list"
@@ -101,7 +126,7 @@ class BalloonList:
         n = max(len(c.get("bronze_through") or []), 2 if "rows_after" in c else 1)
         out = []
         for v in range(1, n + 1):
-            rows = c["rows_after"] if (v >= 2 and "rows_after" in c) else c["rows"]
+            rows = expand(c["rows_after"] if (v >= 2 and "rows_after" in c) else c["rows"])
             through = (c.get("bronze_through") or [None] * n)[v - 1] or max(str({**base, **r}["timestamp"])[:10] for r in rows)
             out.append((v, rows, through))
         return out
@@ -112,9 +137,9 @@ class BalloonList:
         out += params(db=db, src=db) + build_file("wspr.balloon_list", "ddl.sql")
         loaded = None
         for v, rows, through in self.versions(doc, c):
-            if rows is not loaded:
+            if rows != loaded:
                 out.append(f"TRUNCATE TABLE {db}.bronze;")
-                out += [insert(db, "bronze", {**base, **r}) for r in rows]
+                out += inserts(db, "bronze", [{**base, **r} for r in rows])
                 loaded = rows
             if v == 1:
                 out += [insert(db, "wsprdaemon_raw", w) for w in c.get("wsprdaemon") or []]
@@ -137,12 +162,14 @@ class BalloonList:
         for r in rows:
             cs = strip(r["callsign"])
             if ok.match(cs):
-                d = days.setdefault((cs, str(r["timestamp"])[:10]), [set(), 0])
+                d = days.setdefault((cs, str(r["timestamp"])[:10]), [{}, 0])
                 d[1] += 1
                 if valid(r.get("grid")):
-                    d[0].add(strip(r["grid"]).upper()[:4])
+                    k = strip(r["grid"]).upper()[:4]
+                    d[0][k] = d[0].get(k, 0) + 1
         for (cs, day), (sq, n) in days.items():
-            if len(sq) >= 45:
+            located = sum(sq.values())
+            if len(sq) >= 45 and max(sq.values()) / located < 0.9:
                 out.add((cs, "velocity_day", day, len(sq), n))
         located = ({strip(r["callsign"]) for r in rows if valid(r.get("grid"))}
                    | {strip(r["reporter"]) for r in rows if valid(r.get("reporter_grid"))}
