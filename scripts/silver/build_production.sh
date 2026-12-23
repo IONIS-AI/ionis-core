@@ -14,7 +14,8 @@
 # a disk check.
 #
 # A year is published only when it reconciles: every bronze row of the year is in silver or its rejects,
-# once, for each table, and every WsprDaemon silver row has its one link row. Then each of the year's
+# once, for each table, and every WsprDaemon silver row has its one link row. The current year is
+# rebuilt on each run; a past year, once published, is final. Then each of the year's
 # months replaces its partition in the production table, so a rerun replaces, never adds. A year that
 # fails publishes nothing and is logged with the reason: an infrastructure failure (the server, memory)
 # is a rerun of that year; a data failure stops that table until its defect is in the spec with a rule
@@ -40,7 +41,18 @@ log() {  # step, year, status, rows, seconds, note
     q "INSERT INTO $DM.silver_build_log (step, year, status, rows, seconds, note)
        VALUES ('$1', $2, '$3', $4, $5, '$(printf '%s' "$6" | tr -d "'\\\\" | cut -c1-500)')"
 }
-done_already() { [ "$(n "SELECT count() FROM $DM.silver_build_log WHERE step = '$1' AND year = $2 AND status = 'published'")" != 0 ]; }
+done_already() {  # a failed query stops the run: it is never read as "published"
+    local c; c=$(n "SELECT count() FROM $DM.silver_build_log WHERE step = '$1' AND year = $2 AND status = 'published'") || exit 255
+    [ "$c" != 0 ]
+}
+lock() {  # one build of a step or year at a time, per target
+    exec 9> "/tmp/silver_build_${W}_$1.lock"
+    flock -n 9 || { echo "$1: another build of it is running" >&2; exit 255; }
+}
+list_ok() {  # the spec's freshness check: a production version under 100 entries is refused
+    local c; c=$(n "SELECT count() FROM $W.balloon_list WHERE list_version = $LIST_VERSION") || return 1
+    [ "$c" -ge 100 ]
+}
 window() {
     [ "${ANYTIME:-0}" = 1 ] && return 0
     local h; h=$(date -u +%-H); [ "$h" -ge 16 ] || [ "$h" -lt 6 ]
@@ -64,8 +76,9 @@ setup() {
 
 # ── gap register ──────────────────────────────────────────────────────────────────────────────────────
 gap() {
+    lock gap
     done_already gap 0 && { echo "gap register: already published"; return 0; }
-    local t0=$SECONDS S=silver_build_gap cutoff to bid
+    local t0=$SECONDS S=silver_build_${W}_gap cutoff to bid
     cutoff=$(date -u +'%Y-%m-%d %H:00:00'); to=$(date -u -d "$cutoff" +%F)
     q "DROP DATABASE IF EXISTS $S"; q "CREATE DATABASE $S"
     sqlf "$here/data_mgmt.gap_register/ddl.sql" --param_db=$S
@@ -94,12 +107,14 @@ gap_build() { n "SELECT max(build_id) FROM $DM.gap_register"; }
 
 # ── balloon list ──────────────────────────────────────────────────────────────────────────────────────
 balloon() {
+    lock balloon
     done_already balloon 0 && { echo "balloon list: already published"; return 0; }
-    local t0=$SECONDS S=silver_build_balloon bid through
+    local t0=$SECONDS S=silver_build_${W}_balloon bid through
     bid=$(gap_build); [ "$bid" -gt 0 ] || { echo "the gap register is not built" >&2; return 1; }
     # bronze_through: the last day before the register's first partial wspr or wsprdaemon_spots day,
-    # so the freeze (RULE-1) holds by construction; later spots are not yet balloon-screened (RULE-2)
-    through=$(q "SELECT toString(toDate(min(start)) - 1) FROM $DM.gap_register
+    # so the freeze (RULE-1) holds by construction, and at least 93 days back, as RULE-1 requires;
+    # later spots are not yet balloon-screened (RULE-2)
+    through=$(q "SELECT toString(least(today() - 93, toDate(min(start)) - 1)) FROM $DM.gap_register
                  WHERE build_id = $bid AND substream = '' AND feed IN ('wspr', 'wsprdaemon_spots') AND state = 'partial'")
     [[ $through =~ ^20[0-9]{2}-[0-9]{2}-[0-9]{2}$ ]] || { echo "no bronze_through from the register: '$through'" >&2; return 1; }
     q "DROP DATABASE IF EXISTS $S"; q "CREATE DATABASE $S"
@@ -113,6 +128,7 @@ balloon() {
     done
     local dups; dups=$(n "SELECT count() FROM (SELECT callsign, flag_reason, flag_date FROM $S.balloon_list GROUP BY ALL HAVING count() > 1)")
     [ "$dups" = 0 ] || { log balloon 0 failed 0 $((SECONDS - t0)) "$dups keys twice"; return 1; }
+    [ "$(n "SELECT count() FROM $S.balloon_list")" -ge 100 ] || { log balloon 0 failed 0 $((SECONDS - t0)) "under 100 entries"; return 1; }
     [ "$(n "SELECT count() FROM $W.balloon_list WHERE list_version = $LIST_VERSION")" = 0 ] \
         || { log balloon 0 failed 0 $((SECONDS - t0)) "version $LIST_VERSION exists: a version is never rebuilt"; return 1; }
     q "INSERT INTO $W.balloon_list SELECT * FROM $S.balloon_list"
@@ -125,25 +141,30 @@ balloon() {
 # ── one year ──────────────────────────────────────────────────────────────────────────────────────────
 # publish TABLE FROM_DB YEAR: each month of the year replaces its partition in $W.TABLE
 publish() {
-    local t=$1 from=$2 y=$3 m p
+    local t=$1 from=$2 y=$3 m p c
     for m in $(seq -w 1 12); do
         p="$y$m"
-        if [ "$(n "SELECT count() FROM system.parts WHERE active AND database = '$from' AND table = '$t' AND partition = '$p'")" != 0 ]; then
-            q "ALTER TABLE $W.$t REPLACE PARTITION $p FROM $from.$t"
+        c=$(n "SELECT count() FROM system.parts WHERE active AND database = '$from' AND table = '$t' AND partition = '$p'") || return 1
+        if [ "$c" != 0 ]; then
+            q "ALTER TABLE $W.$t REPLACE PARTITION $p FROM $from.$t" || return 1
         else
-            q "ALTER TABLE $W.$t DROP PARTITION $p"
+            q "ALTER TABLE $W.$t DROP PARTITION $p" || return 1
         fi
     done
 }
 year() {
-    local y=$1 t0=$SECONDS S=silver_build_$1 X=silver_build_$1_s
-    done_already year "$y" && { echo "$y: already published"; return 0; }
+    local y=$1 t0=$SECONDS S=silver_build_${W}_$1 X=silver_build_${W}_$1_s
+    lock "$y"
+    # a past year, once published, is final; the current year is rebuilt each run (its months replace)
+    [ "$y" -lt "$(date -u +%Y)" ] && done_already year "$y" && { echo "$y: already published"; return 0; }
     window || { log year "$y" skipped 0 0 "outside the build window"; echo "$y: outside 16:00-06:00 UTC, not started"; return 0; }
-    fail() { log year "$y" failed 0 $((SECONDS - t0)) "$1"; echo "$y: FAILED: $1" >&2; exit 1; }
-    [ "$(n "SELECT count() FROM $W.balloon_list WHERE list_version = $LIST_VERSION")" -gt 0 ] || fail "balloon list version $LIST_VERSION is not built"
+    # exit 255 stops `years` starting more years: a failure is looked at before the rest are built
+    fail() { log year "$y" failed 0 $((SECONDS - t0)) "$1" || true; echo "$y: FAILED: $1" >&2; exit 255; }
+    list_ok || fail "balloon list version $LIST_VERSION is not built, or under 100 entries"
     local from=$y-01-01 to=$y-12-31 last d wd=0
     [ "$y" = 2008 ] && from=$FIRST_DAY
     last=$(last_day); [[ "$to" > "$last" ]] && to=$last
+    [[ "$from" > "$to" ]] && fail "no bronze day in $y"
     [ "$y" -ge $WD_FIRST_YEAR ] && wd=1
     local BR="timestamp >= toDateTime('$from', 'UTC') AND timestamp < toDateTime('$to', 'UTC') + INTERVAL 1 DAY"
     local WR="fetched_day BETWEEN '$from' AND '$to'"
@@ -173,18 +194,17 @@ year() {
         sqlf "$here/wspr.silver/build.sql" --param_db=$S --param_src=wspr --param_list_db=$W --param_list_version=$LIST_VERSION \
             --param_day_from=$d --param_day_to=$d --param_build_time="$bt" || fail "wspr.silver $d"
     done
-    # the link and is_singleton, a day at a time (WsprDaemon years); before 2020 is_singleton stays NULL
-    if [ $wd = 1 ]; then
-        for d in $(seq 0 $(( ($(date -u -d "$to" +%s) - $(date -u -d "$from" +%s)) / 86400 ))); do
-            d=$(date -u -d "$from +$d day" +%F)
+    # the link (WsprDaemon years) and is_singleton (every year; before 2020 the WsprDaemon tables are
+    # empty, so only WSPR receivers count), a day at a time
+    for d in $(seq 0 $(( ($(date -u -d "$to" +%s) - $(date -u -d "$from" +%s)) / 86400 ))); do
+        d=$(date -u -d "$from +$d day" +%F)
+        if [ $wd = 1 ]; then
             sqlf "$here/wspr.wsprdaemon_link/build.sql" --param_db=$S --param_silver_db=$S --param_wd_db=$S \
                 --param_day_from=$d --param_day_to=$d || fail "link $d"
-            sqlf "$here/wspr.silver/singleton.sql" --param_db=$X --param_silver_db=$S --param_wd_db=$S --param_link_db=$S \
-                --param_day_from=$d --param_day_to=$d || fail "singleton $d"
-        done
-    else
-        q "INSERT INTO $X.silver SELECT * FROM $S.silver" || fail "silver copy"
-    fi
+        fi
+        sqlf "$here/wspr.silver/singleton.sql" --param_db=$X --param_silver_db=$S --param_wd_db=$S --param_link_db=$S \
+            --param_day_from=$d --param_day_to=$d || fail "singleton $d"
+    done
 
     # Reconciliation: every bronze row in silver or its rejects, once; the link one row per WsprDaemon row;
     # is_singleton changed nothing else; bronze unchanged
@@ -207,6 +227,13 @@ year() {
         got=$(n "SELECT (SELECT count() FROM $S.wsprdaemon_silver) + (SELECT count() FROM $S.wsprdaemon_silver_rejects)")
         want=$(n "SELECT count() FROM wspr.wsprdaemon_raw WHERE $WR")
         [ "$got" = "$want" ] || fail "wsprdaemon_silver: silver + rejects $got, bronze $want"
+        for m in $(seq -w 1 12); do
+            dup=$(n "SELECT count() FROM (SELECT time, rx_sign, rx_id, tx_sign, wd_band FROM (
+                       SELECT time, rx_sign, rx_id, tx_sign, wd_band FROM $S.wsprdaemon_silver WHERE toYYYYMM(time) = $y$m
+                       UNION ALL SELECT time, rx_sign, rx_id, tx_sign, wd_band FROM $S.wsprdaemon_silver_rejects WHERE toYYYYMM(time) = $y$m)
+                     GROUP BY ALL HAVING count() > 1)") || fail "count"
+            [ "$dup" = 0 ] || fail "wsprdaemon_silver: $dup keys twice in $y-$m"
+        done
         got=$(n "SELECT (SELECT count() FROM $S.wsprdaemon_noise_silver) + (SELECT count() FROM $S.wsprdaemon_noise_silver_rejects)")
         want=$(n "SELECT count() FROM wspr.wsprdaemon_noise WHERE $WR")
         [ "$got" = "$want" ] || fail "wsprdaemon_noise_silver: silver + rejects $got, bronze $want"
@@ -220,13 +247,15 @@ year() {
     fi
     [ "$(probe)" = "$before" ] || fail "bronze changed during the build (infrastructure: rerun the year)"
 
-    # Publish, month by month
+    # Publish, month by month. A failure part-way leaves a mix of months: it is logged, and a rerun of
+    # the year replaces every month again
     q "DROP TABLE $X.silver_rejects"; q "DROP TABLE $X.silver_reupload_uncertain"
-    publish silver $X "$y"
-    publish silver_rejects $S "$y"; publish silver_reupload_uncertain $S "$y"
+    local part="publication stopped part-way: rerun the year"
+    publish silver $X "$y" || fail "$part"
+    publish silver_rejects $S "$y" || fail "$part"; publish silver_reupload_uncertain $S "$y" || fail "$part"
     if [ $wd = 1 ]; then
         for t in wsprdaemon_silver wsprdaemon_silver_rejects wsprdaemon_noise_silver wsprdaemon_noise_silver_rejects wsprdaemon_link; do
-            publish $t $S "$y"
+            publish $t $S "$y" || fail "$part"
         done
     fi
     local rows; rows=$(n "SELECT count() FROM $X.silver")
