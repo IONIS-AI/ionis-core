@@ -350,10 +350,13 @@ rules:
       mode, compatible as wspr.wsprdaemon_link RULE-2 defines (a pre-2023 code 1 report and a
       WsprDaemon FST4W-120 decode are one transmission). Receivers are counted by name, and only those that are one station: a placeholder_receiver
       or receiver_multi_field report is no receiver count (SOURCE-22), and its own row has is_singleton
-      NULL. Flag only: a genuine rare opening survives. A WsprDaemon-only decode by a second receiver
+      NULL; nor is a WsprDaemon name that is a placeholder (RULE-15's list, judged upper-cased and less
+      anything from its first - or _) or that wspr.silver flags receiver_multi_field in that hour. A
+      WsprDaemon row the join links is its WSPR row's receiver, counted under that row's mode only; its
+      unlinked rows are receivers of their own. Flag only: a genuine rare opening survives. A WsprDaemon-only decode by a second receiver
       clears it. WsprDaemon's spots arrive eight days late, so a day's singleton flags are recomputed
       whenever WsprDaemon's silver spots for that day arrive or change
-    test: "fixtures: one receiver only gives a singleton; a second WSPRnet receiver clears it; a second receiver only in WsprDaemon clears it; so does a WsprDaemon FST4W-120 decode beside a pre-2023 code 1 report; an ambiguous code 1 at :14 and one at :15 are two transmissions; K1ABC with N0CALL leaves K1ABC a singleton and N0CALL NULL"
+    test: "fixtures: one receiver only gives a singleton; a second WSPRnet receiver clears it; a second receiver only in WsprDaemon clears it; so does a WsprDaemon FST4W-120 decode beside a pre-2023 code 1 report; an ambiguous code 1 at :14 and one at :15 are two transmissions; K1ABC with N0CALL leaves K1ABC a singleton and N0CALL NULL; a WsprDaemon N0CALL decode is no second receiver"
     status: settled
   - id: RULE-20
     title: crowding counted after the collapse

@@ -21,7 +21,7 @@ WITH reconciled AS
         WHERE fetched_day BETWEEN {day_from:Date} AND {day_to:Date}
         GROUP BY file_path
     ) AS b
-    INNER JOIN
+    ALL INNER JOIN
     (
         -- the latest record of each file (ReplacingMergeTree on loaded_at), read whole: argMax would skip a NULL rows_read
         SELECT file_path, row_count AS rc, rows_read AS rr, rejects AS rj, loaded_at AS la
