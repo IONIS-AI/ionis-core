@@ -2,8 +2,8 @@
 -- UTC day, with under 0.9 of the day's located spots in its busiest square, is a velocity_day entry
 -- for that day. Parameters: db (the list's database), src (the database holding wspr.bronze),
 -- list_version, bronze_through, and velocity_from and velocity_to, the first and last days
--- screened: the whole history through bronze_through in production; June 2025 for the pilot,
--- whose version keeps the copied list's bronze_through.
+-- screened: the whole history through bronze_through in production, a year at a time
+-- (build_production.sh).
 INSERT INTO {db:Identifier}.balloon_list
 SELECT {list_version:UInt32}, {bronze_through:Date}, c, 'velocity_day', d, toUInt16(squares), spots
 FROM
