@@ -157,8 +157,10 @@ test: build
 	@python3 docs/spec/geometry.py --check >/dev/null && printf "PASS\n" || { printf "FAIL\n"; exit 1; }
 	@# Test 11: the ionis_geo_ SQL functions in clickhouse-local, against the known answers and geometry.py
 	@printf "[TEST] Geometry SQL functions... "
-	@command -v clickhouse-local >/dev/null || { printf "FAIL (clickhouse-local not installed)\n"; exit 1; }
 	@bash scripts/silver-checks/geometry_check.sh >/dev/null && printf "PASS\n" || { printf "FAIL\n"; exit 1; }
+	@# Test 12: the silver build SQL on its known-answer cases, in clickhouse-local (scripts/silver-checks/run_cases.py)
+	@printf "[TEST] Silver build SQL on its cases... "
+	@bash scripts/silver-checks/run_cases.sh >/dev/null && printf "PASS\n" || { printf "FAIL\n"; exit 1; }
 	@printf "\nAll tests passed.\n"
 
 distclean:

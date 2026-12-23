@@ -6,6 +6,14 @@ rule changes.
 
 ## Unreleased
 
+wspr.balloon_list RULE-2 needs no home square (D18). Minor: a velocity_day also needs under 0.9 of
+the day's located spots in its busiest square, because a ground station whose stray decodes scatter
+over 45 squares keeps its home square (WA4DT on 2025-06-21: 98% in EM94). Measured on the active
+list's 553 velocity days: 434 below 0.3, 64 at 0.9 or more, 21 mixed between 0.6 and 0.9, so 0.9 is
+not a clean boundary. 63 of the active list's days, 442,741 spots, are no longer balloon days. The
+list's build SQL is in scripts/silver/wspr.balloon_list, and `make test` runs its 14 cases through
+it in clickhouse-local (scripts/silver-checks/run_cases.py).
+
 GEOMETRY.md names its implementation (D2). Patch: the silver build computes every feature with the
 ionis_geo_ SQL functions in src/56-geometry_functions.sql, which `make test` checks in clickhouse-local
 against the 13 known answers and geometry.py on 10,000 random paths.
