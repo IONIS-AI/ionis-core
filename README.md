@@ -197,6 +197,13 @@ make build    # Process templates
 make test     # Check the build output (substitutions, permissions, syntax)
 ```
 
+The silver checks in `make test` (Test 11 on) run SQL in ClickHouse's local mode, with no server and
+no network: `clickhouse-local` where it is installed (the 9975's RPM), otherwise `clickhouse local`
+(Homebrew's cask installs only `clickhouse`). Without either they fail, never skip, with "needs
+clickhouse-local or clickhouse": a FAIL there on a host without ClickHouse is not a regression.
+Versions differ between hosts (26.11 on the 9975, 26.12 on the M3); the 9975 is the reference when
+results differ.
+
 ---
 
 ## License

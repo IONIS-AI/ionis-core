@@ -5,6 +5,8 @@ set -euo pipefail
 here=$(cd "$(dirname "$0")" && pwd)
 work=$(mktemp -d)
 trap 'rm -rf "$work"' EXIT
+# shellcheck source=ch-local.sh
+. "$here/ch-local.sh"
 python3 "$here/geometry_check.py" sql "$work/check.sql"
-(cd "$work" && clickhouse-local --path "$work/ch" --output_format_json_quote_64bit_integers=0 --output_format_json_quote_denormals=1 --queries-file check.sql) > "$work/answers.json"
+(cd "$work" && TZ=UTC "${CH_LOCAL[@]}" --path "$work/ch" --output_format_json_quote_64bit_integers=0 --output_format_json_quote_denormals=1 --queries-file check.sql < /dev/null) > "$work/answers.json"
 python3 "$here/geometry_check.py" compare "$work/answers.json"
