@@ -6,6 +6,16 @@ rule changes.
 
 ## Unreleased
 
+station.site and station.device's build SQL, and wspr.silver's tx_code and rx_code (D17). Patch:
+scripts/silver/station.site collects RULE-1's evidence (both ends of every accepted wspr.silver and
+wspr.wsprdaemon_silver row, bronze's locator by spot_id or bronze's key, checked against silver's
+square), builds a registry_version from it and the previous version (RULE-2 to -4, station.device
+RULE-1), and writes the codes into wspr.silver. A build refuses any version but the one after the
+latest. RULE-1 now says a WsprDaemon receiver name is judged as wspr.silver RULE-19 judges it. `make
+test` runs the 34 registry cases (one added: rx_sign case is kept), each built three ways: ordered,
+replayed as the next version, and from evidence read in reverse; all three must give the same rows
+but for registry_version and built_at.
+
 wspr.wsprdaemon_link's build SQL and wspr.silver RULE-19 (D4). Patch:
 scripts/silver/wspr.wsprdaemon_link joins wspr.silver's reporting view with wspr.wsprdaemon_silver a
 UTC day at a time (RULE-2, -3), and scripts/silver/wspr.silver/singleton.sql then sets is_singleton

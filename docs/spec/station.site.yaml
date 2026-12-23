@@ -66,7 +66,9 @@ rules:
       short, 8-character or invalid locator never arrives: silver's own locator rules reject the row.
       An end is excluded, and counted by reason, when it is no station: a placeholder_receiver or
       receiver_multi_field receiver, or a transmitter named on RULE-15's placeholder list (SOURCE-22,
-      wspr.silver RULE-15 and RULE-16); the
+      wspr.silver RULE-15 and RULE-16), a WsprDaemon receiver name judged as wspr.silver RULE-19 judges it
+      (a placeholder upper-cased and less anything from its first - or _, or a name wspr.silver flags
+      receiver_multi_field in that hour); the
       receiver of a row with rx_grid_from_tx, whose subsquare is the transmitter's (SOURCE-19); or a WsprDaemon transmitter with tx_hashed (wspr.wsprdaemon_raw SOURCE-19), a callsign from a
       hash that can collide, and the transmitter of a WSPR row wspr.wsprdaemon_link pairs with it. The other end of
       such a row still counts. Every other end is evidence for the site its callsign and square name

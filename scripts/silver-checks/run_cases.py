@@ -12,6 +12,7 @@ Two steps, run by run_cases.sh around clickhouse-local (no server, no network):
 The build SQL is the same file the pilot and production builds run: a case changes only the database
 names and parameters it is given.
 """
+from datetime import datetime, timedelta
 import json
 import re
 from collections import Counter
@@ -561,7 +562,153 @@ class WsprDaemonLink:
         return bad
 
 
-ADAPTERS = [BalloonList(), WsprDaemonSilver(), WsprDaemonNoiseSilver(), WsprSilver(), WsprDaemonLink()]
+# --- station.site and station.device ---------------------------------------------------------------
+class StationSite:
+    """The registry build from evidence rows and a previous version (registry_version 1). Each case is
+    also rebuilt as version 3 from version 2 (the replay) and from reversed evidence on version 1 (the
+    shuffle), and both must give the same rows but for registry_version and built_at (RULE-4)."""
+    table = "station.site"
+    sql_dir = "station.site"   # station.device is built by the same files
+    FLAGS = ("in_silver", "placeholder_receiver", "receiver_multi_field", "rx_grid_from_tx", "tx_hashed", "linked_to_hashed")
+    SITE_KEYS = ("site_id", "callsign", "square", "locator", "locators", "status", "first_seen", "last_seen",
+                 "n_days", "n_rows", "sources")
+
+    def evidence(self, doc, c):
+        """(case id, evidence row) for every end, a `days: N` row as N rows on consecutive days."""
+        out = []
+        for r in c["rows"]:
+            r = {**doc["base"], **r}
+            if r.get("side") == "previous":
+                continue
+            t = datetime.strptime(str(r["time"]), "%Y-%m-%d %H:%M:%S")
+            for k in range(r.get("days", 1)):
+                out.append((r["id"], {
+                    "source": r["source"], "role": r["end"], "ref": len(out) + 1,
+                    "time": (t + timedelta(days=k)).strftime("%Y-%m-%d %H:%M:%S"),
+                    "callsign": r["callsign"], "locator": r["locator"], "rx_id": r.get("rx_id") or "",
+                    **{f: bool(r.get(f, False)) for f in self.FLAGS}}))
+        return out
+
+    def previous(self, doc, c):
+        """The previous version's sites and devices. Ids are never freed, so a real version holds every
+        id up to the greatest issued: those the case does not name are filled with withdrawn keys."""
+        prev = [{**doc["base"], **r} for r in c["rows"] if r.get("side") == "previous"]
+        sites, devices = {}, {}
+        # Every named site and device first, then the gaps, so a fill never takes a named id.
+        for r in prev:
+            if "device_id" in r:
+                devices[r["device_id"]] = {"device_id": r["device_id"], "site_id": r["site_id"], "rx_sign": r["rx_sign"],
+                                           "rx_id": r["rx_id"], "status": "active"}
+                sites.setdefault(r["site_id"], {"site_id": r["site_id"], "callsign": r["rx_sign"].upper(),
+                                                "square": str(r["locator"])[:4].upper(), "status": "provisional"})
+            else:
+                sites[r["site_id"]] = {"site_id": r["site_id"], "callsign": r["callsign"], "square": r["square"],
+                                       "status": r.get("status", "provisional")}
+        for r in prev:
+            for i in range(1, r.get("max_id", r["site_id"]) + 1):
+                sites.setdefault(i, {"site_id": i, "callsign": f"~FILL{i}", "square": "AA00", "status": "withdrawn"})
+            if "device_id" in r:
+                for i in range(1, r.get("max_device_id", r["device_id"]) + 1):
+                    devices.setdefault(i, {"device_id": i, "site_id": r["site_id"], "rx_sign": f"~FILL{i}", "rx_id": "", "status": "withdrawn"})
+        return list(sites.values()), list(devices.values())
+
+    def build(self, db, ev, sites, devices, version, order=None):
+        out = [f"CREATE DATABASE {db};"] + params(db=db) + build_file(self.sql_dir, "ddl.sql")
+        if order:
+            out += [f"CREATE TABLE {db}.site_evidence_in EMPTY AS SELECT * FROM {db}.site_evidence;",
+                    f"DROP TABLE {db}.site_evidence;",
+                    f"CREATE TABLE {db}.site_evidence ENGINE = MergeTree ORDER BY {order} EMPTY AS SELECT * FROM {db}.site_evidence_in;",
+                    f"DROP TABLE {db}.site_evidence_in;"]
+        out += [insert(db, "site", {"registry_version": 1, "built_at": "2025-01-01 00:00:00", "locator": x["square"],
+                                    **x}) for x in sites]
+        out += [insert(db, "device", {"registry_version": 1, **x}) for x in devices]
+        out += inserts(db, "site_evidence", ev)
+        out += params(db=db, version=version, built_at="2025-07-01 00:00:00") + build_file(self.sql_dir, "build.sql")
+        return out
+
+    def sql(self, tag, db, doc, c):
+        ev = [e for _, e in self.evidence(doc, c)]
+        sites, devices = self.previous(doc, c)
+        v = 2 if sites or devices else 1       # the previous version is 1; an empty registry builds 1
+        out = self.build(db, ev, sites, devices, v)
+        out += params(db=db, version=v + 1, built_at="2025-07-02 00:00:00") + build_file(self.sql_dir, "build.sql")
+        # The shuffle reads its evidence in reverse: a table in insertion order, not sorted by ref.
+        out += self.build(f"{db}_r", ev[::-1], sites, devices, v, order="tuple()")
+        for kind, x, w in (("site", db, v), ("replay", db, v + 1), ("shuffle", f"{db}_r", v)):
+            out.append(f"SELECT {lit(tag)} AS case_tag, {lit(kind)} AS kind, * FROM {x}.site WHERE registry_version = {w} FORMAT JSONEachRow;")
+            out.append(f"SELECT {lit(tag)} AS case_tag, {lit(kind + '_device')} AS kind, * FROM {x}.device WHERE registry_version = {w} FORMAT JSONEachRow;")
+            out.append(f"SELECT {lit(tag)} AS case_tag, {lit(kind + '_end')} AS kind, * FROM {x}.site_end_code WHERE registry_version = {w} FORMAT JSONEachRow;")
+        out.append(f"SELECT {lit(tag)} AS case_tag, 'done' AS marker FORMAT JSONEachRow;")
+        return out
+
+    @staticmethod
+    def strip_version(rows):
+        return sorted(json.dumps({k: v for k, v in r.items() if k not in ("kind", "registry_version", "built_at")}, sort_keys=True)
+                      for r in rows)
+
+    def check(self, doc, c, got):
+        bad = []
+        of = lambda kind: [g for g in got if g["kind"] == kind]
+        for kind in ("", "_device", "_end"):
+            base = self.strip_version(of("site" + kind))
+            for other in ("replay", "shuffle"):
+                if self.strip_version(of(other + kind)) != base:
+                    bad.append(f"the {other} build's {('site' + kind).replace('_', ' ')} rows differ")
+        sites = {g["site_id"]: g for g in of("site")}
+        by_key = {(g["callsign"], g["square"]): g for g in of("site")}
+        ends = {g["ref"]: g for g in of("site_end")}
+        # The reconciliation: every evidence row has one end code; every previous site_id is kept.
+        ev = self.evidence(doc, c)
+        if Counter(g["ref"] for g in of("site_end")) != Counter(e["ref"] for _, e in ev):
+            bad.append("end codes are not one per evidence row")
+        prev_sites, prev_devices = self.previous(doc, c)
+        bad += [f"site_id {x['site_id']} of the previous version is gone" for x in prev_sites if x["site_id"] not in sites]
+        devices = {g["device_id"]: g for g in of("site_device")}
+        bad += [f"device_id {x['device_id']} of the previous version is gone" for x in prev_devices if x["device_id"] not in devices]
+        first_ref = {}
+        for cid, e in ev:
+            first_ref.setdefault(cid, e["ref"])
+        prev = {r["id"]: r for r in c["rows"] if r.get("side") == "previous"}
+        for e in c["expect"]:
+            if e["id"] in prev:
+                p = prev[e["id"]]
+                # a previous device keeps its id; a previous site its key
+                row = devices.get(p["device_id"]) if "device_id" in p else by_key.get((p["callsign"], p["square"]))
+                end = None
+            else:
+                end = ends.get(first_ref.get(e["id"]))
+                if self.table == "station.device":
+                    row = devices.get(end["device_id"]) if end and end["device_id"] is not None else None
+                else:
+                    row = sites.get(end["site_id"]) if end and end["site_id"] is not None else None
+            for k, w in e.items():
+                if k == "id":
+                    continue
+                if k == "rejected_by":
+                    h = "RULE-1" if end and end["excluded"] else None
+                elif k == "device_id":
+                    h = end["device_id"] if end else "<no end>"
+                elif k == "site_id" and end is not None:
+                    h = end["site_id"]
+                elif row is None:
+                    h = "<no site>"
+                else:
+                    h = row.get(k, f"<no column {k}>")
+                if not close(h, w):
+                    bad.append(f"id {e['id']}: {k} = {h!r}, expected {w!r}")
+        return bad
+
+
+class StationDevice(StationSite):
+    table = "station.device"
+
+    def evidence(self, doc, c):
+        doc = {**doc, "base": {"placeholder_receiver": False, **doc["base"]}}
+        return StationSite.evidence(self, doc, c)
+
+
+ADAPTERS = [BalloonList(), WsprDaemonSilver(), WsprDaemonNoiseSilver(), WsprSilver(), WsprDaemonLink(),
+            StationSite(), StationDevice()]
 
 
 def all_cases():

@@ -27,7 +27,9 @@ fingerprint() { local v; v=$(q "SELECT count(), sum(cityHash64(formatRow('TSV', 
     [[ $v =~ ^[0-9]+$'\t'[0-9]+$ ]] || { echo "fingerprint of $1 gave '$v'" >&2; exit 1; }; echo "$v"; }
 S_COLS="* EXCEPT is_singleton"
 records() {
-    q "ALTER TABLE silver_pilot.build_records UPDATE note = '$NOTE_SILVER' WHERE table_name = 'wspr.silver' AND version = 0 SETTINGS mutations_sync = 2"
+    # Once the registry has coded silver (step 6), its note is the later and the true one: keep it.
+    local registry; registry=$(has silver_pilot.site) || exit 1
+    [ "$registry" = 1 ] || q "ALTER TABLE silver_pilot.build_records UPDATE note = '$NOTE_SILVER' WHERE table_name = 'wspr.silver' AND version = 0 SETTINGS mutations_sync = 2"
     local recorded; recorded=$(n "SELECT count() FROM silver_pilot.build_records WHERE table_name = 'wspr.wsprdaemon_link' AND version = 0") || exit 1
     if [ "$recorded" = 0 ]; then
         q "INSERT INTO silver_pilot.build_records (table_name, version, note) VALUES ('wspr.wsprdaemon_link', 0, '$NOTE_LINK')"

@@ -7,6 +7,7 @@ base: {side: evidence, source: wd, end: rx, callsign: W7WKR, rx_id: KIWI_0, loca
 cases:
   - {rule: RULE-1, name: two receivers of one site are two devices with one site, fires: true, rows: [{id: 1}, {id: 2, rx_id: KIWI_1}], expect: [{id: 1, device_id: 1, site_id: 1}, {id: 2, device_id: 2, site_id: 1}]}
   - {rule: RULE-1, name: rx_id case is kept, fires: true, rows: [{id: 1}, {id: 2, rx_id: kiwi_0}], expect: [{id: 1, device_id: 1, site_id: 1}, {id: 2, device_id: 2, site_id: 1}]}
+  - {rule: RULE-1, name: rx_sign case is kept, fires: true, rows: [{id: 1}, {id: 2, callsign: w7wkr}], expect: [{id: 1, device_id: 1, site_id: 1}, {id: 2, device_id: 2, site_id: 1}]}
   - {rule: RULE-1, name: a receiver at a second square is a second device and site, fires: true, rows: [{id: 1}, {id: 2, locator: DN07, time: '2025-06-05 12:00:00'}], expect: [{id: 1, device_id: 1, site_id: 1}, {id: 2, device_id: 2, site_id: 2}]}
   - {rule: RULE-1, name: a WSPRnet receiver places a site and no device, fires: false, rows: [{id: 1, source: wspr, rx_id: null}], expect: [{id: 1, device_id: null, site_id: 1}]}
   - {rule: RULE-1, name: a device in the previous version keeps its id, fires: true, rows: [{id: p1, side: previous, rx_sign: W7WKR, rx_id: KIWI_0, site_id: 4, device_id: 3, max_device_id: 5}, {id: 1}, {id: 2, rx_id: KIWI_1}], expect: [{id: 1, device_id: 3}, {id: 2, device_id: 6}]}
