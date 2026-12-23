@@ -1,0 +1,73 @@
+# Table spec: station.device (planned). Format: docs/spec/README.md.
+# Requirements: D17 (station codes) of the silver plan, with the conditions of its open question (b):
+# devices and sites kept separate.
+
+table: station.device
+layer: silver
+status: planned
+changed_in: 6.0.0
+summary: >-
+  The station registry's devices: one row per WsprDaemon receiver at one site, with an opaque code
+  that is never reused. A device is a receiver the source names; a site (station.site) is a
+  callsign at a square. They are kept apart: several devices can share a site, and neither is
+  inferred from the other. WSPRnet names no device, so its sites have none. Versioned with
+  station.site. Not built yet.
+
+derived_from:
+  tables: [wspr.wsprdaemon_silver, station.site]
+  reproducible: "yes; rebuilt with station.site from the same inputs and the previous registry_version"
+
+writer:
+  target: "the build that writes station.site, in the same run and registry_version (RULE-1)"
+  today: []
+
+consumers:
+  - {name: IONIS model training (V28), use: "per-receiver work (noise, health, DC5's witness) by device code; two devices at one site are never pooled by accident"}
+
+planned:
+  - "about 230 devices: 227 distinct (rx_sign, rx_id) in June 2025's wspr.wsprdaemon_raw, measured 2026-12-23"
+
+storage: {engine: MergeTree, order_by: [registry_version, device_id]}
+
+columns:
+  registry_version: {type: UInt32, meaning: "the station.site build that wrote the row", values: "1 and up"}
+  device_id: {type: UInt32, meaning: "the device's opaque code: never reused, never changed (RULE-1)", values: "1 and up; a separate sequence from site_id"}
+  site_id: {type: UInt32, meaning: "the station.site the device's rows place it at (RULE-1)", values: "a site_id of the same registry_version"}
+  rx_sign: {type: String, meaning: "the site name as WsprDaemon serves it, case kept", values: "as wspr.wsprdaemon_silver rx_sign"}
+  rx_id: {type: String, meaning: "the receiver id at the site, as served, case kept", values: "as wspr.wsprdaemon_silver rx_id"}
+  status: {type: "Enum: active, withdrawn", meaning: "withdrawn when the previous version had the device and no evidence remains", values: active or withdrawn}
+  first_seen: {type: "Nullable(DateTime)", unit: UTC, meaning: "the device's earliest row", values: a time, empty_means: withdrawn}
+  last_seen: {type: "Nullable(DateTime)", unit: UTC, meaning: "the device's latest row", values: a time, empty_means: withdrawn}
+  n_days: {type: UInt32, meaning: "distinct UTC days with rows", values: "0 only when withdrawn"}
+  n_rows: {type: UInt64, meaning: "the device's accepted rows", values: "0 only when withdrawn"}
+
+defects:
+  ours: []
+  source: []
+
+rules:
+  - id: RULE-1
+    title: a device is one WsprDaemon receiver at one site, coded like a site
+    covers: [wspr.wsprdaemon_raw SOURCE-6, wspr.wsprdaemon_raw SOURCE-20]
+    output: column
+    sets: [device_id, site_id]
+    detail: >-
+      A device's key is rx_sign and rx_id as served, case kept (SOURCE-6, SOURCE-20), and the site its
+      rows give: the station.site key of rx_sign, upper-cased, and the square of its locator. Its
+      evidence is the receiver ends station.site RULE-1 accepts from wspr.wsprdaemon_silver; an
+      excluded receiver has no device. Two receivers of one site (KIWI_0 and KIWI_1 under W7WKR) are
+      two devices with one site_id; KIWI_0 and kiwi_0 are two devices, since rx_id is kept as served;
+      a receiver whose rows move to a second square is a second device at the second site, with its
+      own dates. WSPRnet names no device, so its rows place a site and no device, and a site is never
+      inferred from devices or a device from a site. device_id is a sequence of its own, assigned as
+      station.site RULE-4 assigns site_id: the previous version's keys keep theirs, new keys take the
+      next ids in order of first_seen, then rx_sign, rx_id and site_id bytewise, never freed, withdrawn
+      when the evidence is gone. A device's counts are its own rows, never its site's
+    test: "fixtures: KIWI_0 and KIWI_1 at one site are two devices, one site_id; KIWI_0 and kiwi_0 two devices; a receiver at a second square a second device and site; a WSPRnet receiver a site and no device; a device in the previous version keeps its id"
+    status: settled
+
+freshness: {expected_lag: "as station.site", check: "written in the same build and registry_version as station.site"}
+reconciliation:
+  - {against: wspr.wsprdaemon_silver, how: "every accepted receiver end belongs to exactly one device (station.site RULE-1's exclusions aside); every device's site_id is a site of the same version; every device_id of the previous version is in the new one"}
+published:
+  none_directly: "Not published: codes stay internal."

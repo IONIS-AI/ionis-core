@@ -1,0 +1,40 @@
+# Known-answer cases for station.site's rules (docs/spec/station.site.yaml). Each row is one end of
+# one accepted silver row (differences from `base`): `source` wspr or wd, `end` tx or rx, the callsign
+# and bronze's locator as reported, the time, and the silver flags that exclude an end (`linked_to_hashed`: wspr.wsprdaemon_link pairs the row
+# with a tx_hashed WsprDaemon row); `days: N`
+# means the same end on N consecutive UTC days from that time; `in_silver: false` is a row silver
+# rejected. A `side: previous` row is a site of the previous registry_version (callsign, square,
+# site_id; `max_id` the greatest id ever issued). An expectation names a row and describes the site
+# it is evidence for (`rejected_by` when the end is excluded).
+# docs/spec/cases.py checks that every rule has its cases; the build runs them as its tests.
+table: station.site
+base: {side: evidence, source: wspr, end: rx, callsign: K1ABC, locator: FN42, time: '2025-06-01 12:00:00', days: 1, in_silver: true, placeholder_receiver: false, receiver_multi_field: false, rx_grid_from_tx: false, tx_hashed: false, linked_to_hashed: false}
+cases:
+  - {rule: RULE-1, name: an ordinary receiver is evidence, fires: false, rows: [{id: 1}], expect: [{id: 1, site_id: 1, callsign: K1ABC, square: FN42, n_rows: 1, sources: [wspr_rx]}]}
+  - {rule: RULE-1, name: a placeholder receiver is no station, fires: true, rows: [{id: 1, callsign: N0CALL, placeholder_receiver: true}], expect: [{id: 1, rejected_by: RULE-1}]}
+  - {rule: RULE-1, name: a receiver_multi_field receiver is no station, fires: true, rows: [{id: 1, receiver_multi_field: true}], expect: [{id: 1, rejected_by: RULE-1}]}
+  - {rule: RULE-1, name: "an rx_grid_from_tx receiver is excluded, its row's transmitter kept", fires: true, rows: [{id: 1, locator: JO62QM, rx_grid_from_tx: true}, {id: 2, end: tx, callsign: SM5ABC, locator: JO62QM}], expect: [{id: 1, rejected_by: RULE-1}, {id: 2, site_id: 1, callsign: SM5ABC, square: JO62}]}
+  - {rule: RULE-1, name: a hashed WsprDaemon transmitter is excluded, fires: true, rows: [{id: 1, source: wd, end: tx, callsign: G3ABC, locator: IO91, tx_hashed: true}], expect: [{id: 1, rejected_by: RULE-1}]}
+  - {rule: RULE-1, name: a placeholder transmitter is no station, fires: true, rows: [{id: 1, end: tx, callsign: N0CALL}], expect: [{id: 1, rejected_by: RULE-1}]}
+  - {rule: RULE-1, name: a WSPR transmitter linked to a hashed WsprDaemon decode is excluded too, fires: true, rows: [{id: 1, source: wd, end: tx, callsign: G3ABC, locator: IO91, tx_hashed: true}, {id: 2, end: tx, callsign: G3ABC, locator: IO91, linked_to_hashed: true}, {id: 3, end: tx, callsign: G3ABC, locator: IO91, time: '2025-06-01 12:02:00'}], expect: [{id: 1, rejected_by: RULE-1}, {id: 2, rejected_by: RULE-1}, {id: 3, site_id: 1, n_rows: 1}]}
+  - {rule: RULE-1, name: a row silver rejected for an empty locator is no evidence, fires: true, rows: [{id: 1, locator: '', in_silver: false}], expect: [{id: 1, rejected_by: RULE-1}]}
+  - {rule: RULE-1, name: a row silver rejected for an 8-character locator is no evidence, fires: true, rows: [{id: 1, locator: FN42AB12, in_silver: false}], expect: [{id: 1, rejected_by: RULE-1}]}
+  - {rule: RULE-2, name: a lone 4-character locator is its own site, fires: false, rows: [{id: 1}], expect: [{id: 1, site_id: 1, square: FN42, locator: FN42, locators: [FN42]}]}
+  - {rule: RULE-2, name: prefix-consistent locators are one site with the longest, fires: true, rows: [{id: 1}, {id: 2, locator: fn42ab, time: '2025-06-02 12:00:00'}], expect: [{id: 1, site_id: 1, locator: FN42AB, locators: [FN42, FN42AB]}, {id: 2, site_id: 1}]}
+  - {rule: RULE-2, name: conflicting subsquares are one site with the square, fires: true, rows: [{id: 1, locator: FN42AB}, {id: 2, locator: FN42CD}], expect: [{id: 1, site_id: 1, locator: FN42, locators: [FN42AB, FN42CD]}, {id: 2, site_id: 1}]}
+  - {rule: RULE-2, name: a suffix makes another site, fires: true, rows: [{id: 1}, {id: 2, callsign: K1ABC/P, time: '2025-06-01 12:02:00'}], expect: [{id: 1, site_id: 1, callsign: K1ABC}, {id: 2, site_id: 2, callsign: K1ABC/P}]}
+  - {rule: RULE-2, name: case is not identity, fires: true, rows: [{id: 1}, {id: 2, source: wd, callsign: k1abc}], expect: [{id: 1, site_id: 1}, {id: 2, site_id: 1, callsign: K1ABC, sources: [wd_rx, wspr_rx]}]}
+  - {rule: RULE-2, name: "a portable move is a second site, with its own dates", fires: true, rows: [{id: 1, days: 3}, {id: 2, locator: EM12, time: '2025-06-10 12:00:00', days: 2}], expect: [{id: 1, site_id: 1, square: FN42, first_seen: '2025-06-01 12:00:00', last_seen: '2025-06-03 12:00:00', n_days: 3}, {id: 2, site_id: 2, square: EM12, first_seen: '2025-06-10 12:00:00', n_days: 2}]}
+  - {rule: RULE-2, name: "a WsprDaemon site name and WSPRnet's are not joined", fires: true, rows: [{id: 1, callsign: W7WKR, locator: DN06}, {id: 2, source: wd, callsign: w7wkr-2, locator: DN06, time: '2025-06-01 12:02:00'}], expect: [{id: 1, site_id: 1, callsign: W7WKR}, {id: 2, site_id: 2, callsign: W7WKR-2, sources: [wd_rx]}]}
+  - {rule: RULE-3, name: 7 distinct days verify a site, fires: true, rows: [{id: 1, days: 7}], expect: [{id: 1, status: verified, n_days: 7}]}
+  - {rule: RULE-3, name: 6 days leave it provisional, fires: false, rows: [{id: 1, days: 6}], expect: [{id: 1, status: provisional, n_days: 6}]}
+  - {rule: RULE-3, name: a /P callsign is portable however long it is seen, fires: true, rows: [{id: 1, callsign: K1ABC/P, days: 30}], expect: [{id: 1, status: portable}]}
+  - {rule: RULE-3, name: conflicting subsquares are ambiguous, fires: true, rows: [{id: 1, locator: FN42AB, days: 10}, {id: 2, locator: FN42CD}], expect: [{id: 1, status: ambiguous}]}
+  - {rule: RULE-3, name: "a second square is verified too: the common one isn't promoted", fires: true, rows: [{id: 1, days: 20}, {id: 2, locator: EM12, time: '2025-07-01 12:00:00', days: 7}, {id: 3, locator: DM79, time: '2025-08-01 12:00:00', days: 6}], expect: [{id: 1, status: verified}, {id: 2, status: verified}, {id: 3, status: provisional}]}
+  - {rule: RULE-3, name: "a /P site with conflicting subsquares is ambiguous, not portable", fires: true, rows: [{id: 1, callsign: K1ABC/P, locator: FN42AB}, {id: 2, callsign: K1ABC/P, locator: FN42CD}], expect: [{id: 1, status: ambiguous}]}
+  - {rule: RULE-3, name: "a /P site with no evidence left is withdrawn, not portable", fires: true, rows: [{id: p1, side: previous, callsign: K1ABC/P, square: FN42, site_id: 7, max_id: 9, status: portable}, {id: 1, callsign: G3ABC, locator: IO91}], expect: [{id: p1, status: withdrawn}]}
+  - {rule: RULE-4, name: an empty registry starts at 1, fires: false, rows: [{id: 1}], expect: [{id: 1, site_id: 1}]}
+  - {rule: RULE-4, name: a key in the previous version keeps its id, fires: true, rows: [{id: p1, side: previous, callsign: K1ABC, square: FN42, site_id: 7, max_id: 9}, {id: 1}], expect: [{id: 1, site_id: 7}]}
+  - {rule: RULE-4, name: "new keys follow the greatest id ever issued, by first_seen then callsign", fires: true, rows: [{id: p1, side: previous, callsign: K1ABC, square: FN42, site_id: 7, max_id: 9}, {id: 1, callsign: W1XYZ, time: '2025-06-01 13:00:00'}, {id: 2, callsign: N1AAA, time: '2025-06-01 13:00:00'}, {id: 3, callsign: Z1ZZZ, time: '2025-06-01 11:00:00'}], expect: [{id: 3, site_id: 10}, {id: 2, site_id: 11}, {id: 1, site_id: 12}]}
+  - {rule: RULE-4, name: a site with no evidence left is withdrawn under its id, fires: true, rows: [{id: p1, side: previous, callsign: K1ABC, square: FN42, site_id: 7, max_id: 9}, {id: 1, callsign: G3ABC, locator: IO91}], expect: [{id: p1, site_id: 7, status: withdrawn, n_rows: 0, first_seen: null, locator: FN42, locators: []}, {id: 1, site_id: 10}]}
+  - {rule: RULE-4, name: a withdrawn key returns under its id, fires: true, rows: [{id: p1, side: previous, callsign: K1ABC, square: FN42, site_id: 7, max_id: 9, status: withdrawn}, {id: 1}], expect: [{id: 1, site_id: 7, status: provisional}]}
