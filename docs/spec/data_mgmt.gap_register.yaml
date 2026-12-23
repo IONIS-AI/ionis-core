@@ -14,7 +14,7 @@ summary: >-
   before anything that reads it. Not built yet.
 
 derived_from:
-  tables: [wspr.bronze, "wspr.bronze's kept inputs, every one its derived_from lists", "wspr.live's ids per day, asked once and kept as a dated snapshot that rebuilds replay", wspr.ingest_log, wspr.wsprdaemon_raw, wspr.wsprdaemon_noise, wspr.wsprdaemon_ingest_log, rbn.bronze, rbn.ingest_log, "RBN's daily zips as kept", "WsprDaemon's spots and noise files as kept", pskr.bronze, pskr.capture_bronze, pskr.capture_ingest_log, "the capture and standby file trees as listed at the build", solar.ingest_log, "NCEI's archive listing as the download fetched it", solar.dscovr, solar.dscovr_f1m_bronze, solar.dscovr_m1m_bronze]
+  tables: [wspr.bronze, "wspr.bronze's kept inputs, every one its derived_from lists", "wspr.live's ids per day, from the kept wspr.live file bronze took each day from (RULE-2), which rebuilds replay", wspr.ingest_log, wspr.wsprdaemon_raw, wspr.wsprdaemon_noise, wspr.wsprdaemon_ingest_log, rbn.bronze, rbn.ingest_log, "RBN's daily zips as kept", "WsprDaemon's spots and noise files as kept", pskr.bronze, pskr.capture_bronze, pskr.capture_ingest_log, "the capture and standby file trees as listed at the build", solar.ingest_log, "NCEI's archive listing as the download fetched it", solar.dscovr, solar.dscovr_f1m_bronze, solar.dscovr_m1m_bronze]
   reproducible: >-
     yes, while its inputs are unchanged: rebuilt in full from those tables, the per-day WSPR
     reconciliation record (RULE-2) and the gap windows the specs record (RULE-8), up to the build's
@@ -82,7 +82,12 @@ rules:
       dated snapshot the build names, complete only when its pieces tile the day and each matches
       wspr.live's own count; a difference is accounted only by a source difference wspr.bronze
       records or by bronze's merge and reject rules applied to the live copy itself, never by a loss
-      of ours. A day inside the 90-day
+      of ours. The snapshot is the kept wspr.live file bronze took the day from, as fetched, chosen
+      by bronze's own folder rule (the newest refetch folder whose day list names the day, else the
+      daily file; wspr.bronze derived_from), its date the file's modification time: no request is
+      made for it. A day bronze takes from no wspr.live file (before 2025-01-01, the archive only)
+      has no snapshot: it is reconciled against its inputs alone, as bronze's acceptance was, and
+      the evidence names that basis. A day inside the 90-day
       settle window (wspr.bronze's freshness), or checked on a snapshot taken inside it, is partial,
       reason 'not settled'. Inside a partial day no hour is a gap. Substream 'reconciliation' holds
       one interval per whole UTC day from 2008-03-11, observed or partial, the ids missing each way
