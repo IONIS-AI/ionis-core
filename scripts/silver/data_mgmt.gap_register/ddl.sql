@@ -1,7 +1,7 @@
 -- data_mgmt.gap_register (docs/spec/data_mgmt.gap_register.yaml) in database db: the register, and the
 -- build's working tables for the three WSPR feeds (wspr, wsprdaemon_spots, wsprdaemon_noise).
 --
--- Inputs, given before the build (the pilot's script, or a case's rows):
+-- Inputs, given before the build (build_production.sh, or a case's rows):
 --   wspr_recorded_days    RULE-2: the days wspr.bronze's own spec records as defective or short
 --   wd_kept_files         RULE-3: each kept WsprDaemon file, its size and its Parquet footer count
 -- Written by day_status.sql, read by build.sql:

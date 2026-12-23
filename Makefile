@@ -161,6 +161,9 @@ test: build
 	@# Test 12: the silver build SQL on its known-answer cases, in clickhouse-local (scripts/silver-checks/run_cases.py)
 	@printf "[TEST] Silver build SQL on its cases... "
 	@bash scripts/silver-checks/run_cases.sh >/dev/null && printf "PASS\n" || { printf "FAIL\n"; exit 1; }
+	@# Test 13: src/'s silver DDL is its scripts/silver/<table>/ddl.sql with the production database written in
+	@printf "[TEST] Silver DDL in src/ matches its build SQL... "
+	@python3 scripts/silver/gen_src_ddl.py --check >/dev/null && printf "PASS\n" || { printf "FAIL\n"; exit 1; }
 	@printf "\nAll tests passed.\n"
 
 distclean:

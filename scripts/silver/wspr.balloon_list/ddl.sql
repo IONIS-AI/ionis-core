@@ -1,5 +1,5 @@
 -- wspr.balloon_list (docs/spec/wspr.balloon_list.yaml): the table. Parameter: db, the database it
--- is created in (wspr in production, silver_pilot for the pilot, a case database in the tests).
+-- is created in (wspr in production, a case database in the tests).
 CREATE TABLE IF NOT EXISTS {db:Identifier}.balloon_list
 (
     list_version   UInt32                 COMMENT 'the list version, never changed once written (RULE-1)',
