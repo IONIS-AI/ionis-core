@@ -14,10 +14,10 @@ summary: >-
   before anything that reads it. Not built yet.
 
 derived_from:
-  tables: [wspr.bronze, "wspr.bronze's kept inputs, every one its derived_from lists", "wspr.live's ids per day, asked once and kept as a dated snapshot that rebuilds replay", wspr.ingest_log, wspr.wsprdaemon_raw, wspr.wsprdaemon_noise, wspr.wsprdaemon_ingest_log, rbn.bronze, rbn.ingest_log, "RBN's daily zips as kept", "WsprDaemon's spots and noise files as kept", pskr.bronze, pskr.capture_bronze, pskr.capture_ingest_log, "the capture and standby file trees as listed at the build", solar.ingest_log, "NCEI's archive listing as the download fetched it", solar.dscovr, solar.dscovr_f1m_bronze, solar.dscovr_m1m_bronze]
+  tables: [wspr.bronze, "the days wspr.bronze's defects record as short (RULE-2)", wspr.ingest_log, wspr.wsprdaemon_raw, wspr.wsprdaemon_noise, wspr.wsprdaemon_ingest_log, rbn.bronze, rbn.ingest_log, "RBN's daily zips as kept", "WsprDaemon's spots and noise files as kept", pskr.bronze, pskr.capture_bronze, pskr.capture_ingest_log, "the capture and standby file trees as listed at the build", solar.ingest_log, "NCEI's archive listing as the download fetched it", solar.dscovr, solar.dscovr_f1m_bronze, solar.dscovr_m1m_bronze]
   reproducible: >-
-    yes, while its inputs are unchanged: rebuilt in full from those tables, the per-day WSPR
-    reconciliation record (RULE-2) and the gap windows the specs record (RULE-8), up to the build's
+    yes, while its inputs are unchanged: rebuilt in full from those tables, the days
+    wspr.bronze records as short (RULE-2) and the gap windows the specs record (RULE-8), up to the build's
     cutoff. An input that changes (a refetched file, a newer NCEI version) makes a new register;
     each build is kept with its build record, so the register a silver build or a frozen list read
     stays readable after its inputs move on
@@ -29,12 +29,12 @@ writer:
 consumers:
   - {name: wspr.silver and wspr.wsprdaemon_silver, use: "a day that is partial is left out or marked (their RULE-1)"}
   - {name: wspr.opportunity, use: "no trial in a gap; unknown in a partial interval of the receiver's feed"}
-  - {name: wspr.balloon_list, use: "its freeze reads the per-day WSPR reconciliation (RULE-2)"}
+  - {name: wspr.balloon_list, use: "its freeze needs no partial wspr or wsprdaemon_spots day through bronze_through"}
   - {name: E2 and the scorecard (F2), use: "leave gap and partial intervals out"}
 
 planned:
   - "for every feed and substream, the intervals tile its own lifetime, from its first day to its end or the build's cutoff, contiguous, never overlapping, exactly one state at any moment. Lifetimes, [first, end): wspr from its first hour (2008-03-11 22:00); wsprdaemon_spots and wsprdaemon_noise from their first files (2020-03-29, 2020-06-01); rbn from 2009-02-21; pskr_legacy [2026-02-10, 2026-09-26 15:24:48), to its last spot; pskr_capture from its first message (2026-09-26 14:11) to the second after its last receipt (RULE-5), so the two overlap, each feed standing alone; dscovr from solar.dscovr's first minute to the minute after its newest (RULE-7), and 'f1m' and 'm1m' from their first NCEI file to 2026-06-30, where the archive ends. A feed loaded by file ends at the cutoff or the end of the latest of the last day its load log records loaded, the last day holding its rows and the last day whose file was fetched and kept (a load that failed, with or without rows, is a partial day, RULE-3 and RULE-4), whichever is earlier, so a file not yet fetched is no gap: wspr (wspr.ingest_log), wsprdaemon_spots and wsprdaemon_noise (wspr.wsprdaemon_ingest_log), rbn (rbn.ingest_log). 'f1m' and 'm1m' end at the end of the last day NCEI's listing, bronze or the load log holds (2026-06-29), so a listed day that failed to load, or a loaded day the listing lacks, is partial, never outside the lifetime. Outside its lifetime a feed has no interval, which is not a gap"
-  - "where rules meet, one state wins: a recorded outage (RULE-8) over everything inside its window; then partial over gap (a day that isn't reconciled or settled is partial as a whole, since an empty hour in it may be a short load, not silence); then gap over observed. Between two partial reasons for one day, 'not reconciled' (ids that differ) wins over 'not settled' (ids that agree, on a day or a snapshot too recent to certify); for the capture, 'not reconciled' wins over 'unparsed lines', which wins over 'buffer dropped'"
+  - "where rules meet, one state wins: a recorded outage (RULE-8) over everything inside its window; then partial over gap (a day that isn't reconciled or settled is partial as a whole, since an empty hour in it may be a short load, not silence); then gap over observed. Between two partial reasons for one day, 'recorded short' (a day wspr.bronze's spec records short) wins over 'not settled'; for the capture, 'not reconciled' wins over 'unparsed lines', which wins over 'buffer dropped'"
   - "a gap or partial interval in one feed never makes or removes another feed's trials: each reader reads its own feed's intervals (M3). A trial built from WsprDaemon needs both of its feeds covered: wsprdaemon_spots and wsprdaemon_noise each observed, or partial, which makes the trial unknown (wspr.opportunity RULE-1 and RULE-2)"
   - "one receiver going idle is not an entry: that is the absence of its noise rows (wspr.wsprdaemon_noise_silver)"
   - "other feeds (contest logs, solar indices) join when a silver table that reads their gaps is specified"
@@ -44,7 +44,7 @@ storage: {engine: MergeTree, partition_by: none, order_by: [build_id, feed, subs
 columns:
   build_id: {type: UInt32, meaning: "the register build the row belongs to; builds are numbered, never changed, and kept, and every consumer names the build it read", values: "1 upward"}
   feed: {type: "Enum: wspr, wsprdaemon_spots, wsprdaemon_noise, rbn, pskr_legacy, pskr_capture, dscovr", meaning: "the source, one feed per bronze input (RULE-2 to RULE-7)", values: one of the seven}
-  substream: {type: LowCardinality(String), meaning: "a part of the feed with its own coverage: 'minutes 0-9' (wspr, D8), 'reconciliation' (wspr's per-day record, RULE-2, its own lifetime), 'f1m' and 'm1m' (dscovr's NCEI files), '' for the whole feed", values: "as listed"}
+  substream: {type: LowCardinality(String), meaning: "a part of the feed with its own coverage: 'minutes 0-9' (wspr, D8), 'f1m' and 'm1m' (dscovr's NCEI files), '' for the whole feed", values: "as listed"}
   start: {type: DateTime, unit: UTC, meaning: "the interval's start, included", values: "on its precision's boundary"}
   end: {type: DateTime, unit: UTC, meaning: "the interval's end, excluded", values: "after start; on its precision's boundary"}
   state: {type: "Enum: observed, gap, partial", meaning: "observed: the feed delivered; gap: it delivered nothing; partial: it delivered some of what it should, or can't be shown complete", values: one of the three}
@@ -63,8 +63,8 @@ rules:
     covers: [wspr.bronze SOURCE-24]
     output: order
     detail: >-
-      The register reads bronze tables, their load logs, wspr.bronze's kept input files
-      (for RULE-2's id reconciliation) and the gap windows the specs record (RULE-8),
+      The register reads bronze tables, their load logs and the gap windows and short days the
+      specs record (RULE-2, RULE-8),
       never a silver table, so it can come first: the register, then wspr.balloon_list, then the silver
       builds and the opportunity view. Each build rebuilds it in full up to a cutoff, the last whole
       hour the build saw; it is never patched in place
@@ -76,20 +76,16 @@ rules:
     output: column
     sets: [state, reason, evidence, precision]
     detail: >-
-      feed wspr, spot time. An hour with no wspr.bronze row is a gap, reason 'no spots' (SOURCE-24:
-      42 hours in 10 runs). A UTC day is partial, reason 'not reconciled', when wspr.bronze's own
-      reconciliation fails for it, against its inputs and against wspr.live's ids read from a kept,
-      dated snapshot the build names, complete only when its pieces tile the day and each matches
-      wspr.live's own count; a difference is accounted only by a source difference wspr.bronze
-      records or by bronze's merge and reject rules applied to the live copy itself, never by a loss
-      of ours. A day inside the 90-day
-      settle window (wspr.bronze's freshness), or checked on a snapshot taken inside it, is partial,
-      reason 'not settled'. Inside a partial day no hour is a gap. Substream 'reconciliation' holds
-      one interval per whole UTC day from 2008-03-11, observed or partial, the ids missing each way
-      as evidence; wspr.balloon_list's freeze reads it. Substream 'minutes 0-9', minute precision:
-      minutes 0 to 9 of every hour in the months SOURCE-1 depletes (2023-10 through 2025-05, except
-      2025-01) are partial, reason 'WSPRnet minutes 0-9 depleted' (D8), for wspr.silver readers only
-    test: "fixtures: an hour with no row is a gap; an hour with one row is observed; a day whose record fails is partial; minute 5 of an hour in 2024-03 is partial in 'minutes 0-9' and minute 15 is not; minute 5 in 2025-01 is not"
+      feed wspr, spot time. Silver doesn't re-prove bronze: wspr.bronze's acceptance reconciled it
+      against its inputs. An hour with no wspr.bronze row is a gap, reason 'no spots' (SOURCE-24:
+      42 hours in 10 runs). A UTC day is partial only where wspr.bronze's own spec records it
+      defective or short, reason 'recorded short', the defect's id as evidence, or while it settles:
+      a day that doesn't end more than 90 days before the cutoff (wspr.bronze's freshness) is
+      partial, reason 'not settled'. Inside a partial day no hour is a gap. Substream 'minutes 0-9',
+      minute precision: minutes 0 to 9 of every hour in the months SOURCE-1 depletes (2023-10
+      through 2025-05, except 2025-01) are partial, reason 'WSPRnet minutes 0-9 depleted' (D8), for
+      wspr.silver readers only
+    test: "fixtures: an hour with no row is a gap; an hour with one row is observed; a day bronze records as short is partial; a day inside the settle window is partial; minute 5 of an hour in 2024-03 is partial in 'minutes 0-9' and minute 15 is not; minute 5 in 2025-01 is not"
     status: settled
   - id: RULE-3
     title: WsprDaemon spots and noise, by file and by hour
@@ -199,7 +195,7 @@ rules:
     credit: "idle receiver = unknown: David Lengacher KR4QIB"
     status: settled
 
-freshness: {expected_lag: "rebuilt at each silver build, to that build's cutoff", check: "a build reads only the register build (build_id) made for its own cutoff and wspr.live snapshot, never an earlier or a later one; the register's build record keeps, per feed and day, the load records it read and a content fingerprint of the rows coverage depends on (their keys and measured fields, taken from the last receipt or edge before the day to the first after it, since a span can cross midnight, and for pskr_capture the sequence high-water mark carried into the day; for wspr also the accepted input ids; for 'f1m' and 'm1m', the NCEI listing it read, by file path and processing version; for rbn, each file's measured line count; for every file-loaded feed, the list of files kept, each with its size and, for WsprDaemon, its Parquet footer count; for pskr_capture, the capture and standby file trees it read, by stream, file name and the line count measured from each file), so a replay reads the same evidence and a build reading a day whose fingerprint or load records differ refuses the register"}
+freshness: {expected_lag: "rebuilt at each silver build, to that build's cutoff", check: "a build reads only the register build (build_id) made for its own cutoff, never an earlier or a later one; the register's build record keeps, per feed and day, the load records it read and a content fingerprint of the rows coverage depends on (their keys and measured fields, taken from the last receipt or edge before the day to the first after it, since a span can cross midnight, and for pskr_capture the sequence high-water mark carried into the day; for 'f1m' and 'm1m', the NCEI listing it read, by file path and processing version; for rbn, each file's measured line count; for every file-loaded feed, the list of files kept, each with its size and, for WsprDaemon, its Parquet footer count; for pskr_capture, the capture and standby file trees it read, by stream, file name and the line count measured from each file), so a replay reads the same evidence and a build reading a day whose fingerprint or load records differ refuses the register"}
 reconciliation:
   - {against: the specs, how: "every outage RULE-8 enters appears with exactly its window, cut to the feed's lifetime and end (nothing where that leaves nothing); every other gap a defect lists appears in a build over the snapshot it measured (D16's check)"}
   - {against: itself, how: "per feed and substream, the intervals tile its lifetime cut at its end, with no overlap, no hole and nothing outside it"}

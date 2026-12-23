@@ -1,0 +1,64 @@
+-- data_mgmt.gap_register (docs/spec/data_mgmt.gap_register.yaml) in database db: the register, and the
+-- build's working tables for the three WSPR feeds (wspr, wsprdaemon_spots, wsprdaemon_noise).
+--
+-- Inputs, given before the build (the pilot's script, or a case's rows):
+--   wspr_recorded_days    RULE-2: the days wspr.bronze's own spec records as defective or short
+--   wd_kept_files         RULE-3: each kept WsprDaemon file, its size and its Parquet footer count
+-- Written by day_status.sql, read by build.sql:
+--   wspr_day_status, wd_day_status   each day's state before hours are looked at
+CREATE TABLE IF NOT EXISTS {db:Identifier}.gap_register
+(
+    build_id   UInt32,
+    feed       Enum8('wspr' = 1, 'wsprdaemon_spots' = 2, 'wsprdaemon_noise' = 3, 'rbn' = 4, 'pskr_legacy' = 5,
+                     'pskr_capture' = 6, 'dscovr' = 7),
+    substream  LowCardinality(String),
+    start      DateTime('UTC'),
+    end        DateTime('UTC'),
+    state      Enum8('observed' = 1, 'gap' = 2, 'partial' = 3),
+    precision  Enum8('second' = 1, 'minute' = 2, 'hour' = 3, 'day' = 4),
+    time_basis Enum8('spot time' = 1, 'receive time' = 2, 'file day' = 3),
+    reason     LowCardinality(String),
+    evidence   String
+)
+ENGINE = MergeTree
+ORDER BY (build_id, feed, substream, start);
+
+CREATE TABLE IF NOT EXISTS {db:Identifier}.wspr_recorded_days
+(
+    day    Date,
+    defect String   -- the wspr.bronze defect that records the day short, e.g. 'wspr.bronze OURS-12'
+)
+ENGINE = MergeTree
+ORDER BY day;
+
+CREATE TABLE IF NOT EXISTS {db:Identifier}.wd_kept_files
+(
+    feed        Enum8('wsprdaemon_spots' = 2, 'wsprdaemon_noise' = 3),
+    day         Date,
+    file_path   String,
+    file_size   UInt64,
+    footer_rows UInt64
+)
+ENGINE = MergeTree
+ORDER BY (feed, day);
+
+CREATE TABLE IF NOT EXISTS {db:Identifier}.wspr_day_status
+(
+    day      Date,
+    state    Enum8('observed' = 1, 'partial' = 3),
+    reason   LowCardinality(String),
+    evidence String
+)
+ENGINE = ReplacingMergeTree
+ORDER BY day;
+
+CREATE TABLE IF NOT EXISTS {db:Identifier}.wd_day_status
+(
+    feed     Enum8('wsprdaemon_spots' = 2, 'wsprdaemon_noise' = 3),
+    day      Date,
+    state    Enum8('observed' = 1, 'gap' = 2, 'partial' = 3),
+    reason   LowCardinality(String),
+    evidence String
+)
+ENGINE = ReplacingMergeTree
+ORDER BY (feed, day);

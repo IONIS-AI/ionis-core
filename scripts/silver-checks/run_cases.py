@@ -707,8 +707,140 @@ class StationDevice(StationSite):
         return StationSite.evidence(self, doc, c)
 
 
+# --- data_mgmt.gap_register -----------------------------------------------------------------------
+class GapRegister:
+    """The gap register's three WSPR feeds (RULE-1 to -3, -9). A case on another feed (rbn, pskr, dscovr:
+    RULE-4 to -7, and RULE-8's recorded windows) is not built yet and is listed as not checked."""
+    table = "data_mgmt.gap_register"
+    FEEDS = {"wspr", "wsprdaemon_spots", "wsprdaemon_noise"}
+    TABLES = {"wspr.bronze", "wspr.wsprdaemon_noise", "wspr.wsprdaemon_raw"}
+    WD = {"wspr.wsprdaemon_raw": ("wsprdaemon_spots", "spots"), "wspr.wsprdaemon_noise": ("wsprdaemon_noise", "noise")}
+
+    def rows(self, doc, c):
+        """The base row is a wspr.bronze row: it fills a row of no other table, and never a probe."""
+        base = doc["base"]
+        return [r if r.get("probe") is not None or r.get("table", base["table"]) != base["table"] else {**base, **r}
+                for r in c["rows"]]
+
+    def built(self, doc, c):
+        rows = self.rows(doc, c)
+        if any(k in c for k in ("recorded", "file_tree", "ncei_listing")):
+            return False
+        if any(r.get("probe") is None and r.get("table") not in self.TABLES for r in rows):
+            return False
+        if any(r.get("probe") is not None and r.get("feed") not in self.FEEDS for r in rows):
+            return False
+        return all(e.get("feed") in ("wsprdaemon_spots", "wsprdaemon_noise") for e in c.get("ingest_log", []))
+
+    def cutoff(self, c):
+        return str(c.get("cutoff", "2026-12-21 00:00:00"))
+
+    def setup(self, db, doc, c):
+        rows = [r for r in self.rows(doc, c) if r.get("probe") is None]
+        cut = self.cutoff(c)
+        out = [f"CREATE DATABASE {db};"] + source_ddl("bronze", db) + source_ddl("ingest_log", db) + source_ddl("wsprdaemon_raw", db) \
+            + source_ddl("wsprdaemon_noise", db) + source_ddl("wsprdaemon_ingest_log", db) \
+            + params(db=db) + build_file(self.table, "ddl.sql")
+        bronze = [{k: v for k, v in r.items() if k != "table"} for r in rows if r["table"] == "wspr.bronze"]
+        out += inserts(db, "bronze", bronze)
+        # WsprDaemon: one file a day; by default each day with rows has a loaded, reconciling record and is kept.
+        files = {}
+        for r in rows:
+            if r["table"] in self.WD:
+                feed, folder = self.WD[r["table"]]
+                day = str(r["time"])[:10]
+                files.setdefault((feed, folder, day), []).append(r)
+        logs = {(e["feed"], str(e["day"])): e for e in c.get("ingest_log", [])}
+        kept = {}
+        for feed, ks in (c.get("kept_files") or {}).items():
+            for k in ks:
+                k = k if isinstance(k, dict) else {"day": k}
+                kept[(feed, str(k["day"]))] = k
+        folder_of = dict(self.WD.values())
+        for (feed, day) in list(logs) + list(kept):
+            files.setdefault((feed, folder_of[feed], day), [])
+        for (feed, folder, day), rs in sorted(files.items()):
+            path = f"{folder}/{day}.parquet"
+            bt = "wsprdaemon_raw" if folder == "spots" else "wsprdaemon_noise"
+            out += inserts(db, bt, [{**{k: v for k, v in r.items() if k not in ("table", "id")}, "file_path": path,
+                                     "fetched_day": day, "ingested_at": f"{day} 23:59:00"} for r in rs])
+            e = logs.get((feed, day), {})
+            n = e.get("rows", len(rs))
+            log = {"file_size": e.get("file_size", 1000 + n), "rows_read": e.get("rows_read", n),
+                   "row_count": e.get("row_count", n if e.get("reconciles", True) else n + 1)}
+            if e.get("logged", True) is not False:
+                out.append(f"INSERT INTO {db}.wsprdaemon_ingest_log (file_path, file_size, rows_read, row_count, rejects, "
+                           f"loaded_at, elapsed_ms, hostname) VALUES ({lit(path)}, {lit(log['file_size'])}, "
+                           f"{lit(log['rows_read'])}, {lit(log['row_count'])}, map(), '{day} 23:59:30', 0, 'case');")
+            # the kept file: as the case gives it, else the file the record describes (a day never logged, as read)
+            k = kept.get((feed, day), {})
+            out.append(insert(db, "wd_kept_files", {"feed": feed, "day": day, "file_path": path,
+                                                    "file_size": k.get("file_size", log["file_size"]),
+                                                    "footer_rows": k.get("footer_rows", log["rows_read"])}))
+        # WSPR: the days bronze's spec records as short
+        for x in c.get("recorded_days", []):
+            out.append(insert(db, "wspr_recorded_days", {"day": str(x["day"]), "defect": x["defect"]}))
+        return out
+
+    def sql(self, tag, db, doc, c):
+        if not self.built(doc, c):
+            return [f"SELECT {lit(tag)} AS case_tag, 'done' AS marker FORMAT JSONEachRow;"]
+        cut = self.cutoff(c)
+        p = dict(db=db, src=db, cutoff=cut, day_from="2008-03-11", day_to=cut[:10])
+        out = self.setup(db, doc, c) + params(**p) + build_file(self.table, "day_status.sql")
+        builds = 2 if any(e.get("same_in_both_builds") for e in c["expect"]) else 1
+        for b in range(1, builds + 1):
+            out += params(**p, build_id=b) + build_file(self.table, "build.sql")
+        out.append(f"SELECT {lit(tag)} AS case_tag, * FROM {db}.gap_register FORMAT JSONEachRow;")
+        out.append(f"SELECT {lit(tag)} AS case_tag, 'done' AS marker FORMAT JSONEachRow;")
+        return out
+
+    def check(self, doc, c, got):
+        if not self.built(doc, c):
+            NOT_CHECKED["gap register: rbn, pskr, dscovr (RULE-4 to -8)"] += 1
+            return []
+        bad = []
+        by = {}
+        for g in got:
+            by.setdefault((g["build_id"], g["feed"], g["substream"]), []).append(g)
+        # RULE-1: each feed's intervals tile its lifetime: contiguous, never overlapping.
+        for k, xs in sorted(by.items()):
+            xs.sort(key=lambda g: g["start"])
+            for a, b in zip(xs, xs[1:]):
+                if a["end"] != b["start"]:
+                    bad.append(f"{k}: {a['start']}..{a['end']} then {b['start']}..{b['end']}: not contiguous")
+            for g in xs:
+                if g["end"] <= g["start"]:
+                    bad.append(f"{k}: an empty interval at {g['start']}")
+        if any(e.get("same_in_both_builds") for e in c["expect"]):
+            one = sorted(json.dumps({k: v for k, v in g.items() if k != "build_id"}, sort_keys=True) for g in got if g["build_id"] == 1)
+            two = sorted(json.dumps({k: v for k, v in g.items() if k != "build_id"}, sort_keys=True) for g in got if g["build_id"] == 2)
+            if one != two:
+                bad.append("two builds with one cutoff differ")
+        probes = {r["id"]: r for r in self.rows(doc, c) if r.get("probe") is not None}
+        for e in c["expect"]:
+            pr = probes[e["id"]]
+            t = str(datetime.fromisoformat(str(pr["probe"])))
+            hold = [g for g in by.get((1, pr["feed"], pr.get("substream", "")), []) if g["start"] <= t < g["end"]]
+            if e.get("interval", "") is None:
+                if hold:
+                    bad.append(f"id {e['id']}: an interval holds {t}, expected none")
+                continue
+            if len(hold) != 1:
+                bad.append(f"id {e['id']}: {len(hold)} intervals hold {t}")
+                continue
+            g = hold[0]
+            for k, w in e.items():
+                if k in ("id", "same_in_both_builds"):
+                    continue
+                h = g.get(k, f"<no column {k}>")
+                if str(h) != str(w):
+                    bad.append(f"id {e['id']}: {k} = {h!r}, expected {w!r}")
+        return bad
+
+
 ADAPTERS = [BalloonList(), WsprDaemonSilver(), WsprDaemonNoiseSilver(), WsprSilver(), WsprDaemonLink(),
-            StationSite(), StationDevice()]
+            StationSite(), StationDevice(), GapRegister()]
 
 
 def all_cases():
