@@ -37,15 +37,17 @@ reconciled() {
 }
 # The tables in database $1 hold every June bronze row once: silver plus rejects equal bronze.
 whole() {
-    local spots noise_rows
-    spots=$(n "SELECT (SELECT count() FROM $1.wsprdaemon_silver) + (SELECT count() FROM $1.wsprdaemon_silver_rejects)")
-    noise_rows=$(n "SELECT (SELECT count() FROM $1.wsprdaemon_noise_silver) + (SELECT count() FROM $1.wsprdaemon_noise_silver_rejects)")
-    [ "$spots" = "$(n "SELECT count() FROM wspr.wsprdaemon_raw WHERE fetched_day BETWEEN '$FROM' AND '$TO'")" ] &&
-    [ "$noise_rows" = "$(n "SELECT count() FROM wspr.wsprdaemon_noise WHERE fetched_day BETWEEN '$FROM' AND '$TO'")" ]
+    # Each count is checked: a failed query is "not whole", never two empty answers that agree.
+    local spots noise_rows raw noise
+    spots=$(n "SELECT (SELECT count() FROM $1.wsprdaemon_silver) + (SELECT count() FROM $1.wsprdaemon_silver_rejects)") || return 1
+    noise_rows=$(n "SELECT (SELECT count() FROM $1.wsprdaemon_noise_silver) + (SELECT count() FROM $1.wsprdaemon_noise_silver_rejects)") || return 1
+    raw=$(n "SELECT count() FROM wspr.wsprdaemon_raw WHERE fetched_day BETWEEN '$FROM' AND '$TO'") || return 1
+    noise=$(n "SELECT count() FROM wspr.wsprdaemon_noise WHERE fetched_day BETWEEN '$FROM' AND '$TO'") || return 1
+    [ "$spots" = "$raw" ] && [ "$noise_rows" = "$noise" ]
 }
 
 published=0
-for t in "${TABLES[@]}"; do published=$((published + $(n "EXISTS TABLE silver_pilot.$t"))); done
+for t in "${TABLES[@]}"; do e=$(n "EXISTS TABLE silver_pilot.$t") || exit 1; published=$((published + e)); done
 if [ "$published" != 0 ] && [ "$published" != 4 ]; then
     for t in "${TABLES[@]}"; do
         if [ "$(n "EXISTS TABLE silver_pilot.$t")" = 0 ] && [ "$(n "EXISTS TABLE $STAGE.$t")" = 1 ]; then
