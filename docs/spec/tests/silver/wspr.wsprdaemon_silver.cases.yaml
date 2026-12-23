@@ -67,6 +67,8 @@ cases:
   - {rule: RULE-8, name: power -1, fires: true, rows: [{power: -1}], expect: [{id: 1, rejected_by: RULE-8}]}
   - {rule: RULE-8, name: drift -5, fires: true, rows: [{drift: -5}], expect: [{id: 1, rejected_by: RULE-8}]}
   - {rule: RULE-8, name: time offset 12.5 s, fires: true, rows: [{dt: 12.5}], expect: [{id: 1, rejected_by: RULE-8}]}
+  - {rule: RULE-8, name: a time offset that is no number, fires: true, rows: [{dt: .nan}], expect: [{id: 1, rejected_by: RULE-8}]}
+  - {rule: RULE-8, name: snr and drift both out of range, fires: true, rows: [{snr: 51, drift: -5}], expect: [{id: 1, rejected_by: RULE-8}]}
   - {rule: RULE-8, name: the limits themselves, fires: false, rows: [{snr: -50, power: 60, drift: 4, dt: -10.0}], expect: [{id: 1, in_silver: true}]}
   - {rule: RULE-9, name: 13.555 MHz ISM, fires: true, rows: [{band: 9999, band_m: 9999, frequency: 13555400, frequency_mhz: 13.5554}], expect: [{id: 1, rejected_by: RULE-9}]}
   - {rule: RULE-9, name: 40.68 MHz, fires: true, rows: [{band: 9999, band_m: 9999, frequency: 40680400, frequency_mhz: 40.6804}], expect: [{id: 1, rejected_by: RULE-9}]}
