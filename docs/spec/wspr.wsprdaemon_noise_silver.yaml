@@ -32,6 +32,8 @@ planned:
   - "never SNR plus noise; the noise floor and any censoring near it are fitted in the model's training folds (M2), not here"
   - "linked to a spot only by (rx_sign, rx_id) equal to the spot's, case kept, the band and the segment holding the spot's frequency: never one receiver's SNR with another's noise (M5)"
 
+storage: {engine: MergeTree, partition_by: toYYYYMM(time), order_by: [time, rx_sign, rx_id, band, segment], layout_note: "Reject records in wspr.wsprdaemon_noise_silver_rejects, one per rejected bronze row, never in the table: bronze's key (time, site, receiver, and the band label as label), the rule and its defect (the label for RULE-3, site_no_letter for RULE-4); MergeTree, partitioned by toYYYYMM(time), ordered by (rule, time, site, receiver, label). Both tables' DDL: scripts/silver/wspr.wsprdaemon_noise_silver/ddl.sql"}
+
 columns:
   time: {type: DateTime, unit: UTC, meaning: start of the two-minute measurement interval, values: "a whole minute; odd minutes are flagged (RULE-7)"}
   cycle: {type: DateTime, unit: UTC, meaning: "the 2-minute cycle the interval starts in (time rounded down to an even minute)", values: an even minute}

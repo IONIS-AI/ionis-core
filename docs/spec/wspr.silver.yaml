@@ -38,6 +38,8 @@ planned:
   - "rules applied in the order listed under rules: inputs, then source-specific columns, then rejects, then geometry, then cross-row flags"
   - "every reject counted per rule and per defect; bronze rows = silver rows + rejected rows"
 
+storage: {engine: MergeTree, partition_by: toYYYYMM(timestamp), order_by: [timestamp, rx_call, tx_call, spot_id], layout_note: "Reject records in wspr.silver_rejects, one per rejected bronze row, never in the table: spot_id, timestamp, cycle, rx_call, tx_call, band, code, mode, mode_ambiguous, the first rule that rejected it and its defects (every defect of a RULE-9 or RULE-10 reject, comma-separated); MergeTree, partitioned by toYYYYMM(timestamp), ordered by (rule, timestamp, spot_id). RULE-17's uncertain matches, counted apart, in wspr.silver_reupload_uncertain: spot_id and timestamp, ordered by (timestamp, spot_id). The three tables' DDL: scripts/silver/wspr.silver/ddl.sql"}
+
 columns:
   spot_id: {type: UInt64, meaning: "wspr.bronze id (WSPRnet's spot id)", values: unique per row}
   source: {type: "Enum: archive, wspr.live refetch, wspr.live daily, bronze 2026-05 export", meaning: "the input bronze took the row from (wspr.bronze source)", values: one of the four}
@@ -49,7 +51,7 @@ columns:
   version: {type: String, meaning: "the receiver's software and version, whole, as reported", values: "free text", empty_means: "not reported (wspr.bronze SOURCE-13)"}
   decoder_generation: {type: "Nullable(String)", meaning: "decoder generation from version and mode, by the decoder-generation mapping (D22)", values: "a generation, or unknown", empty_means: "NULL until the mapping is built; then never NULL: unknown is explicit"}
   tx_call: {type: String, meaning: transmitting station, values: "passes RULE-7 and RULE-8"}
-  rx_call: {type: String, meaning: "receiving station, -N suffix kept", values: "passes RULE-6"}
+  rx_call: {type: String, meaning: "receiving station, its suffix kept (K1ABC-2 and PE1RDP-KIWI are sites apart from K1ABC and PE1RDP)", values: "passes RULE-6"}
   tx_code: {type: "Nullable(UInt32)", meaning: "the transmitter's station.site site_id, by its callsign and square (D17)", values: a code, empty_means: "NULL until D17; a placeholder or receiver_multi_field name never gets one"}
   rx_code: {type: "Nullable(UInt32)", meaning: "the receiver's station.site site_id, by its callsign and square (D17)", values: a code, empty_means: "NULL until D17, and always for placeholder_receiver, receiver_multi_field or rx_grid_from_tx rows, which are no evidence for a site (station.site RULE-1)"}
   tx_grid: {type: FixedString(4), meaning: "transmitter's 4-character square, upper-case (RULE-9)", values: "Maidenhead square, AA00 to RR99"}
@@ -166,9 +168,13 @@ rules:
     covers: [wspr.bronze SOURCE-2]
     output: reject
     detail: >-
-      reporter, null bytes stripped, must match ^[A-Z0-9/]{3,12}(-[A-Z0-9]{1,2})?$. Placeholder
-      names are callsign-shaped and pass; RULE-15 flags them
-    test: "fixtures: 'K1ABC-2' kept, 'K1ABC/P' kept, 'k1abc' rejected, 'AB' rejected, 'N0CALL' kept (then flagged by RULE-15)"
+      reporter, null bytes stripped, must match ^[A-Z0-9/]{3,12}(-[A-Z0-9]{1,8})?$: a callsign base
+      and at most one suffix of up to 8 letters and digits, which names a station's second receiver
+      (DL6OW-WTM, PE1RDP-KIWI, G0BZB-SWL). Until 2026-12 the suffix was at most 2 characters, which
+      rejected 445,194 of June 2025's spots, from 35 real receivers with valid locators; at 8, June's
+      rejects are 5 names and 53,815 spots (two suffixes, PE2BZ-KI-V; an underscore or @; a base under
+      3 characters). Placeholder names are callsign-shaped and pass; RULE-15 flags them
+    test: "fixtures: 'K1ABC-2' kept, 'K1ABC/P' kept, 'PE1RDP-KIWI' kept, 'k1abc' rejected, 'AB' rejected, 'K1ABC-KI-V' rejected, a 9-character suffix rejected, 'K1ABC_SDR' rejected, 'N0CALL' kept (then flagged by RULE-15)"
     status: settled
   - id: RULE-7
     title: reject a transmitter name that isn't a callsign
@@ -274,11 +280,12 @@ rules:
     output: flag
     flag_column: placeholder_receiver
     detail: >-
-      placeholder_receiver is set where reporter is exactly one of SOURCE-22's names (N0CALL, NOCALL,
-      AB1CDE, SWL, TEST, AUTO, KIWISDR, SDRNXZ, SWLNXZ, NA00SDR, NA001SWL, NA001SDR, NA02SDR). The
+      placeholder_receiver is set where reporter, less any RULE-6 suffix, is exactly one of SOURCE-22's
+      names (N0CALL, NOCALL, AB1CDE, SWL, TEST, AUTO, KIWISDR, SDRNXZ, SWLNXZ, NA00SDR, NA001SWL,
+      NA001SDR, NA02SDR): SWL-JO72FG is a placeholder, as SWL is. The
       spots stay for path and propagation work; the name never gets a station code and is left out of
       anything per station
-    test: "fixtures: 'N0CALL' and 'SWLNXZ' flagged with rx_code NULL; 'N0CALLX' not flagged"
+    test: "fixtures: 'N0CALL' and 'SWLNXZ' flagged with rx_code NULL; 'SWL-JO72FG' flagged; 'N0CALLX' not flagged"
     credit: "Phil (WSPRnet)"
     status: settled
   - id: RULE-16

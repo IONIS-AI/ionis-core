@@ -6,6 +6,24 @@ rule changes.
 
 ## Unreleased
 
+wspr.silver RULE-6 accepts a receiver suffix of up to 8 characters (D3). Minor: the suffix names a
+station's second receiver (DL6OW-WTM, PE1RDP-KIWI, G0BZB-SWL), and the old limit of 2 rejected 445,194
+of June 2025's spots from 35 real receivers; at 8, June's RULE-6 rejects fall to 5 names and 53,815
+spots. The suffix is kept, so each is a site apart from its base call. RULE-15 judges a name less its
+suffix, so SWL-JO72FG is a placeholder.
+
+wspr.silver's build SQL (D3, D7, D8). Patch: scripts/silver/wspr.silver builds the table and its
+reject records from bronze in one classification pass (RULE-2 to -11), then flags names that are no
+one station (RULE-15, -16), re-uploads (RULE-17), reporting groups (RULE-18) and crowding (RULE-20),
+with RULE-12 to -14's columns, a UTC day at a time. RULE-19's is_singleton is NULL until
+wspr.wsprdaemon_link is built; tx_code, rx_code and decoder_generation wait for D17 and D22. `make
+test` runs its 97 cases through it, eight added: fields R and A, either side of the antimeridian,
+are neighbours (RULE-16); two equal Hz rows beside an MHz row are a re-upload and an uncertain match
+(RULE-17); and RULE-6's and RULE-15's suffixes (above).
+scripts/silver-checks/silver_geometry_sample.sh compares 10,000 built rows with geometry.py,
+path_class and square centres included. wspr.silver, wspr.wsprdaemon_silver and
+wspr.wsprdaemon_noise_silver now name their storage and their reject records.
+
 WsprDaemon silver's build SQL (D19). Patch: scripts/silver/wspr.wsprdaemon_silver and
 wspr.wsprdaemon_noise_silver build each table and its reject records from bronze in one
 classification pass, a day only when its file reconciles with its load record (RULE-1; the gap

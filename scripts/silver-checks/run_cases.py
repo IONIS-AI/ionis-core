@@ -398,7 +398,81 @@ class WsprDaemonNoiseSilver(WsprDaemon):
         return out
 
 
-ADAPTERS = [BalloonList(), WsprDaemonSilver(), WsprDaemonNoiseSilver()]
+# --- wspr.silver ------------------------------------------------------------------------------------
+class WsprSilver:
+    """wspr.silver, every rule but RULE-19 (is_singleton reads wspr.wsprdaemon_link, not built here)."""
+    table = "wspr.silver"
+    NOT_HERE = {"is_singleton", "rebuilt"}
+    REJECT_FIELDS = {"rejected_by", "rx_call", "tx_call", "band", "code", "mode", "mode_ambiguous", "cycle"}
+
+    def final_rows(self, doc, c):
+        base = doc.get("base") or {}
+        return [{**base, **r} for r in expand(c["rows_after"] if "rows_after" in c else c["rows"])]
+
+    def sql(self, tag, db, doc, c):
+        rows = self.final_rows(doc, c)
+        days = sorted(str(r["timestamp"])[:10] for r in rows)
+        build = c.get("then_build") or c.get("build") or "2030-01-01 00:00:00"
+        out = geometry_functions() + [f"CREATE DATABASE {db};"] + source_ddl("bronze", db)
+        out += inserts(db, "bronze", rows)
+        out += params(db=db) + build_file("wspr.balloon_list", "ddl.sql")
+        out += [insert(db, "balloon_list", {"list_version": b.get("list_version", 1),
+                                            "bronze_through": b.get("bronze_through", days[-1]),
+                                            "callsign": b["callsign"], "flag_reason": b["flag_reason"],
+                                            "flag_date": b["flag_date"], "daily_squares": 0, "total_spots": 0})
+                for b in c.get("balloons") or []]
+        out += params(db=db, src=db, list_db=db, list_version=c.get("list_version", 1),
+                      day_from=days[0], day_to=days[-1], build_time=build)
+        out += build_file(self.table, "ddl.sql") + build_file(self.table, "build.sql")
+        for kind, t in (("silver", "silver"), ("reject", "silver_rejects"), ("uncertain", "silver_reupload_uncertain")):
+            out.append(f"SELECT {lit(tag)} AS case_tag, {lit(kind)} AS kind, * FROM {db}.{t} FORMAT JSONEachRow;")
+        out.append(f"SELECT {lit(tag)} AS case_tag, 'done' AS marker FORMAT JSONEachRow;")
+        return out
+
+    def check(self, doc, c, got):
+        rows = self.final_rows(doc, c)
+        silver = {g["spot_id"]: g for g in got if g["kind"] == "silver"}
+        rejects = {g["spot_id"]: g for g in got if g["kind"] == "reject"}
+        bad = []
+        # The reconciliation: each bronze row in silver or one rule's rejects, once.
+        want = Counter(r["id"] for r in rows)
+        have = Counter(g["spot_id"] for g in got if g["kind"] in ("silver", "reject"))
+        for k in sorted((have - want).elements()):
+            bad.append(f"spot {k} built but not expected, or twice")
+        for k in sorted((want - have).elements()):
+            bad.append(f"spot {k} is in neither silver nor the rejects")
+        for e in c["expect"]:
+            rejected = e.get("rejected_by") is not None
+            s, j = silver.get(e["id"]), rejects.get(e["id"])
+            src = j if rejected else s
+            for k, w in e.items():
+                if k == "id":
+                    continue
+                if k in self.NOT_HERE:
+                    NOT_CHECKED[k] += 1
+                    continue
+                if k == "in_silver":
+                    h = s is not None
+                elif k == "rejected_by":
+                    h = j["rule"] if j else None
+                elif src is None:
+                    h = "<no reject record>" if rejected else "<not in silver>"
+                elif k == "counted_as":
+                    h = "uncertain" if any(g["kind"] == "uncertain" and g["spot_id"] == e["id"] for g in got) else None
+                elif k == "distance_km_not":
+                    if src.get("distance_km") == w:
+                        bad.append(f"id {e['id']}: distance_km = {w!r}, expected anything else")
+                    continue
+                elif rejected and k not in self.REJECT_FIELDS:
+                    h = f"<{k} is not a reject field>"
+                else:
+                    h = src.get(k, f"<no column {k}>")
+                if not close(h, w):
+                    bad.append(f"id {e['id']}: {k} = {h!r}, expected {w!r}")
+        return bad
+
+
+ADAPTERS = [BalloonList(), WsprDaemonSilver(), WsprDaemonNoiseSilver(), WsprSilver()]
 
 
 def all_cases():
@@ -434,7 +508,7 @@ def compare(path):
     for m in bad:
         print(m)
     if NOT_CHECKED:
-        print("not checked (their tables are not built: gap register, incremental runs, opportunity table): "
+        print("not checked (what they read is not built: gap register, incremental runs, opportunity table, wspr.wsprdaemon_link): "
               + ", ".join(f"{k} {v}" for k, v in sorted(NOT_CHECKED.items())))
     print(f"silver cases: {n} cases, {len(bad)} differences:", "FAIL" if bad else "PASS")
     return 1 if bad else 0
