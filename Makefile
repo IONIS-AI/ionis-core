@@ -155,6 +155,10 @@ test: build
 	@# Test 10: the path geometry and solar features on their known answers (docs/spec/GEOMETRY.md)
 	@printf "[TEST] Geometry known answers... "
 	@python3 docs/spec/geometry.py --check >/dev/null && printf "PASS\n" || { printf "FAIL\n"; exit 1; }
+	@# Test 11: the ionis_geo_ SQL functions in clickhouse-local, against the known answers and geometry.py
+	@printf "[TEST] Geometry SQL functions... "
+	@command -v clickhouse-local >/dev/null || { printf "FAIL (clickhouse-local not installed)\n"; exit 1; }
+	@bash scripts/silver-checks/geometry_check.sh >/dev/null && printf "PASS\n" || { printf "FAIL\n"; exit 1; }
 	@printf "\nAll tests passed.\n"
 
 distclean:

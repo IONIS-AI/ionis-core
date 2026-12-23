@@ -6,6 +6,10 @@ rule changes.
 
 ## Unreleased
 
+GEOMETRY.md names its implementation (D2). Patch: the silver build computes every feature with the
+ionis_geo_ SQL functions in src/56-geometry_functions.sql, which `make test` checks in clickhouse-local
+against the 13 known answers and geometry.py on 10,000 random paths.
+
 The station registry, specified (D17). Minor: two planned tables in a new database, station.
 station.site is one row per callsign at one 4-character square, the callsign as reported with every
 suffix kept; station.device one row per WsprDaemon receiver at a site. Both are evidence, never
