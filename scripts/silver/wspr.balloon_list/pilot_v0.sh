@@ -18,7 +18,7 @@ here=$(cd "$(dirname "$0")" && pwd)
 STAGE=silver_pilot_stage
 CH=(clickhouse-client --multiquery --param_src=wspr --param_list_version=0
     --param_bronze_through=2026-02-12 --param_velocity_from=2025-06-01 --param_velocity_to=2025-06-30)
-q() { clickhouse-client -q "$1"; }
+q() { clickhouse-client -q "$1" < /dev/null; }
 NOTE='pilot, copied from wspr.balloon_callsigns_v2 (bronze_through 2026-02-12) less its June 2025 velocity days, plus RULE-2 (45 squares, busiest square under 0.9) run on 2025-06-01..30; not a production version; RULE-1 freeze checks and RULE-3 full-history scan not run'
 
 probe() { q "SELECT count(), max(id) FROM wspr.bronze WHERE timestamp >= '2025-06-01' AND timestamp < '2025-07-01' FORMAT TSV"; }

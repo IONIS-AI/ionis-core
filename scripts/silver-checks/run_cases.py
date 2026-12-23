@@ -223,7 +223,182 @@ class BalloonList:
         return bad
 
 
-ADAPTERS = [BalloonList()]
+# --- WsprDaemon: wspr.wsprdaemon_silver and wspr.wsprdaemon_noise_silver ------------------------------
+# What a case expects of tables this build doesn't make: the gap register (D16), incremental runs and the
+# opportunity table. Counted and named in the summary as not checked, never silently passed.
+NOT_BUILT = {"gap", "refused", "rebuilt", "unknown_modes", "not_unknown", "decoded_modes"}
+NOT_CHECKED = Counter()
+REJECT_FIELDS = {"rejected_by", "tx_call", "rx_sign", "rx_id", "band", "segment", "mode", "cycle", "code", "mode_ambiguous"}
+
+
+def geometry_functions():
+    return [s + ";" for s in statements((ROOT / "src/56-geometry_functions.sql").read_text())]
+
+
+def map_literal(d):
+    return "map(" + ", ".join(f"{lit(k)}, {lit(v)}" for k, v in (d or {}).items()) + ")" if d else "map()"
+
+
+def close(a, b):
+    if isinstance(a, bool) or isinstance(b, bool) or not isinstance(a, (int, float)) or not isinstance(b, (int, float)):
+        return a == b
+    return abs(a - b) <= 0.05
+
+
+class WsprDaemon:
+    """A WsprDaemon bronze table, one file a day, each with its latest load record."""
+
+    def final_rows(self, doc, c):
+        base = doc.get("base") or {}
+        out = []
+        for r in expand(c["rows_after"] if "rows_after" in c else c["rows"]):
+            r = {**base, **r}
+            day = str(r["time"])[:10]
+            r.setdefault("ingested_at", f"{day} 23:59:00")
+            out.append(r)
+        return out
+
+    def files(self, rows):
+        by = {}
+        for r in rows:
+            by.setdefault(f"{self.folder}/{str(r['time'])[:10]}.parquet", []).append(r)
+        return by
+
+    def reconciled(self, c, path, rows):
+        log = self.load_record(c, path, rows)
+        return (log["row_count"] == len(rows) and log["rows_read"] == len(rows) and not log.get("rejects")
+                and max(str(r["ingested_at"]) for r in rows) <= log["loaded_at"])
+
+    def load_record(self, c, path, rows):
+        if "load_log" in c:
+            return c["load_log"]
+        n = len(rows) + (0 if c.get("load_reconciled", True) else 1)
+        return {"row_count": n, "rows_read": n, "loaded_at": max(str(r["ingested_at"]) for r in rows)}
+
+    def setup(self, db, doc, c):
+        rows = self.final_rows(doc, c)
+        out = [f"CREATE DATABASE {db};"] + source_ddl(self.bronze, db) + source_ddl("wsprdaemon_ingest_log", db)
+        for path, rs in self.files(rows).items():
+            day = path.split("/")[1][:10]
+            out += inserts(db, self.bronze, [{**{k: v for k, v in r.items() if k != "id"}, "file_path": path,
+                                              "fetched_day": day} for r in rs])
+            log = self.load_record(c, path, rs)
+            out.append(f"INSERT INTO {db}.wsprdaemon_ingest_log (file_path, file_size, rows_read, row_count, rejects, "
+                       f"loaded_at, elapsed_ms, hostname) VALUES ({lit(path)}, 0, {lit(log['rows_read'])}, "
+                       f"{lit(log['row_count'])}, {map_literal(log.get('rejects'))}, {lit(log['loaded_at'])}, 0, 'case');")
+        days = sorted(str(r["time"])[:10] for r in rows)
+        return rows, out, days[0], days[-1]
+
+    def check(self, doc, c, got):
+        rows = self.final_rows(doc, c)
+        silver = [g for g in got if g["kind"] == "silver"]
+        rejects = [g for g in got if g["kind"] == "reject"]
+        bad = []
+        # The reconciliation: each bronze row of a built day in silver or one rule's rejects, once; none of another day.
+        want = Counter()
+        for path, rs in self.files(rows).items():
+            if self.reconciled(c, path, rs):
+                want.update(self.key(r) for r in rs)
+        have = Counter(self.silver_key(g) for g in silver) + Counter(self.reject_key(g) for g in rejects)
+        for k in sorted((have - want).elements(), key=str):
+            bad.append(f"row {k} built but not expected (a day left out, or a row twice)")
+        for k in sorted((want - have).elements(), key=str):
+            bad.append(f"row {k} of a built day is in neither silver nor the rejects")
+        if c.get("gaps"):
+            NOT_CHECKED["gaps"] += len(c["gaps"])
+        ids = {r.get("id", 1): r for r in rows}
+        for e in c["expect"]:
+            row = ids[e["id"]]
+            s = [g for g in silver if self.silver_key(g) == self.key(row)]
+            j = [g for g in rejects if self.reject_key(g) == self.key(row)]
+            # A column expectation is about the silver row, unless the case expects a reject, when it is
+            # about the reject record (as docs/spec/cases.py reads survives()). A missing row or field is
+            # a difference, never a NULL.
+            rejected = e.get("rejected_by") is not None
+            src = (j[0] if j else None) if rejected else (s[0] if s else None)
+            for k, w in e.items():
+                if k == "id":
+                    continue
+                if k in NOT_BUILT:
+                    NOT_CHECKED[k] += 1
+                    continue
+                if k == "in_silver":
+                    h = bool(s)
+                elif k == "rejected_by":
+                    h = j[0]["rule"] if j else None
+                elif src is None:
+                    h = "<no reject record>" if rejected else "<not in silver>"
+                elif rejected and k not in REJECT_FIELDS:
+                    h = f"<{k} is not a reject field>"
+                else:
+                    h = src.get(k, f"<no column {k}>")
+                if isinstance(w, str) and len(w) == 19 and w[10] == " ":
+                    w = str(w)
+                if not close(h, w):
+                    bad.append(f"id {e['id']}: {k} = {h!r}, expected {w!r}")
+        return bad
+
+
+class WsprDaemonSilver(WsprDaemon):
+    table = "wspr.wsprdaemon_silver"
+    bronze = "wsprdaemon_raw"
+    folder = "spots"
+
+    def key(self, r):
+        return (str(r["time"]), r["rx_sign"], r["rx_id"], r["tx_sign"], r["band"])
+
+    def silver_key(self, g):
+        return (g["time"], g["rx_sign"], g["rx_id"], g["tx_sign"], g["wd_band"])
+
+    reject_key = silver_key
+
+    def sql(self, tag, db, doc, c):
+        rows, out, first, last = self.setup(db, doc, c)
+        out = geometry_functions() + out
+        out += params(db=db) + build_file("wspr.balloon_list", "ddl.sql")
+        balloons = c.get("balloons_after", c.get("balloons")) or []
+        out += [insert(db, "balloon_list", {"list_version": 1, "bronze_through": last, "callsign": b["callsign"],
+                                            "flag_reason": b["flag_reason"], "flag_date": b["flag_date"],
+                                            "daily_squares": 0, "total_spots": 0}) for b in balloons]
+        out += params(db=db, src=db, list_db=db, list_version=1, day_from=first, day_to=last)
+        out += build_file(self.table, "ddl.sql") + build_file(self.table, "build.sql")
+        for kind, t in (("silver", "wsprdaemon_silver"), ("reject", "wsprdaemon_silver_rejects")):
+            out.append(f"SELECT {lit(tag)} AS case_tag, {lit(kind)} AS kind, * FROM {db}.{t} FORMAT JSONEachRow;")
+        out.append(f"SELECT {lit(tag)} AS case_tag, 'done' AS marker FORMAT JSONEachRow;")
+        return out
+
+
+class WsprDaemonNoiseSilver(WsprDaemon):
+    table = "wspr.wsprdaemon_noise_silver"
+    bronze = "wsprdaemon_noise"
+    folder = "noise"
+    LABELS = {"2200": 100, "630": 101, "160": 102, "80": 103, "80eu": 103, "60": 104, "60eu": 104, "40": 105,
+              "30": 106, "20": 107, "17": 108, "15": 109, "12": 110, "10": 111, "6": 200, "4": 201, "2": 202,
+              "1": 300, "0": 302}
+
+    def key(self, r):
+        return (str(r["time"]), r["site"], r["receiver"], str(r["band"]))
+
+    def silver_key(self, g):
+        # silver holds the band code and segment, not the label: the label they come from, by RULE-2
+        label = [l for l, b in self.LABELS.items() if b == g["band"] and l.endswith("eu") == (g["segment"] == "eu")]
+        return (g["time"], g["rx_sign"], g["rx_id"], label[0] if len(label) == 1 else f"{g['band']}/{g['segment']}")
+
+    def reject_key(self, g):
+        return (g["time"], g["site"], g["receiver"], g["label"])
+
+    def sql(self, tag, db, doc, c):
+        rows, out, first, last = self.setup(db, doc, c)
+        out = geometry_functions() + out
+        out += params(db=db, src=db, day_from=first, day_to=last)
+        out += build_file(self.table, "ddl.sql") + build_file(self.table, "build.sql")
+        for kind, t in (("silver", "wsprdaemon_noise_silver"), ("reject", "wsprdaemon_noise_silver_rejects")):
+            out.append(f"SELECT {lit(tag)} AS case_tag, {lit(kind)} AS kind, * FROM {db}.{t} FORMAT JSONEachRow;")
+        out.append(f"SELECT {lit(tag)} AS case_tag, 'done' AS marker FORMAT JSONEachRow;")
+        return out
+
+
+ADAPTERS = [BalloonList(), WsprDaemonSilver(), WsprDaemonNoiseSilver()]
 
 
 def all_cases():
@@ -258,6 +433,9 @@ def compare(path):
         bad += [f"{tag}: {m}" for m in a.check(doc, c, got.get(tag, []))]
     for m in bad:
         print(m)
+    if NOT_CHECKED:
+        print("not checked (their tables are not built: gap register, incremental runs, opportunity table): "
+              + ", ".join(f"{k} {v}" for k, v in sorted(NOT_CHECKED.items())))
     print(f"silver cases: {n} cases, {len(bad)} differences:", "FAIL" if bad else "PASS")
     return 1 if bad else 0
 

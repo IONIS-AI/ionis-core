@@ -6,6 +6,13 @@ rule changes.
 
 ## Unreleased
 
+WsprDaemon silver's build SQL (D19). Patch: scripts/silver/wspr.wsprdaemon_silver and
+wspr.wsprdaemon_noise_silver build each table and its reject records from bronze in one
+classification pass, a day only when its file reconciles with its load record (RULE-1; the gap
+register's half waits for data_mgmt.gap_register). `make test` runs their 109 cases through it, with
+the reconciliation (each bronze row of a built day in silver or one rule's rejects, once); what the
+cases expect of the gap register, incremental runs and the opportunity table is counted as not checked.
+
 wspr.balloon_list RULE-2 needs no home square (D18). Minor: a velocity_day also needs under 0.9 of
 the day's located spots in its busiest square, because a ground station whose stray decodes scatter
 over 45 squares keeps its home square (WA4DT on 2025-06-21: 98% in EM94). Measured on the active
