@@ -170,8 +170,8 @@ FROM
            if(is_reupload, reupload_of, spot_id) AS group_of
     FROM {db:Identifier}.silver_names
 ) AS n
-INNER JOIN {db:Identifier}.silver_groups AS g ON g.spot_id = n.group_of
-LEFT JOIN
+ALL INNER JOIN {db:Identifier}.silver_groups AS g ON g.spot_id = n.group_of
+ALL LEFT JOIN
 (
     SELECT rx_call, band, cycle, count() AS crowding
     FROM {db:Identifier}.silver_groups

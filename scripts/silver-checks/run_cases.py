@@ -400,9 +400,11 @@ class WsprDaemonNoiseSilver(WsprDaemon):
 
 # --- wspr.silver ------------------------------------------------------------------------------------
 class WsprSilver:
-    """wspr.silver, every rule but RULE-19 (is_singleton reads wspr.wsprdaemon_link, not built here)."""
+    """wspr.silver, then wspr.wsprdaemon_link and RULE-19 on it, from the case's WsprDaemon silver rows (none
+    unless it gives `wsprdaemon`): every column, is_singleton included, is read after RULE-19."""
     table = "wspr.silver"
-    NOT_HERE = {"is_singleton", "rebuilt"}
+    NOT_HERE = {"rebuilt"}
+    WD_BASE = {"tx_sign": None, "wd_band": 0, "code": 0, "mode_ambiguous": False}
     REJECT_FIELDS = {"rejected_by", "rx_call", "tx_call", "band", "code", "mode", "mode_ambiguous", "cycle"}
 
     def final_rows(self, doc, c):
@@ -424,8 +426,17 @@ class WsprSilver:
         out += params(db=db, src=db, list_db=db, list_version=c.get("list_version", 1),
                       day_from=days[0], day_to=days[-1], build_time=build)
         out += build_file(self.table, "ddl.sql") + build_file(self.table, "build.sql")
-        for kind, t in (("silver", "silver"), ("reject", "silver_rejects"), ("uncertain", "silver_reupload_uncertain")):
-            out.append(f"SELECT {lit(tag)} AS case_tag, {lit(kind)} AS kind, * FROM {db}.{t} FORMAT JSONEachRow;")
+        out += build_file("wspr.wsprdaemon_silver", "ddl.sql") + build_file("wspr.wsprdaemon_link", "ddl.sql")
+        wd = [{**self.WD_BASE, **r} for r in c.get("wsprdaemon") or []]
+        out += inserts(db, "wsprdaemon_silver", [{**r, "tx_sign": r["tx_sign"] or r["tx_call"]} for r in wd])
+        wd_days = [str(r["time"])[:10] for r in wd]
+        lo, hi = min(days + wd_days), max(days + wd_days)
+        out += params(db=db, silver_db=db, wd_db=db, day_from=lo, day_to=hi) + build_file("wspr.wsprdaemon_link", "build.sql")
+        out += [f"CREATE DATABASE {db}_s;"] + params(db=f"{db}_s", silver_db=db, wd_db=db, link_db=db, day_from=lo, day_to=hi)
+        out += build_file(self.table, "ddl.sql") + build_file(self.table, "singleton.sql")
+        for kind, t in (("silver", f"{db}_s.silver"), ("reject", f"{db}.silver_rejects"),
+                        ("uncertain", f"{db}.silver_reupload_uncertain")):
+            out.append(f"SELECT {lit(tag)} AS case_tag, {lit(kind)} AS kind, * FROM {t} FORMAT JSONEachRow;")
         out.append(f"SELECT {lit(tag)} AS case_tag, 'done' AS marker FORMAT JSONEachRow;")
         return out
 
@@ -472,7 +483,85 @@ class WsprSilver:
         return bad
 
 
-ADAPTERS = [BalloonList(), WsprDaemonSilver(), WsprDaemonNoiseSilver(), WsprSilver()]
+# --- wspr.wsprdaemon_link ---------------------------------------------------------------------------
+class WsprDaemonLink:
+    """The join of wspr.silver's reporting view with wspr.wsprdaemon_silver, from rows of both."""
+    table = "wspr.wsprdaemon_link"
+    WD_KEY = ("time", "rx_sign", "rx_id", "tx_sign", "wd_band")
+
+    def sides(self, doc, c):
+        w, d = [], []
+        for r in c["rows"]:
+            side = r.get("side") or ("wd" if str(r["id"]).startswith("d") else "wspr")
+            base = doc["base_wspr"] if side == "wspr" else doc["base_wd"]
+            row = {k: v for k, v in {**base, **r}.items() if k != "side"}
+            (w if side == "wspr" else d).append(row)
+        return w, d
+
+    def build(self, db, w, d, days):
+        out = [f"CREATE DATABASE {db};"] + params(db=db)
+        out += build_file("wspr.silver", "ddl.sql") + build_file("wspr.wsprdaemon_silver", "ddl.sql")
+        out += build_file(self.table, "ddl.sql")
+        out += [insert(db, "silver", {"spot_id": r["id"], **{k: v for k, v in r.items() if k != "id"}}) for r in w]
+        out += [insert(db, "wsprdaemon_silver", {k: v for k, v in r.items() if k != "id"}) for r in d]
+        out += params(db=db, silver_db=db, wd_db=db, day_from=days[0], day_to=days[-1])
+        return out + build_file(self.table, "build.sql")
+
+    def sql(self, tag, db, doc, c):
+        w, d = self.sides(doc, c)
+        days = sorted(str(r.get("timestamp") or r.get("time"))[:10] for r in w + d)
+        out = self.build(db, w, d, days)
+        runs = [("link", db)]
+        if c.get("shuffled"):
+            out += self.build(f"{db}_r", w[::-1], d[::-1], days)
+            runs.append(("link_r", f"{db}_r"))
+        for kind, x in runs:
+            out.append(f"SELECT {lit(tag)} AS case_tag, {lit(kind)} AS kind, * FROM {x}.wsprdaemon_link FORMAT JSONEachRow;")
+        out.append(f"SELECT {lit(tag)} AS case_tag, 'view' AS kind, spot_id FROM {db}.silver WHERE in_reporting_view FORMAT JSONEachRow;")
+        out.append(f"SELECT {lit(tag)} AS case_tag, 'done' AS marker FORMAT JSONEachRow;")
+        return out
+
+    def key(self, r):
+        return tuple(str(r[k]) for k in self.WD_KEY)
+
+    def check(self, doc, c, got):
+        w, d = self.sides(doc, c)
+        links = {self.key(g): {k: v for k, v in g.items() if k != "kind"} for g in got if g["kind"] == "link"}
+        view = {g["spot_id"] for g in got if g["kind"] == "view"}
+        bad = []
+        # RULE-1's identities: one link row per WsprDaemon row; no spot_id selected twice; a selected
+        # spot_id is a reporting-view row; and, shuffled, the same links by key and value.
+        want = Counter(self.key(r) for r in d)
+        have = Counter(self.key(g) for g in got if g["kind"] == "link")
+        if want != have:
+            bad.append(f"link rows {sorted(have.elements())} for WsprDaemon rows {sorted(want.elements())}")
+        sel = Counter(g["spot_id"] for g in links.values() if g["link"] == "selected")
+        bad += [f"spot_id {k} selected {n} times" for k, n in sel.items() if n > 1]
+        bad += [f"spot_id {k} selected but not in the reporting view" for k in sel if k not in view]
+        if c.get("shuffled"):
+            again = {self.key(g): {k: v for k, v in g.items() if k != "kind"} for g in got if g["kind"] == "link_r"}
+            if Counter(self.key(g) for g in got if g["kind"] == "link_r") != want:
+                bad.append("the shuffled build's link rows are not one per WsprDaemon row")
+            if again != links:
+                bad.append("the shuffled build's links differ")
+        by_label = {r["id"]: r for r in d}
+        for e in c["expect"]:
+            if e["id"] in by_label:
+                g = links.get(self.key(by_label[e["id"]]))
+                for k, v in e.items():
+                    if k == "id":
+                        continue
+                    h = g.get(k, f"<no column {k}>") if g else "<no link row>"
+                    if not close(h, v):
+                        bad.append(f"id {e['id']}: {k} = {h!r}, expected {v!r}")
+            else:
+                h = e["id"] not in sel
+                if not close(h, e["wspr_only"]):
+                    bad.append(f"id {e['id']}: wspr_only = {h!r}, expected {e['wspr_only']!r}")
+        return bad
+
+
+ADAPTERS = [BalloonList(), WsprDaemonSilver(), WsprDaemonNoiseSilver(), WsprSilver(), WsprDaemonLink()]
 
 
 def all_cases():
@@ -508,7 +597,7 @@ def compare(path):
     for m in bad:
         print(m)
     if NOT_CHECKED:
-        print("not checked (what they read is not built: gap register, incremental runs, opportunity table, wspr.wsprdaemon_link): "
+        print("not checked (what they read is not built: gap register, incremental runs, opportunity table): "
               + ", ".join(f"{k} {v}" for k, v in sorted(NOT_CHECKED.items())))
     print(f"silver cases: {n} cases, {len(bad)} differences:", "FAIL" if bad else "PASS")
     return 1 if bad else 0

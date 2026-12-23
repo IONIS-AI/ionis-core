@@ -6,6 +6,18 @@ rule changes.
 
 ## Unreleased
 
+wspr.wsprdaemon_link's build SQL and wspr.silver RULE-19 (D4). Patch:
+scripts/silver/wspr.wsprdaemon_link joins wspr.silver's reporting view with wspr.wsprdaemon_silver a
+UTC day at a time (RULE-2, -3), and scripts/silver/wspr.silver/singleton.sql then sets is_singleton
+from the reporting view's one-station receivers and WsprDaemon's unlinked ones. Mode compatibility
+is judged by the 2023-01-16 cut-off, never by mode_ambiguous, which WsprDaemon also sets on a
+decoder mismatch. RULE-19 now says how WsprDaemon's names count: a placeholder (judged upper-cased,
+less anything from its first - or _), or a name wspr.silver flags receiver_multi_field in that hour,
+is no receiver, and a linked row counts only under its WSPR row's mode. `make test` runs the join's
+22 cases (one added: a code 1 decoder mismatch after 2023-01-16), a shuffled build compared with the
+ordered one, and RULE-19's 11 (five added). Every silver build's joins now name ALL, so a session's
+join_default_strictness changes no result.
+
 wspr.silver RULE-6 accepts a receiver suffix of up to 8 characters (D3). Minor: the suffix names a
 station's second receiver (DL6OW-WTM, PE1RDP-KIWI, G0BZB-SWL), and the old limit of 2 rejected 445,194
 of June 2025's spots from 35 real receivers; at 8, June's RULE-6 rejects fall to 5 names and 53,815
