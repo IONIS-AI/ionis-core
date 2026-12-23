@@ -52,6 +52,8 @@ they hold no observations.
 | [`solar.silver`](#solarsilver) | silver | planned |
 | [`solar.iri_lookup`](#solariri_lookup) | gold | active |
 | [`solar.ingest_log`](#solaringest_log) | meta | active |
+| [`station.device`](#stationdevice) | silver | planned |
+| [`station.site`](#stationsite) | silver | planned |
 | [`training.epochs`](#trainingepochs) | meta | retired |
 | [`training.runs`](#trainingruns) | meta | retired |
 | [`validation.dxpedition_contest_paths`](#validationdxpedition_contest_paths) | gold | active |
@@ -3045,6 +3047,147 @@ ReplacingMergeTree, partitioned by `none`, ordered by `(file_path)`.
 
 Not published.
 
+## `station.device`
+
+**Layer:** silver · **Status:** planned · **Changed in:** 6.0.0
+
+The station registry's devices: one row per WsprDaemon receiver at one site, with an opaque code that is never reused. A device is a receiver the source names; a site (station.site) is a callsign at a square. They are kept apart: several devices can share a site, and neither is inferred from the other. WSPRnet names no device, so its sites have none. Versioned with station.site. Not built yet.
+
+### Planned (not built yet)
+
+The fix package builds to this:
+
+- about 230 devices: 227 distinct (rx_sign, rx_id) in June 2025's wspr.wsprdaemon_raw, measured 2026-12-23
+
+### Derived from
+
+- Tables: `wspr.wsprdaemon_silver`, `station.site`
+
+**Reproducible:** yes; rebuilt with station.site from the same inputs and the previous registry_version
+
+### Writer
+
+the build that writes station.site, in the same run and registry_version (RULE-1)
+
+### Consumers
+
+| Consumer | Use |
+|---|---|
+| IONIS model training (V28) | per-receiver work (noise, health, DC5's witness) by device code; two devices at one site are never pooled by accident |
+
+### Storage
+
+MergeTree, partitioned by ``, ordered by `(registry_version, device_id)`. 
+
+### Columns
+
+| Column | Type | Unit | Meaning | Values | Empty / zero means | Checked against source |
+|---|---|---|---|---|---|---|
+| `registry_version` | UInt32 |  | the station.site build that wrote the row | 1 and up |  |  |
+| `device_id` | UInt32 |  | the device's opaque code: never reused, never changed (RULE-1) | 1 and up; a separate sequence from site_id |  |  |
+| `site_id` | UInt32 |  | the station.site the device's rows place it at (RULE-1) | a site_id of the same registry_version |  |  |
+| `rx_sign` | String |  | the site name as WsprDaemon serves it, case kept | as wspr.wsprdaemon_silver rx_sign |  |  |
+| `rx_id` | String |  | the receiver id at the site, as served, case kept | as wspr.wsprdaemon_silver rx_id |  |  |
+| `status` | Enum: active, withdrawn |  | withdrawn when the previous version had the device and no evidence remains | active or withdrawn |  |  |
+| `first_seen` | Nullable(DateTime) | UTC | the device's earliest row | a time | withdrawn |  |
+| `last_seen` | Nullable(DateTime) | UTC | the device's latest row | a time | withdrawn |  |
+| `n_days` | UInt32 |  | distinct UTC days with rows | 0 only when withdrawn |  |  |
+| `n_rows` | UInt64 |  | the device's accepted rows | 0 only when withdrawn |  |  |
+
+### Silver rules
+
+| Id | Rule | Covers | Output | Test | Credit | Status |
+|---|---|---|---|---|---|---|
+| RULE-1 | **a device is one WsprDaemon receiver at one site, coded like a site.** A device's key is rx_sign and rx_id as served, case kept (SOURCE-6, SOURCE-20), and the site its rows give: the station.site key of rx_sign, upper-cased, and the square of its locator. Its evidence is the receiver ends station.site RULE-1 accepts from wspr.wsprdaemon_silver; an excluded receiver has no device. Two receivers of one site (KIWI_0 and KIWI_1 under W7WKR) are two devices with one site_id; KIWI_0 and kiwi_0 are two devices, since rx_id is kept as served; a receiver whose rows move to a second square is a second device at the second site, with its own dates. WSPRnet names no device, so its rows place a site and no device, and a site is never inferred from devices or a device from a site. device_id is a sequence of its own, assigned as station.site RULE-4 assigns site_id: the previous version's keys keep theirs, new keys take the next ids in order of first_seen, then rx_sign, rx_id and site_id bytewise, never freed, withdrawn when the evidence is gone. A device's counts are its own rows, never its site's | wspr.wsprdaemon_raw SOURCE-6, wspr.wsprdaemon_raw SOURCE-20 | column | fixtures: KIWI_0 and KIWI_1 at one site are two devices, one site_id; KIWI_0 and kiwi_0 two devices; a receiver at a second square a second device and site; a WSPRnet receiver a site and no device; a device in the previous version keeps its id |  | settled |
+
+### Freshness
+
+- **Expected lag:** as station.site
+- **Check:** written in the same build and registry_version as station.site
+
+### Reconciliation
+
+- Against **wspr.wsprdaemon_silver:** every accepted receiver end belongs to exactly one device (station.site RULE-1's exclusions aside); every device's site_id is a site of the same version; every device_id of the previous version is in the new one
+
+### Published
+
+Not published: codes stay internal.
+
+## `station.site`
+
+**Layer:** silver · **Status:** planned · **Changed in:** 6.0.0
+
+The lab-wide station registry's sites: one row per callsign at one 4-character square, with an opaque code that is never reused, the locators its evidence gave, its dates and how far it can be trusted as a fixed place. It records evidence and never guesses: no callsign is merged with another, and any learned alias resolution is the training run's, inside its folds (M2). Versioned: every build writes a new registry_version. WSPR and WsprDaemon only for now; RBN, PSK Reporter and contest are added with their builds. Not built yet.
+
+### Planned (not built yet)
+
+The fix package builds to this:
+
+- about 143,000 sites from June 2025's bronze (distinct callsign and square at either end, before silver's rejects), measured 2026-12-23
+- a new database, station: cross-source, so neither wspr nor data_mgmt; its DDL and grants are on the build list
+
+### Derived from
+
+- Tables: `wspr.silver`, `wspr.wsprdaemon_silver`, `wspr.bronze`, `wspr.wsprdaemon_raw`
+
+**Reproducible:** yes; rebuilt from the silver tables' accepted rows, their bronze locators and the previous registry_version (RULE-4)
+
+### Writer
+
+the curation program that builds the silver tables, after wspr.silver and wspr.wsprdaemon_silver and before their codes are written (RULE-4)
+
+### Consumers
+
+| Consumer | Use |
+|---|---|
+| wspr.silver | tx_code and rx_code are the site_id of each end's key |
+| station.device | a device belongs to one site |
+| IONIS model training (V28) | per-station work by code, never by callsign; DC5 finds a witness's site by its silver rows' rx_code, never by callsign, and recomputes status in its folds (RULE-3); the extract names the registry_version |
+
+### Storage
+
+MergeTree, partitioned by ``, ordered by `(registry_version, site_id)`. 
+
+### Columns
+
+| Column | Type | Unit | Meaning | Values | Empty / zero means | Checked against source |
+|---|---|---|---|---|---|---|
+| `registry_version` | UInt32 |  | the build that wrote the row, one more than the last (RULE-4) | 1 and up |  |  |
+| `built_at` | DateTime | UTC | when that build ran | a time |  |  |
+| `site_id` | UInt32 |  | the site's opaque code: never reused, never changed (RULE-4) | 1 and up |  |  |
+| `callsign` | String |  | the callsign as reported, upper-case, every suffix kept (RULE-2) | passes the silver table's own callsign rule |  |  |
+| `square` | FixedString(4) |  | the 4-character square: with callsign, the site's key (RULE-2) | Maidenhead square, AA00 to RR99 |  |  |
+| `locator` | String |  | the longest locator the evidence gave, where they agree; the square where they conflict (RULE-2) | 4 or 6 characters, upper-case |  |  |
+| `locators` | Array(String) |  | every distinct locator the evidence gave, upper-case, sorted (RULE-2) | one or more; empty only when withdrawn |  |  |
+| `status` | Enum: verified, provisional, portable, ambiguous, withdrawn |  | how far the site can be trusted as a fixed place (RULE-3) | one of the five |  |  |
+| `first_seen` | Nullable(DateTime) | UTC | the earliest evidence time | a time | withdrawn: no evidence remains |  |
+| `last_seen` | Nullable(DateTime) | UTC | the latest evidence time | a time | withdrawn |  |
+| `n_days` | UInt32 |  | distinct UTC days with evidence | 0 only when withdrawn |  |  |
+| `n_rows` | UInt64 |  | evidence ends counted (RULE-1) | 0 only when withdrawn |  |  |
+| `sources` | Array(Enum: wspr_tx, wspr_rx, wd_tx, wd_rx) |  | which silver table and end the evidence came from, sorted | one or more; empty only when withdrawn |  |  |
+
+### Silver rules
+
+| Id | Rule | Covers | Output | Test | Credit | Status |
+|---|---|---|---|---|---|---|
+| RULE-1 | **evidence is an accepted silver row's station at one end.** Each accepted row of wspr.silver and wspr.wsprdaemon_silver gives two ends: its transmitter (tx_call) and its receiver (rx_call, or rx_sign). The locator is bronze's as reported (ADR 0006), null bytes stripped and upper-cased: wspr.bronze's grid and reporter_grid by spot_id, and wspr.wsprdaemon_raw's tx_loc and rx_loc by bronze's key (time, rx_sign, rx_id, tx_sign, wd_band), never its hashed id. A row silver rejected is no evidence at either end, so a missing, short, 8-character or invalid locator never arrives: silver's own locator rules reject the row. An end is excluded, and counted by reason, when it is no station: a placeholder_receiver or receiver_multi_field receiver, or a transmitter named on RULE-15's placeholder list (SOURCE-22, wspr.silver RULE-15 and RULE-16); the receiver of a row with rx_grid_from_tx, whose subsquare is the transmitter's (SOURCE-19); or a WsprDaemon transmitter with tx_hashed (wspr.wsprdaemon_raw SOURCE-19), a callsign from a hash that can collide, and the transmitter of a WSPR row wspr.wsprdaemon_link pairs with it. The other end of such a row still counts. Every other end is evidence for the site its callsign and square name (RULE-2). The key is the link to the site's rows: no list of rows is stored | wspr.bronze SOURCE-22, wspr.bronze SOURCE-19, wspr.wsprdaemon_raw SOURCE-19 | reject | fixtures: N0CALL and a receiver_multi_field receiver give no site; an rx_grid_from_tx receiver is excluded and its transmitter kept; a hashed WsprDaemon transmitter is excluded; a row silver rejected (empty or 8-character locator) is no evidence; an ordinary receiver is |  | settled |
+| RULE-2 | **a site is one callsign at one square, never merged with another.** The key is the callsign as reported, upper-cased with every suffix kept, and the locator's first four characters: K1ABC, K1ABC/P and W7WKR-2 are three sites, and k1abc is K1ABC. The key is never the full locator, so a subsquare seen later never changes a site or its code. locators lists the distinct locators the evidence gave. They agree when each is a prefix of the longest (FN42 and FN42AB): locator is then the longest. They conflict when two 6-character ones differ (FN42AB and FN42CD): locator is the square and the site is ambiguous (RULE-3); nothing is resolved. A callsign at a second square is a second site with its own dates, however it got there. No callsign is joined to another: a base call and its suffixed forms, a WsprDaemon site name and the name WSPRnet shows (wspr.wsprdaemon_raw SOURCE-20), or several names reporting from one site (wspr.bronze SOURCE-23), stay apart. Learning that two sites are one station is the training run's, fitted inside its folds (M2), so no alias can cross a held-out split. first_seen, last_seen, n_days, n_rows and sources summarise the site's evidence | wspr.wsprdaemon_raw SOURCE-20, wspr.bronze SOURCE-23 | column | fixtures: FN42 and FN42ab are one site, locator FN42AB; FN42AB and FN42CD one site, locator FN42; K1ABC and K1ABC/P two sites; k1abc is K1ABC; K1ABC at FN42 then EM12 two sites with their own dates; WsprDaemon's w7wkr-2 and WSPRnet's W7WKR two sites |  | settled |
+| RULE-3 | **status is a fixed rule of counts; a common location is never promoted.** status says how far a site can be trusted as a fixed place; DC5's witness test is its reader. ambiguous: the locators conflict (RULE-2). portable: the callsign ends in /P, /M, /MM or /AM. verified: neither, and evidence on 7 or more distinct UTC days. provisional: every other site with evidence. withdrawn: the previous registry_version had the site and no evidence remains (RULE-4). The first that applies wins: withdrawn, ambiguous, portable, verified, provisional. Status follows the evidence and can change either way between versions; the code never does. Being a callsign's most-seen square verifies nothing: a second square seen on 7 days is verified as well, so a station that moved, or keeps two homes, has two verified sites, and one seen on 6 days is provisional. A verified site is a square, never a point, and a 6-character locator is as reported, not proven: wspr.live gave whole days of wrong receiver subsquares (wspr.bronze SOURCE-19). Status and counts are registry-wide: DC5 recomputes them by this rule from its training fold's evidence, found by the key, so no held-out day verifies a witness (M2) | wspr.bronze SOURCE-19 | column | fixtures: 7 days gives verified, 6 days provisional; K1ABC/P on 30 days portable; conflicting subsquares ambiguous; a second square on 7 days verified alongside the first |  | settled |
+| RULE-4 | **codes are append-only, never reused; every build is a new version.** A build reads the previous registry_version. A key it holds keeps its site_id. New keys take the next ids after the greatest ever issued, in order of first_seen, then callsign, then square, compared bytewise. An id is never freed or issued twice: a key whose evidence is gone keeps its row, status withdrawn, counts 0, NULL dates and locator its square, and returns under the same id if evidence comes back. Each build writes every site under a new registry_version, one more than the last, with built_at. Since a key's code never changes, the tx_code and rx_code a silver table holds are the same in every version; an extract still names the version it read, for status and counts. Rebuilding from the same silver inputs and the same previous version gives identical rows whatever the input order, and building twice in a row changes only registry_version and built_at. Settling-window rebuilds (D13), such as a day completed after a partial download (wspr.bronze OURS-6), move first_seen and the counts, never a code. Versions are kept: a build from empty issues other codes, so it is never done once codes are used | wspr.bronze OURS-6 | column | fixtures: a key in the previous version keeps its id; new keys after the greatest id, by first_seen then callsign; a site with no evidence left is withdrawn under its id and returns under it; an empty registry starts at 1; check: a rebuild from shuffled inputs and the same previous version is identical but for registry_version and built_at |  | settled |
+
+### Freshness
+
+- **Expected lag:** as the silver tables: built after each of their runs
+- **Check:** the latest registry_version is built from the silver tables' current rows (RULE-4)
+
+### Reconciliation
+
+- Against **wspr.silver and wspr.wsprdaemon_silver:** every accepted end is evidence for exactly one site or counted as excluded by reason (RULE-1); per site, n_rows equals the accepted ends with its key; every site_id of the previous version is in the new one
+
+### Published
+
+Not published: codes stay internal; callsigns stay with the build.
+
 ## `training.epochs`
 
 **Layer:** meta · **Status:** retired · **Changed in:** 1.0.0
@@ -4549,9 +4692,9 @@ The fix package builds to this:
 
 ### Derived from
 
-- Tables: `wspr.bronze`, `wspr.balloon_list`, `WsprDaemon's silver spots (the singleton flag only)`
+- Tables: `wspr.bronze`, `wspr.balloon_list`, `WsprDaemon's silver spots (the singleton flag only)`, `station.site`
 
-**Reproducible:** yes; rebuilt from wspr.bronze, a frozen version of the balloon list (RULE-8), and WsprDaemon's silver spots for the singleton flag only (RULE-19)
+**Reproducible:** yes; rebuilt from wspr.bronze, a frozen version of the balloon list (RULE-8), and WsprDaemon's silver spots for the singleton flag only (RULE-19); tx_code and rx_code are written after, from station.site, so they reproduce only with its kept registry history (its RULE-4)
 
 ### Writer
 
@@ -4582,8 +4725,8 @@ one curation program, built to these rules, from bronze only
 | `decoder_generation` | Nullable(String) |  | decoder generation from version and mode, by the decoder-generation mapping (D22) | a generation, or unknown | NULL until the mapping is built; then never NULL: unknown is explicit |  |
 | `tx_call` | String |  | transmitting station | passes RULE-7 and RULE-8 |  |  |
 | `rx_call` | String |  | receiving station, -N suffix kept | passes RULE-6 |  |  |
-| `tx_code` | Nullable(UInt32) |  | stable station code for the transmitter (D17) | a code | NULL until D17; a placeholder or receiver_multi_field name never gets one |  |
-| `rx_code` | Nullable(UInt32) |  | stable station code for the receiver (D17) | a code | NULL until D17, and always for placeholder_receiver or receiver_multi_field rows |  |
+| `tx_code` | Nullable(UInt32) |  | the transmitter's station.site site_id, by its callsign and square (D17) | a code | NULL until D17; a placeholder or receiver_multi_field name never gets one |  |
+| `rx_code` | Nullable(UInt32) |  | the receiver's station.site site_id, by its callsign and square (D17) | a code | NULL until D17, and always for placeholder_receiver, receiver_multi_field or rx_grid_from_tx rows, which are no evidence for a site (station.site RULE-1) |  |
 | `tx_grid` | FixedString(4) |  | transmitter's 4-character square, upper-case (RULE-9) | Maidenhead square, AA00 to RR99 |  |  |
 | `rx_grid` | FixedString(4) |  | receiver's 4-character square, upper-case (RULE-9) | Maidenhead square, AA00 to RR99 |  |  |
 | `rx_grid_from_tx` | Bool |  | wspr.live gave the transmitter's 6-character locator as the receiver's (RULE-12, wspr.bronze SOURCE-19) | true or false |  |  |

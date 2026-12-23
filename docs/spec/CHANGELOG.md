@@ -6,6 +6,17 @@ rule changes.
 
 ## Unreleased
 
+The station registry, specified (D17). Minor: two planned tables in a new database, station.
+station.site is one row per callsign at one 4-character square, the callsign as reported with every
+suffix kept; station.device one row per WsprDaemon receiver at a site. Both are evidence, never
+guesses: no callsign is merged with another, conflicting subsquares make a site ambiguous rather than
+resolved, a common location is never promoted, and any learned alias is the training run's, inside its
+folds. Codes are append-only, never reused, withdrawn rather than freed; every build is a new
+registry_version, and a rebuild from shuffled inputs is identical. Status is a fixed rule: verified
+on 7 or more distinct days, portable for /P, /M, /MM and /AM, provisional otherwise. WSPR and
+WsprDaemon only; RBN, PSK Reporter and contest are added with their builds. wspr.silver's tx_code and
+rx_code now name station.site.
+
 Path geometry and solar features, specified (D2). Minor: docs/spec/GEOMETRY.md gives every feature
 from first principles, with unit, range, the paths it isn't defined for and the tolerance an
 implementation must meet: distance, initial bearing, the great-circle midpoint (never the average of the

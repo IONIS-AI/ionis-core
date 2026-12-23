@@ -1,0 +1,137 @@
+# Table spec: station.site (planned). Format: docs/spec/README.md.
+# Requirements: D17 (station codes) of the silver plan, with the conditions of its open question (b);
+# M2 (learned selection stays inside folds); ADR 0006 (silver squares, bronze locators).
+
+table: station.site
+layer: silver
+status: planned
+changed_in: 6.0.0
+summary: >-
+  The lab-wide station registry's sites: one row per callsign at one 4-character square, with an
+  opaque code that is never reused, the locators its evidence gave, its dates and how far it can be
+  trusted as a fixed place. It records evidence and never guesses: no callsign is merged with
+  another, and any learned alias resolution is the training run's, inside its folds (M2).
+  Versioned: every build writes a new registry_version. WSPR and WsprDaemon only for now; RBN, PSK
+  Reporter and contest are added with their builds. Not built yet.
+
+derived_from:
+  tables: [wspr.silver, wspr.wsprdaemon_silver, wspr.bronze, wspr.wsprdaemon_raw]
+  reproducible: "yes; rebuilt from the silver tables' accepted rows, their bronze locators and the previous registry_version (RULE-4)"
+
+writer:
+  target: "the curation program that builds the silver tables, after wspr.silver and wspr.wsprdaemon_silver and before their codes are written (RULE-4)"
+  today: []
+
+consumers:
+  - {name: wspr.silver, use: "tx_code and rx_code are the site_id of each end's key"}
+  - {name: station.device, use: "a device belongs to one site"}
+  - {name: IONIS model training (V28), use: "per-station work by code, never by callsign; DC5 finds a witness's site by its silver rows' rx_code, never by callsign, and recomputes status in its folds (RULE-3); the extract names the registry_version"}
+
+planned:
+  - "about 143,000 sites from June 2025's bronze (distinct callsign and square at either end, before silver's rejects), measured 2026-12-23"
+  - "a new database, station: cross-source, so neither wspr nor data_mgmt; its DDL and grants are on the build list"
+
+storage: {engine: MergeTree, order_by: [registry_version, site_id]}
+
+columns:
+  registry_version: {type: UInt32, meaning: "the build that wrote the row, one more than the last (RULE-4)", values: "1 and up"}
+  built_at: {type: DateTime, unit: UTC, meaning: "when that build ran", values: a time}
+  site_id: {type: UInt32, meaning: "the site's opaque code: never reused, never changed (RULE-4)", values: "1 and up"}
+  callsign: {type: String, meaning: "the callsign as reported, upper-case, every suffix kept (RULE-2)", values: "passes the silver table's own callsign rule"}
+  square: {type: FixedString(4), meaning: "the 4-character square: with callsign, the site's key (RULE-2)", values: "Maidenhead square, AA00 to RR99"}
+  locator: {type: String, meaning: "the longest locator the evidence gave, where they agree; the square where they conflict (RULE-2)", values: "4 or 6 characters, upper-case"}
+  locators: {type: "Array(String)", meaning: "every distinct locator the evidence gave, upper-case, sorted (RULE-2)", values: "one or more; empty only when withdrawn"}
+  status: {type: "Enum: verified, provisional, portable, ambiguous, withdrawn", meaning: "how far the site can be trusted as a fixed place (RULE-3)", values: one of the five}
+  first_seen: {type: "Nullable(DateTime)", unit: UTC, meaning: "the earliest evidence time", values: a time, empty_means: "withdrawn: no evidence remains"}
+  last_seen: {type: "Nullable(DateTime)", unit: UTC, meaning: "the latest evidence time", values: a time, empty_means: "withdrawn"}
+  n_days: {type: UInt32, meaning: "distinct UTC days with evidence", values: "0 only when withdrawn"}
+  n_rows: {type: UInt64, meaning: "evidence ends counted (RULE-1)", values: "0 only when withdrawn"}
+  sources: {type: "Array(Enum: wspr_tx, wspr_rx, wd_tx, wd_rx)", meaning: "which silver table and end the evidence came from, sorted", values: "one or more; empty only when withdrawn"}
+
+defects:
+  ours: []
+  source: []
+
+rules:
+  - id: RULE-1
+    title: evidence is an accepted silver row's station at one end
+    covers: [wspr.bronze SOURCE-22, wspr.bronze SOURCE-19, wspr.wsprdaemon_raw SOURCE-19]
+    output: reject
+    detail: >-
+      Each accepted row of wspr.silver and wspr.wsprdaemon_silver gives two ends: its transmitter
+      (tx_call) and its receiver (rx_call, or rx_sign). The locator is bronze's as reported (ADR
+      0006), null bytes stripped and upper-cased: wspr.bronze's grid and reporter_grid by spot_id, and
+      wspr.wsprdaemon_raw's tx_loc and rx_loc by bronze's key (time, rx_sign, rx_id, tx_sign, wd_band),
+      never its hashed id. A row silver rejected is no evidence at either end, so a missing,
+      short, 8-character or invalid locator never arrives: silver's own locator rules reject the row.
+      An end is excluded, and counted by reason, when it is no station: a placeholder_receiver or
+      receiver_multi_field receiver, or a transmitter named on RULE-15's placeholder list (SOURCE-22,
+      wspr.silver RULE-15 and RULE-16); the
+      receiver of a row with rx_grid_from_tx, whose subsquare is the transmitter's (SOURCE-19); or a WsprDaemon transmitter with tx_hashed (wspr.wsprdaemon_raw SOURCE-19), a callsign from a
+      hash that can collide, and the transmitter of a WSPR row wspr.wsprdaemon_link pairs with it. The other end of
+      such a row still counts. Every other end is evidence for the site its callsign and square name
+      (RULE-2). The key is the link to the site's rows: no list of rows is stored
+    test: "fixtures: N0CALL and a receiver_multi_field receiver give no site; an rx_grid_from_tx receiver is excluded and its transmitter kept; a hashed WsprDaemon transmitter is excluded; a row silver rejected (empty or 8-character locator) is no evidence; an ordinary receiver is"
+    status: settled
+  - id: RULE-2
+    title: a site is one callsign at one square, never merged with another
+    covers: [wspr.wsprdaemon_raw SOURCE-20, wspr.bronze SOURCE-23]
+    output: column
+    sets: [callsign, square, locator, locators]
+    detail: >-
+      The key is the callsign as reported, upper-cased with every suffix kept, and the locator's first
+      four characters: K1ABC, K1ABC/P and W7WKR-2 are three sites, and k1abc is K1ABC. The key is never
+      the full locator, so a subsquare seen later never changes a site or its code. locators lists the
+      distinct locators the evidence gave. They agree when each is a prefix of the longest (FN42 and
+      FN42AB): locator is then the longest. They conflict when two 6-character ones differ (FN42AB and
+      FN42CD): locator is the square and the site is ambiguous (RULE-3); nothing is resolved. A
+      callsign at a second square is a second site with its own dates, however it got there. No callsign is joined to another: a base
+      call and its suffixed forms, a WsprDaemon site name and the name WSPRnet shows (wspr.wsprdaemon_raw SOURCE-20), or several names reporting from one site (wspr.bronze SOURCE-23), stay apart.
+      Learning that two sites are one station is the training run's, fitted inside its folds (M2), so
+      no alias can cross a held-out split. first_seen, last_seen, n_days, n_rows and sources summarise
+      the site's evidence
+    test: "fixtures: FN42 and FN42ab are one site, locator FN42AB; FN42AB and FN42CD one site, locator FN42; K1ABC and K1ABC/P two sites; k1abc is K1ABC; K1ABC at FN42 then EM12 two sites with their own dates; WsprDaemon's w7wkr-2 and WSPRnet's W7WKR two sites"
+    status: settled
+  - id: RULE-3
+    title: status is a fixed rule of counts; a common location is never promoted
+    covers: [wspr.bronze SOURCE-19]
+    output: column
+    sets: [status]
+    detail: >-
+      status says how far a site can be trusted as a fixed place; DC5's witness test is its reader.
+      ambiguous: the locators conflict (RULE-2). portable: the callsign ends in /P, /M, /MM or /AM.
+      verified: neither, and evidence on 7 or more distinct UTC days. provisional: every other site
+      with evidence. withdrawn: the previous registry_version had the site and no evidence remains
+      (RULE-4). The first that applies wins: withdrawn, ambiguous, portable, verified, provisional. Status follows the evidence and can change either way between versions; the code never
+      does. Being a callsign's most-seen square verifies nothing: a second square seen on 7 days is
+      verified as well, so a station that moved, or keeps two homes, has two verified sites, and one
+      seen on 6 days is provisional. A verified site is a square, never a point, and a 6-character locator is as reported, not proven: wspr.live gave whole days of wrong receiver subsquares (wspr.bronze SOURCE-19). Status and counts are registry-wide: DC5 recomputes them by this rule from its training
+      fold's evidence, found by the key, so no held-out day verifies a witness (M2)
+    test: "fixtures: 7 days gives verified, 6 days provisional; K1ABC/P on 30 days portable; conflicting subsquares ambiguous; a second square on 7 days verified alongside the first"
+    status: settled
+  - id: RULE-4
+    title: codes are append-only, never reused; every build is a new version
+    covers: [wspr.bronze OURS-6]
+    output: column
+    sets: [site_id, status]
+    detail: >-
+      A build reads the previous registry_version. A key it holds keeps its site_id. New keys take the
+      next ids after the greatest ever issued, in order of first_seen, then callsign, then square,
+      compared bytewise. An id is never freed or issued twice: a key whose evidence is gone keeps its
+      row, status withdrawn, counts 0, NULL dates and locator its square, and returns under the same id if evidence comes
+      back.  Each build writes every site under a new
+      registry_version, one more than the last, with built_at. Since a key's code never changes, the
+      tx_code and rx_code a silver table holds are the same in every version; an extract still names
+      the version it read, for status and counts. Rebuilding from the same silver inputs and the same
+      previous version gives identical rows whatever the input order, and building twice in a row
+      changes only registry_version and built_at. Settling-window rebuilds (D13), such as a day
+      completed after a partial download (wspr.bronze OURS-6), move first_seen and the counts, never a
+      code. Versions are kept: a build from empty issues other codes, so it is never done once codes are used
+    test: "fixtures: a key in the previous version keeps its id; new keys after the greatest id, by first_seen then callsign; a site with no evidence left is withdrawn under its id and returns under it; an empty registry starts at 1; check: a rebuild from shuffled inputs and the same previous version is identical but for registry_version and built_at"
+    status: settled
+
+freshness: {expected_lag: "as the silver tables: built after each of their runs", check: "the latest registry_version is built from the silver tables' current rows (RULE-4)"}
+reconciliation:
+  - {against: "wspr.silver and wspr.wsprdaemon_silver", how: "every accepted end is evidence for exactly one site or counted as excluded by reason (RULE-1); per site, n_rows equals the accepted ends with its key; every site_id of the previous version is in the new one"}
+published:
+  none_directly: "Not published: codes stay internal; callsigns stay with the build."

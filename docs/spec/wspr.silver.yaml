@@ -16,10 +16,11 @@ summary: >-
   unknown) are the opportunity table's, never rows here.
 
 derived_from:
-  tables: [wspr.bronze, wspr.balloon_list, "WsprDaemon's silver spots (the singleton flag only)"]
+  tables: [wspr.bronze, wspr.balloon_list, "WsprDaemon's silver spots (the singleton flag only)", station.site]
   reproducible: >-
     yes; rebuilt from wspr.bronze, a frozen version of the balloon list (RULE-8), and WsprDaemon's
-    silver spots for the singleton flag only (RULE-19)
+    silver spots for the singleton flag only (RULE-19); tx_code and rx_code are written after, from
+    station.site, so they reproduce only with its kept registry history (its RULE-4)
 
 writer:
   target: one curation program, built to these rules, from bronze only
@@ -49,8 +50,8 @@ columns:
   decoder_generation: {type: "Nullable(String)", meaning: "decoder generation from version and mode, by the decoder-generation mapping (D22)", values: "a generation, or unknown", empty_means: "NULL until the mapping is built; then never NULL: unknown is explicit"}
   tx_call: {type: String, meaning: transmitting station, values: "passes RULE-7 and RULE-8"}
   rx_call: {type: String, meaning: "receiving station, -N suffix kept", values: "passes RULE-6"}
-  tx_code: {type: "Nullable(UInt32)", meaning: "stable station code for the transmitter (D17)", values: a code, empty_means: "NULL until D17; a placeholder or receiver_multi_field name never gets one"}
-  rx_code: {type: "Nullable(UInt32)", meaning: "stable station code for the receiver (D17)", values: a code, empty_means: "NULL until D17, and always for placeholder_receiver or receiver_multi_field rows"}
+  tx_code: {type: "Nullable(UInt32)", meaning: "the transmitter's station.site site_id, by its callsign and square (D17)", values: a code, empty_means: "NULL until D17; a placeholder or receiver_multi_field name never gets one"}
+  rx_code: {type: "Nullable(UInt32)", meaning: "the receiver's station.site site_id, by its callsign and square (D17)", values: a code, empty_means: "NULL until D17, and always for placeholder_receiver, receiver_multi_field or rx_grid_from_tx rows, which are no evidence for a site (station.site RULE-1)"}
   tx_grid: {type: FixedString(4), meaning: "transmitter's 4-character square, upper-case (RULE-9)", values: "Maidenhead square, AA00 to RR99"}
   rx_grid: {type: FixedString(4), meaning: "receiver's 4-character square, upper-case (RULE-9)", values: "Maidenhead square, AA00 to RR99"}
   rx_grid_from_tx: {type: Bool, meaning: "wspr.live gave the transmitter's 6-character locator as the receiver's (RULE-12, wspr.bronze SOURCE-19)", values: true or false}
