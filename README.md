@@ -76,6 +76,8 @@ DDL                               Creates
 52-wsprdaemon.sql                 wspr: wsprdaemon_raw, wsprdaemon_ingest_log, wsprdaemon_noise
 53-wsprdaemon_azimuth_float.sql   alters wspr.wsprdaemon_raw
 54-solar_asof_versions.sql        solar: kp_versions, sfi_versions, ssn_versions, kp_noaa_versions, hp30_bronze, hp30_versions
+55-source_daily.sql              data_mgmt: source_daily, source_daily_refresh
+56-geometry_functions.sql         (functions): ionis_geo_* — the silver path geometry and solar features (docs/spec/GEOMETRY.md)
 ```
 
 The table above lists `src/*.sql`. `scripts/verify_schema_complete.sh` checks the DDL against the

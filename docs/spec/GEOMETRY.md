@@ -5,6 +5,9 @@ two 4-character squares (ADR 0006) and the observation's UTC time: wspr.silver R
 rbn.silver, pskr.silver and contest.silver. One definition, one shared function. The known answers are in
 `tests/geometry.cases.yaml`. `geometry.py` is a reference that reproduces them
 (`python3 docs/spec/geometry.py --check`), and an independent implementation must reproduce them too.
+The silver build's implementation is `src/56-geometry_functions.sql` (the `ionis_geo_` SQL functions),
+checked against the known answers and against `geometry.py` on 10,000 random paths by
+`scripts/silver-checks/geometry_check.sh` in `make test`.
 Nothing here is taken from earlier code: V22 averaged the two latitudes and longitudes for its midpoint,
 which put DN13 to PM95's midpoint in the Atlantic.
 
