@@ -9,9 +9,9 @@
 -- precision, time basis and evidence merge into one interval, so the intervals tile the lifetime with no
 -- overlap by construction. A feed ends at the cutoff or at the end of the days built, whichever is
 -- earlier, and before that at the end of its last day, the latest of the last day it holds rows for, the
--- last its load log records and the last measured from a kept file (wspr: wspr.ingest_log and
--- wspr_day_check; WsprDaemon: wspr.wsprdaemon_ingest_log and wd_kept_files), so a file fetched and never
--- loaded is inside the lifetime and partial (the spec's lifetimes). A day day_status.sql didn't measure is partial, never
+-- last its load log records and, for WsprDaemon, the last kept file (wspr: wspr.ingest_log; WsprDaemon:
+-- wspr.wsprdaemon_ingest_log and wd_kept_files), so a file fetched and never loaded is inside the
+-- lifetime and partial (the spec's lifetimes). A day day_status.sql didn't measure is partial, never
 -- observed. rbn, pskr_legacy, pskr_capture and dscovr (RULE-4 to -7), and RULE-8's recorded windows, none
 -- of them a WSPR feed's, are not built here.
 DROP TABLE IF EXISTS {db:Identifier}.gap_units;
@@ -31,7 +31,7 @@ CREATE TABLE {db:Identifier}.gap_units
 ENGINE = MergeTree
 ORDER BY (feed, substream, start);
 
--- ── wspr (RULE-2): the feed by hour, the per-day record, and minutes 0-9 ─────────────────────────
+-- ── wspr (RULE-2): the feed by hour, and minutes 0-9 ────────────────────────────────────────────
 INSERT INTO {db:Identifier}.gap_units
 WITH
     toStartOfHour({cutoff:DateTime}) AS cut,
@@ -40,8 +40,7 @@ WITH
           toDateTime(greatest(
               toDate((SELECT max(timestamp) FROM {src:Identifier}.bronze WHERE timestamp < cut), 'UTC'),
               (SELECT max(toDate(replaceAll(substring(file_path, 1, 10), '/', '-'))) FROM {src:Identifier}.ingest_log
-               WHERE match(file_path, '^[0-9]{4}/[0-9]{2}/[0-9]{2}\\.jsonl\\.gz$')),
-              (SELECT max(day) FROM {db:Identifier}.wspr_day_check)), 'UTC') + INTERVAL 1 DAY) AS life_end
+               WHERE match(file_path, '^[0-9]{4}/[0-9]{2}/[0-9]{2}\\.jsonl\\.gz$'))), 'UTC') + INTERVAL 1 DAY) AS life_end
 SELECT 'wspr', '', h, h + 3600,
        multiIf(partial, 'partial', n > 0, 'observed', 'gap'),
        if(partial, 'day', 'hour'), 'spot time',
@@ -71,31 +70,6 @@ FROM
 )
 SETTINGS join_use_nulls = 0;
 
--- 'reconciliation': one interval per whole UTC day from 2008-03-11 to the feed's end, observed or partial
-INSERT INTO {db:Identifier}.gap_units
-WITH
-    toStartOfHour({cutoff:DateTime}) AS cut,
-    greatest(toDateTime('2008-03-11 00:00:00', 'UTC'), toDateTime({day_from:Date}, 'UTC')) AS life_start,
-    toStartOfDay(least(cut, toDateTime({day_to:Date}, 'UTC') + INTERVAL 1 DAY,
-          toDateTime(greatest(
-              toDate((SELECT max(timestamp) FROM {src:Identifier}.bronze WHERE timestamp < cut), 'UTC'),
-              (SELECT max(toDate(replaceAll(substring(file_path, 1, 10), '/', '-'))) FROM {src:Identifier}.ingest_log
-               WHERE match(file_path, '^[0-9]{4}/[0-9]{2}/[0-9]{2}\\.jsonl\\.gz$')),
-              (SELECT max(day) FROM {db:Identifier}.wspr_day_check)), 'UTC') + INTERVAL 1 DAY)) AS life_end
-SELECT 'wspr', 'reconciliation', d, d + 86400,
-       if(ds.st = 'observed', 'observed', 'partial'), 'day', 'spot time',
-       multiIf(ds.st = 'observed', '', ds.st = '', 'not reconciled', ds.rs),
-       if(ds.st = '', 'no day status', ds.ev)
-FROM
-(
-    SELECT toDateTime(arrayJoin(range(toUInt32(life_start), toUInt32(greatest(life_end, life_start)), 86400)), 'UTC') AS d
-) AS d
-ALL LEFT JOIN
-(
-    SELECT day, toString(state) AS st, toString(reason) AS rs, evidence AS ev FROM {db:Identifier}.wspr_day_status FINAL
-) AS ds ON ds.day = toDate(d.d, 'UTC')
-SETTINGS join_use_nulls = 0;
-
 -- 'minutes 0-9' (D8): minutes 0 to 9 of each hour of the months WSPRnet depleted, 2023-10 to 2025-05 but
 -- 2025-01 (wspr.bronze SOURCE-1), are partial, for wspr.silver's readers; every other minute is observed
 INSERT INTO {db:Identifier}.gap_units
@@ -106,8 +80,7 @@ WITH
           toDateTime(greatest(
               toDate((SELECT max(timestamp) FROM {src:Identifier}.bronze WHERE timestamp < cut), 'UTC'),
               (SELECT max(toDate(replaceAll(substring(file_path, 1, 10), '/', '-'))) FROM {src:Identifier}.ingest_log
-               WHERE match(file_path, '^[0-9]{4}/[0-9]{2}/[0-9]{2}\\.jsonl\\.gz$')),
-              (SELECT max(day) FROM {db:Identifier}.wspr_day_check)), 'UTC') + INTERVAL 1 DAY) AS life_end
+               WHERE match(file_path, '^[0-9]{4}/[0-9]{2}/[0-9]{2}\\.jsonl\\.gz$'))), 'UTC') + INTERVAL 1 DAY) AS life_end
 SELECT 'wspr', 'minutes 0-9', u.1, u.2, u.3, 'minute', 'spot time', u.4, u.5
 FROM
 (
@@ -196,7 +169,7 @@ FROM
 )
 SETTINGS join_use_nulls = 0;
 
--- ── merge contiguous units into intervals, but the per-day record ─────────────────────────────────────
+-- ── merge contiguous units into intervals ─────────────────────────────────────────────────────────
 INSERT INTO {db:Identifier}.gap_register
 SELECT {build_id:UInt32}, feed, substream, s, e, state,
        -- day precision only between UTC midnights; an interval the lifetime or the cutoff clips is by hour
@@ -214,9 +187,7 @@ FROM
                (lagInFrame(end) OVER w != start OR lagInFrame(state) OVER w != state
                 OR lagInFrame(reason) OVER w != reason OR lagInFrame(precision) OVER w != precision
                 OR lagInFrame(time_basis) OVER w != time_basis OR lagInFrame(evidence) OVER w != evidence
-                OR row_number() OVER w = 1
-                -- 'reconciliation' is one interval per day (RULE-2): its days never merge
-                OR substream = 'reconciliation') AS new
+                OR row_number() OVER w = 1) AS new
         FROM {db:Identifier}.gap_units
         WINDOW w AS (PARTITION BY feed, substream ORDER BY start ROWS BETWEEN UNBOUNDED PRECEDING AND CURRENT ROW)
     )

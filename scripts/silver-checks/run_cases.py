@@ -777,53 +777,9 @@ class GapRegister:
             out.append(insert(db, "wd_kept_files", {"feed": feed, "day": day, "file_path": path,
                                                     "file_size": k.get("file_size", log["file_size"]),
                                                     "footer_rows": k.get("footer_rows", log["rows_read"])}))
-        # WSPR: the per-day record and the snapshot, passing and whole on every day unless the case says otherwise.
-        # The days measured from kept inputs: those bronze holds rows for, and those the case lists.
-        rec = {str(x["day"]): x for x in c.get("reconciliation", [])}
-        measured = sorted({str(r["timestamp"])[:10] for r in bronze} | set(rec))
-        days = f"arrayJoin([{', '.join(f'toDate({lit(d)})' for d in measured)}])" if measured else "arrayJoin(CAST([], 'Array(Date)'))"
-        # The basis: a day takes a wspr.live file from 2025-01-01 on, or where the case gives its snapshot;
-        # before that it is the archive's alone, with no snapshot.
-        live = [d for d in measured if d >= "2025-01-01" or any(k in rec.get(d, {}) for k in ("wspr_live_ids", "pieces"))]
-        archive = [d for d in measured if d not in live]
-        for basis, ds in (("archive and wspr.live", live), ("archive only", archive)):
-            if ds:
-                out.append(f"INSERT INTO {db}.wspr_day_check SELECT arrayJoin([{', '.join(f'toDate({lit(d)})' for d in ds)}]), "
-                           f"{lit(basis)}, true, 0, 0;")
-        days = f"arrayJoin([{', '.join(f'toDate({lit(d)})' for d in live)}])" if live else "arrayJoin(CAST([], 'Array(Date)'))"
-        for d, x in rec.items():
-            ok = x.get("passes", x.get("inputs_match", True))
-            out.append(f"ALTER TABLE {db}.wspr_day_check UPDATE inputs_match = {lit(bool(ok))} WHERE day = '{d}' SETTINGS mutations_sync = 2;")
-        explicit = [d for d, x in rec.items() if "wspr_live_ids" in x]
-        out.append(f"INSERT INTO {db}.wspr_snapshot_ids SELECT toDate(timestamp, 'UTC'), id, 'day', false FROM {db}.bronze"
-                   + (f" WHERE toDate(timestamp, 'UTC') NOT IN ({', '.join(lit(d) for d in explicit)})" if explicit else "") + ";")
-        for d in explicit:
-            x = rec[d]
-            for i in x["wspr_live_ids"]:
-                rej = i == x.get("rejected_archive_copy") and bool(x.get("wspr_live_copy_rejected"))
-                out.append(insert(db, "wspr_snapshot_ids", {"day": d, "id": i, "piece": "day", "copy_rejected": rej}))
-        for d, x in rec.items():
-            for a in x.get("accounted", []):
-                m = re.fullmatch(r"(.+) for id (\d+)", a)
-                if m:
-                    out.append(insert(db, "wspr_accounted", {"day": d, "id": int(m[2]), "defect": m[1]}))
-        taken = str(c.get("snapshot_taken", cut))
-        taken = taken if len(taken) > 10 else taken + " 00:00:00"
-        pieced = [d for d, x in rec.items() if "pieces" in x]
-        for d in pieced:
-            for k, pc in enumerate(rec[d]["pieces"], 1):
-                t0 = datetime.fromisoformat(d) + timedelta(hours=int(pc.get("from", "00:00")[:2]), minutes=int(pc.get("from", "00:00")[3:]))
-                t1 = datetime.fromisoformat(d) + timedelta(hours=int(pc.get("to", "24:00")[:2]), minutes=int(pc.get("to", "24:00")[3:]))
-                outside = sum(1 for t in pc.get("row_times", []) if not t0 <= datetime.fromisoformat(str(t)) < t1)
-                out.append(insert(db, "wspr_snapshot_pieces", {"day": d, "piece": f"piece {k}", "file": "case",
-                                                                "piece_from": str(t0), "piece_to": str(t1),
-                                                                "lines": pc["ids"], "outside": outside,
-                                                                "live_count": pc["wspr_live_count"], "taken": taken}))
-        out.append(f"INSERT INTO {db}.wspr_snapshot_pieces SELECT d.day, 'day', 'case', toDateTime(d.day, 'UTC'), "
-                   f"toDateTime(d.day, 'UTC') + 86400, ifNull(n.n, 0), 0, ifNull(n.n, 0), '{taken}' "
-                   f"FROM (SELECT {days} AS day) AS d LEFT JOIN (SELECT day, count() AS n FROM {db}.wspr_snapshot_ids GROUP BY day) AS n "
-                   f"ON n.day = d.day" + (f" WHERE d.day NOT IN ({', '.join(lit(d) for d in pieced)})" if pieced else "")
-                   + " SETTINGS join_use_nulls = 0;")
+        # WSPR: the days bronze's spec records as short
+        for x in c.get("recorded_days", []):
+            out.append(insert(db, "wspr_recorded_days", {"day": str(x["day"]), "defect": x["defect"]}))
         return out
 
     def sql(self, tag, db, doc, c):
@@ -856,10 +812,6 @@ class GapRegister:
             for g in xs:
                 if g["end"] <= g["start"]:
                     bad.append(f"{k}: an empty interval at {g['start']}")
-                # RULE-2: the per-day record is one interval per whole UTC day
-                if k[2] == "reconciliation" and (g["start"][11:] != "00:00:00" or
-                        datetime.fromisoformat(g["end"]) - datetime.fromisoformat(g["start"]) != timedelta(days=1)):
-                    bad.append(f"{k}: {g['start']}..{g['end']} is not one UTC day")
         if any(e.get("same_in_both_builds") for e in c["expect"]):
             one = sorted(json.dumps({k: v for k, v in g.items() if k != "build_id"}, sort_keys=True) for g in got if g["build_id"] == 1)
             two = sorted(json.dumps({k: v for k, v in g.items() if k != "build_id"}, sort_keys=True) for g in got if g["build_id"] == 2)
