@@ -15,11 +15,15 @@
 #                                        link and is_singleton read its silver. When a table's structure
 #                                        changed, only `rebuild all`: the old table is kept as _prev
 #                                        until it is dropped by hand, after the check
+#   build_production.sh registry         station.site and station.device version 1, from every year
+#                                        (needs years); the evidence and end codes stay in staging
+#   build_production.sh codes [N]        wspr.silver's tx_code and rx_code, every year, N at a time
+#                                        (needs registry); then the registry's staging is dropped
 #   build_production.sh status           what each step and year is
 #
-# The registry (station.site, station.device) and its tx_code and rx_code come after, as their own step:
-# their working tables hold a row per end of every silver row, so they wait for the silver tables and
-# a disk check.
+# The registry's working tables hold a row per end of every silver row (about 35B rows, 7.6 bytes a row
+# on disk, so some 0.6 TB with the end codes): check the disk first. Rebuilding the current year (years)
+# clears its codes until the registry's next version.
 #
 # A year is published only when it reconciles: every bronze row of the year is in silver or its rejects,
 # once, for each table, and every WsprDaemon silver row has its one link row. A year is final only
@@ -40,7 +44,7 @@ set -euo pipefail
 here=$(cd "$(dirname "$0")" && pwd)
 root=$(cd "$here/../.." && pwd)
 # The production databases; another pair (W, DM) builds a scratch copy, for testing the runner
-W=${SILVER_WSPR_DB:-wspr}; DM=${SILVER_DM_DB:-data_mgmt}
+W=${SILVER_WSPR_DB:-wspr}; DM=${SILVER_DM_DB:-data_mgmt}; ST=${SILVER_STATION_DB:-station}
 LIST_VERSION=1
 WD_FIRST_YEAR=2020
 FIRST_DAY=2008-03-11
@@ -85,7 +89,7 @@ window() {
 last_day() { q "SELECT toString(toDate(max(timestamp)) - 1) FROM wspr.bronze"; }   # the last whole day loaded
 
 setup() {
-    q "CREATE DATABASE IF NOT EXISTS $DM"; q "CREATE DATABASE IF NOT EXISTS $W"
+    q "CREATE DATABASE IF NOT EXISTS $DM"; q "CREATE DATABASE IF NOT EXISTS $W"; q "CREATE DATABASE IF NOT EXISTS $ST"
     q "CREATE TABLE IF NOT EXISTS $DM.silver_build_log (
          step LowCardinality(String), year UInt16, status Enum8('published' = 1, 'failed' = 2, 'skipped' = 3),
          rows UInt64, seconds UInt32, note String, at DateTime('UTC') DEFAULT now())
@@ -95,6 +99,7 @@ setup() {
     for f in wspr.balloon_list wspr.wsprdaemon_silver wspr.wsprdaemon_noise_silver wspr.silver wspr.wsprdaemon_link wspr.path_geometry; do
         sqlf "$here/$f/ddl.sql" --param_db=$W
     done
+    sqlf "$here/station.site/ddl.sql" --param_db=$ST
     # CREATE OR REPLACE: the ionis_geo_ functions the silver builds call
     sqlf "$root/src/56-geometry_functions.sql"
 }
@@ -367,6 +372,89 @@ paths() {
     echo "paths: $rows pairs ($((rows - before)) added)"
 }
 
+# ── registry ──────────────────────────────────────────────────────────────────────────────────────────
+REG=silver_build_${W}_registry
+silver_last() { q "SELECT toString(max(toDate(timestamp))) FROM $W.silver"; }
+days() { local d=$1; while [[ ! "$d" > "$2" ]]; do echo "$d"; d=$(date -u -d "$d +1 day" +%F); done; }
+evidence_year() {  # the registry's evidence for one year, a day at a time
+    local y=$1 from=$1-01-01 to=$1-12-31 last d
+    [ "$y" = 2008 ] && from=$FIRST_DAY
+    last=$(silver_last); [[ "$to" > "$last" ]] && to=$last
+    for d in $(days "$from" "$to"); do
+        sqlf "$here/station.site/evidence.sql" --param_db=$REG --param_src=wspr --param_silver_db=$W --param_wd_db=$W \
+            --param_link_db=$W --param_day_from=$d --param_day_to=$d || { echo "evidence $d failed" >&2; exit 255; }
+    done
+}
+registry() {
+    lock registry
+    done_already registry 0 && { echo "registry: already published"; return 0; }
+    local t0=$SECONDS y last ev ec rows built_at
+    fail() { log registry 0 failed 0 $((SECONDS - t0)) "$1" || true; echo "registry: FAILED: $1" >&2; exit 255; }
+    last=$(silver_last)
+    for y in $(seq 2008 "${last:0:4}"); do done_already year "$y" || fail "year $y is not published"; done
+    [ "$(n "SELECT count() FROM $ST.site")" = 0 ] || fail "$ST.site is not empty: version 1 is built once"
+    local free; free=$(n "SELECT free_space FROM system.disks WHERE name = 'default'") || fail "disk"
+    [ "$free" -ge $((1000 * 1024 ** 3)) ] || fail "under 1,000 GiB free: the working tables need some 0.9 TB"
+    dropdb $REG; q "CREATE DATABASE $REG"
+    sqlf "$here/station.site/ddl.sql" --param_db=$REG
+    seq 2008 "${last:0:4}" | xargs -P 4 -I{} "$0" _evidence {} || fail "evidence"
+    # one evidence row per end of every accepted row, then one end code per evidence row
+    ev=$(n "SELECT count() FROM $REG.site_evidence") || fail "count"
+    rows=$(n "SELECT 2 * ((SELECT count() FROM $W.silver) + (SELECT count() FROM $W.wsprdaemon_silver WHERE toDate(time) <= '$last'))") || fail "count"
+    [ "$ev" = "$rows" ] || fail "evidence $ev rows for $rows silver ends"
+    built_at=$(q "SELECT toString(now('UTC'))")
+    sqlf "$here/station.site/build.sql" --param_db=$REG --param_version=1 --param_built_at="$built_at" || fail "build.sql"
+    ec=$(n "SELECT count() FROM $REG.site_end_code") || fail "count"
+    [ "$ec" = "$ev" ] || fail "end codes $ec for $ev evidence rows"
+    # the codes read only the end codes: the evidence and the build's working tables go now, for disk
+    for t in site_evidence site_ends site_new device_new; do q "DROP TABLE IF EXISTS $REG.$t SETTINGS max_table_size_to_drop = 0"; done
+    q "INSERT INTO $ST.site SELECT * FROM $REG.site" || fail "publication"
+    q "INSERT INTO $ST.device SELECT * FROM $REG.device" || fail "publication"
+    log registry 0 published "$(n "SELECT count() FROM $ST.site")" $((SECONDS - t0)) \
+        "version 1, built_at $built_at, $(n "SELECT count() FROM $ST.device") devices, $ev evidence rows, through $last"
+    echo "registry: published version 1 ($(n "SELECT count() FROM $ST.site") sites)"
+}
+
+# ── tx_code and rx_code ───────────────────────────────────────────────────────────────────────────────
+codes_year() {
+    local y=$1 t0=$SECONDS X=silver_build_${W}_codes_$1 from=$1-01-01 to=$1-12-31 last d
+    lock "codes_$y"
+    done_already codes "$y" && { echo "$y codes: already published"; return 0; }
+    fail() { log codes "$y" failed 0 $((SECONDS - t0)) "$1" || true; echo "$y codes: FAILED: $1" >&2; exit 255; }
+    [ "$y" = 2008 ] && from=$FIRST_DAY
+    last=$(silver_last); [[ "$to" > "$last" ]] && to=$last
+    dropdb $X; q "CREATE DATABASE $X"
+    sqlf "$here/wspr.silver/ddl.sql" --param_db=$X
+    q "DROP TABLE $X.silver_rejects"; q "DROP TABLE $X.silver_reupload_uncertain"
+    for d in $(days "$from" "$to"); do
+        sqlf "$here/station.site/codes.sql" --param_db=$X --param_silver_db=$W --param_reg_db=$REG --param_version=1 \
+            --param_day_from=$d --param_day_to=$d || fail "codes $d"
+    done
+    # the coded rows are the old ones but for tx_code and rx_code; rx_code NULL exactly where the
+    # receiver is no one station
+    local Y="toYear(timestamp) = $y" a b bad
+    a=$(q "SELECT count(), sum(cityHash64(formatRow('TSV', * EXCEPT (tx_code, rx_code)))) FROM $X.silver FORMAT TSV")
+    b=$(q "SELECT count(), sum(cityHash64(formatRow('TSV', * EXCEPT (tx_code, rx_code)))) FROM $W.silver WHERE $Y FORMAT TSV")
+    [ -n "$a" ] && [ "$a" = "$b" ] || fail "the coded silver differs from silver beyond tx_code and rx_code"
+    bad=$(n "SELECT countIf((rx_code IS NULL) != (placeholder_receiver OR receiver_multi_field OR rx_grid_from_tx)) FROM $X.silver") || fail "count"
+    [ "$bad" = 0 ] || fail "$bad rows have rx_code NULL where it should be set, or set where it should be NULL"
+    publish silver $X "$y" || fail "publication stopped part-way: rerun the year"
+    log codes "$y" published "$(n "SELECT count() FROM $X.silver")" $((SECONDS - t0)) "registry version 1"
+    dropdb $X
+    echo "$y codes: published"
+}
+codes() {
+    local p=${1:-4} last y
+    done_already registry 0 || { echo "the registry is not published" >&2; exit 1; }
+    last=$(silver_last)
+    seq "${last:0:4}" -1 2008 | xargs -P "$p" -I{} "$0" _codes {} || true
+    for y in $(seq 2008 "${last:0:4}"); do
+        done_already codes "$y" || { echo "$y codes not published: the registry's staging is kept" >&2; exit 1; }
+    done
+    dropdb $REG
+    echo "codes: every year published; the registry's staging dropped"
+}
+
 status() {
     q "SELECT step, year, argMax(status, at) AS status, argMax(rows, at) AS rows, argMax(seconds, at) AS seconds,
               argMax(note, at) AS note FROM $DM.silver_build_log GROUP BY step, year ORDER BY step, year FORMAT PrettyCompactMonoBlock"
@@ -401,6 +489,10 @@ case "${1:-}" in
         done
         exit $rc ;;
     paths) setup; paths ;;
+    registry) setup; registry ;;
+    codes) codes "${2:-4}" ;;
+    _evidence) evidence_year "$2" ;;
+    _codes) codes_year "$2" ;;
     status) status ;;
     *) sed -n '2,10p' "$0" | sed 's/^# \{0,1\}//'; exit 1 ;;
 esac

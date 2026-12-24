@@ -70,4 +70,5 @@ CREATE TABLE IF NOT EXISTS {db:Identifier}.site_end_code
     excluded         LowCardinality(String)
 )
 ENGINE = MergeTree
+PARTITION BY toYYYYMM(time)   -- codes.sql reads one day at a time
 ORDER BY (registry_version, source, role, ref);
