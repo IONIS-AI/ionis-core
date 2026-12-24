@@ -74,4 +74,5 @@ CREATE TABLE IF NOT EXISTS station.site_end_code
     excluded         LowCardinality(String)
 )
 ENGINE = MergeTree
+PARTITION BY toYYYYMM(time)   -- codes.sql reads one day at a time
 ORDER BY (registry_version, source, role, ref);
