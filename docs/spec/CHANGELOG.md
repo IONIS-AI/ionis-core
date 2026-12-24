@@ -6,6 +6,11 @@ rule changes.
 
 ## Unreleased
 
+LAKE: identical refetches. Patch: [IONIS-LAKE-0011] no longer makes a fetch of unchanged bytes a new
+revision. The first fetch holding the bytes dates them, which is how solar versions are dated (first
+seen), and a revision per unchanged poll (about 2,000 a day for solar) would record nothing new. One
+rule for every source.
+
 LAKE: raw revisions with no recorded fetch time, and receipt status. Patch: [IONIS-LAKE-0011] names a
 revision whose fetch time was never recorded `rev=opening-<inventory date>`, so a folder name never
 stands in for a fetch time; [IONIS-LAKE-0010] gives each receipt a `status` (`ok`, `quarantined`,
