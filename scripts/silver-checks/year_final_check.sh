@@ -19,7 +19,7 @@ q "INSERT INTO dm.silver_build_log VALUES
      ('year', 2026, 'published', 1, 1, '', '2026-12-24 20:00:00'),
      ('year', 2025, 'published', 1, 1, '', '2025-12-31 23:00:00'),
      ('year', 2024, 'published', 1, 1, '', '2025-12-01 20:00:00'),
-     ('year', 2023, 'published', 1, 1, '', '2024-04-01 00:00:00'),
+     ('year', 2023, 'published', 1, 1, '', '2024-03-31 00:00:00'),
      ('year', 2021, 'published', 1, 1, '', '2022-03-31 23:59:59'),
      ('year', 2022, 'failed', 0, 1, '', '2025-12-01 20:00:00')"
 bad=0
@@ -28,10 +28,11 @@ expect() {  # year, final (yes or no)
     [ "$got" = "$2" ] || { echo "$1: final $got, expected $2"; bad=1; }
 }
 [ "$(final_from 2026)" = 2027-04-01 ] || { echo "final_from 2026 = $(final_from 2026), expected 2027-04-01"; bad=1; }
+[ "$(final_from 2023)" = 2024-03-31 ] || { echo "final_from 2023 = $(final_from 2023), expected 2024-03-31"; bad=1; }
 expect 2026 no    # published in its own year: still settling, so rebuilt on 2027-01-01
 expect 2025 no    # published on its last day
 expect 2024 yes   # published after 2025-04-01
-expect 2023 yes   # published on the day it became final
+expect 2023 yes   # published the moment it became final (2024 is a leap year: 2024-03-31)
 expect 2022 no    # only a failure
 expect 2021 no    # a second before
 # an empty date stops the check, never reads as "final from 1970"
