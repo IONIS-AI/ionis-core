@@ -57,6 +57,13 @@ every defect that is neither, every rule that covers a defect no spec has, and e
 all three lists are empty before silver is built (D12). Gold and meta tables are out of its scope,
 because silver reads neither.
 
+**The spec's chapters.** Besides these table files, the IONIS Data Spec has three normative chapters:
+[LAKE](LAKE.md) (how data is laid out, identified and committed, from raw to a model's extract),
+[VALIDATION](VALIDATION.md) (how a model is scored against what was actually heard), and
+[GEOMETRY](GEOMETRY.md). Their requirements are numbered (`[IONIS-LAKE-0034]`), and
+[VERIFICATION](VERIFICATION.md) lists each one with the check that proves it and whether it is
+specified, implemented or verified; `make test` fails if that list misses or invents one.
+
 **Path geometry and solar features have one definition,** [GEOMETRY.md](GEOMETRY.md), with its known
 answers in `tests/geometry.cases.yaml`; every silver table that places a path uses it.
 

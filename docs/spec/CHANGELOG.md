@@ -6,6 +6,17 @@ rule changes.
 
 ## Unreleased
 
+The lake and validation chapters (LAKE-SPEC-001). **Major:** a layer rule changes, so this is 7.0.0
+at release. A model now reads only a committed generation: complete, reconciled, verified in the lake,
+its manifest written last ([IONIS-LAKE-0034], -0035). Files become the record dataset by dataset, after
+each is restored from the lake and reconciled (-0071). New: [LAKE](LAKE.md), 37 requirements on layout,
+raw receipts at fetch time, revisions, kept state and the opening inventory, manifests, committing,
+stages, finality, models, publishing and restore; [VALIDATION](VALIDATION.md), 15 on the protocol fixed
+before fitting, the sealed set scored once, what is scored, baselines (VOACAP on held-out paths only,
+run locally) and the loop after release; [VERIFICATION](VERIFICATION.md), each requirement with its
+check and status (3 implemented, 49 specified), kept complete by `docs/spec/verification.py`, now a
+`make test` row. README names the chapters.
+
 station.site and station.device's build SQL, and wspr.silver's tx_code and rx_code (D17). Patch:
 scripts/silver/station.site collects RULE-1's evidence (both ends of every accepted wspr.silver and
 wspr.wsprdaemon_silver row, bronze's locator by spot_id or bronze's key, checked against silver's
