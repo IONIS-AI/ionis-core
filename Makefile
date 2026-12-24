@@ -164,6 +164,9 @@ test: build
 	@# Test 13: src/'s silver DDL is its scripts/silver/<table>/ddl.sql with the production database written in
 	@printf "[TEST] Silver DDL in src/ matches its build SQL... "
 	@python3 scripts/silver/gen_src_ddl.py --check >/dev/null && printf "PASS\n" || { printf "FAIL\n"; exit 1; }
+	@# Test 14: every LAKE and VALIDATION requirement is in the verification matrix once, with honest status
+	@printf "[TEST] Verification matrix covers every requirement... "
+	@python3 docs/spec/verification.py >/dev/null 2>&1 && printf "PASS\n" || { printf "FAIL\n"; exit 1; }
 	@printf "\nAll tests passed.\n"
 
 distclean:
