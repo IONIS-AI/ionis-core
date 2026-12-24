@@ -57,13 +57,19 @@ log() {  # step, year, status, rows, seconds, note
 done_already() {  # step, year[, since]: a failed query stops the run, never read as "published"
     # a publication before the last structure change (migrate) went into the old tables, so doesn't count;
     # since: only a publication at or after it counts
+    [ $# -lt 3 ] || [[ $3 =~ ^20[0-9]{2}-[0-9]{2}-[0-9]{2}$ ]] || { echo "done_already: no date in '${3}'" >&2; exit 255; }
     local c; c=$(n "SELECT count() FROM $DM.silver_build_log WHERE step = '$1' AND year = $2 AND status = 'published'
                     AND ('$1' != 'year' OR at >= (SELECT max(at) FROM $DM.silver_build_log WHERE step = 'migrate'))
                     AND at >= toDateTime('${3:-1970-01-02}', 'UTC')") || exit 255
     [ "$c" != 0 ]
 }
 # the day from which a publication of year y is final: every source day of it is past its settling window
-final_from() { date -u -d "$(( $1 + 1 ))-01-01 +$SETTLE_DAYS days" +%F; }
+# (by ClickHouse, not date -d, which macOS's date lacks)
+final_from() {
+    local d; d=$(q "SELECT toString(toDate('$(( $1 + 1 ))-01-01') + $SETTLE_DAYS)") || return 1
+    [[ $d =~ ^20[0-9]{2}-[0-9]{2}-[0-9]{2}$ ]] || { echo "no final date for $1: '$d'" >&2; return 1; }
+    echo "$d"
+}
 lock() {  # one build of a step or year at a time, per target
     exec 9> "/tmp/silver_build_${W}_$1.lock"
     flock -n 9 || { echo "$1: another build of it is running" >&2; exit 255; }
@@ -174,7 +180,8 @@ year() {
     local y=$1 t0=$SECONDS S=silver_build_${W}_$1 X=silver_build_${W}_$1_s
     lock "$y"
     # a year published after its settling windows is final; any other is rebuilt (its months replace)
-    [ "${REBUILD:-0}" != 1 ] && done_already year "$y" "$(final_from "$y")" && { echo "$y: final"; return 0; }
+    local ff; ff=$(final_from "$y") || exit 255
+    [ "${REBUILD:-0}" != 1 ] && done_already year "$y" "$ff" && { echo "$y: final"; return 0; }
     window || { log year "$y" skipped 0 0 "outside the build window"; echo "$y: outside 16:00-06:00 UTC, not started"; return 0; }
     # exit 255 stops `years` starting more years: a failure is looked at before the rest are built
     fail() { log year "$y" failed 0 $((SECONDS - t0)) "$1" || true; echo "$y: FAILED: $1" >&2; exit 255; }

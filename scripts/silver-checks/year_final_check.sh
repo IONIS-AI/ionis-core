@@ -24,7 +24,7 @@ q "INSERT INTO dm.silver_build_log VALUES
      ('year', 2022, 'failed', 0, 1, '', '2025-12-01 20:00:00')"
 bad=0
 expect() {  # year, final (yes or no)
-    local got=no; done_already year "$1" "$(final_from "$1")" && got=yes
+    local got=no ff; ff=$(final_from "$1"); done_already year "$1" "$ff" && got=yes
     [ "$got" = "$2" ] || { echo "$1: final $got, expected $2"; bad=1; }
 }
 [ "$(final_from 2026)" = 2027-04-01 ] || { echo "final_from 2026 = $(final_from 2026), expected 2027-04-01"; bad=1; }
@@ -34,6 +34,8 @@ expect 2024 yes   # published after 2025-04-01
 expect 2023 yes   # published on the day it became final
 expect 2022 no    # only a failure
 expect 2021 no    # a second before
+# an empty date stops the check, never reads as "final from 1970"
+( done_already year 2026 "" ) 2>/dev/null && { echo "an empty date was accepted"; bad=1; }
 # a structure change after a final publication makes the year unfinished again
 q "INSERT INTO dm.silver_build_log VALUES ('migrate', 0, 'published', 0, 0, '', '2026-01-01 00:00:00')"
 expect 2024 no
