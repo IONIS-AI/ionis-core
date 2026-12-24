@@ -51,7 +51,9 @@ log() {  # step, year, status, rows, seconds, note
        VALUES ('$1', $2, '$3', $4, $5, '$(printf '%s' "$6" | tr -d "'\\\\" | cut -c1-500)')"
 }
 done_already() {  # a failed query stops the run: it is never read as "published"
-    local c; c=$(n "SELECT count() FROM $DM.silver_build_log WHERE step = '$1' AND year = $2 AND status = 'published'") || exit 255
+    # a publication before the last structure change (migrate) went into the old tables, so doesn't count
+    local c; c=$(n "SELECT count() FROM $DM.silver_build_log WHERE step = '$1' AND year = $2 AND status = 'published'
+                    AND ('$1' != 'year' OR at >= (SELECT max(at) FROM $DM.silver_build_log WHERE step = 'migrate'))") || exit 255
     [ "$c" != 0 ]
 }
 lock() {  # one build of a step or year at a time, per target
@@ -276,8 +278,10 @@ year() {
 years() {
     local p=${1:-4} last
     last=$(last_day)
-    seq "${last:0:4}" -1 2008 | WORKER=1 xargs -P "$p" -I{} "$0" year {}
-    paths
+    local rc=0
+    seq "${last:0:4}" -1 2008 | WORKER=1 xargs -P "$p" -I{} "$0" year {} || rc=$?
+    paths   # also after a failed year: the years that did publish need their pairs
+    return $rc
 }
 
 # ── a changed table structure ─────────────────────────────────────────────────────────────────────
@@ -302,8 +306,12 @@ migrate() {  # every: 1 when every year is being rebuilt
     dropdb $D
     [ ${#changed[@]} = 0 ] && return 0
     [ "$every" = 1 ] || { echo "the structure of ${changed[*]} changed: rebuild all" >&2; exit 1; }
+    for t in "${changed[@]}"; do   # every backup name is free before anything is renamed
+        e=$(n "EXISTS TABLE $W.${t}_prev") || exit 255
+        [ "$e" = 0 ] || { echo "$W.${t}_prev exists: a structure change is part-way; look first" >&2; exit 1; }
+    done
+    log migrate 0 published 0 0 "renamed to _prev: ${changed[*]}"
     for t in "${changed[@]}"; do
-        [ "$(n "EXISTS TABLE $W.${t}_prev")" = 0 ] || { echo "$W.${t}_prev exists: a structure change is part-way; look first" >&2; exit 1; }
         q "RENAME TABLE $W.$t TO $W.${t}_prev"
         echo "$W.$t: structure changed; the old table is $W.${t}_prev; drop it once the rebuild is checked"
     done
@@ -349,16 +357,16 @@ case "${1:-}" in
         for y in "$@"; do [[ $y =~ ^20[0-9]{2}$ ]] || { echo "not a year: $y" >&2; exit 1; }; done
         window || { echo "outside 16:00-06:00 UTC: not started" >&2; exit 1; }
         migrate $every
-        t=$(n "SELECT toString(now('UTC'))")
+        t=$(q "SELECT toString(now('UTC'))")
         # a year that fails stops the rest (exit 255); its log row says why
-        printf '%s\n' "$@" | REBUILD=1 WORKER=1 xargs -P 4 -I{} "$0" year {} || { echo "rebuild stopped: $0 status" >&2; exit 1; }
-        paths
+        rc=0; printf '%s\n' "$@" | REBUILD=1 WORKER=1 xargs -P 4 -I{} "$0" year {} || rc=1
+        paths   # also after a failed year: the years that did publish need their pairs
         # every year must have been published by this run (the window can close part-way)
         for y in "$@"; do
-            [ "$(n "SELECT count() FROM $DM.silver_build_log WHERE step = 'year' AND year = $y AND status = 'published' AND at >= '$t'")" != 0 ] \
-                || { echo "$y was not rebuilt: rerun rebuild for it" >&2; ok=1; }
+            c=$(n "SELECT count() FROM $DM.silver_build_log WHERE step = 'year' AND year = $y AND status = 'published' AND at >= '$t'") || exit 255
+            [ "$c" != 0 ] || { echo "$y was not rebuilt: rerun rebuild for it ($0 status)" >&2; rc=1; }
         done
-        exit "${ok:-0}" ;;
+        exit $rc ;;
     paths) setup; paths ;;
     status) status ;;
     *) sed -n '2,10p' "$0" | sed 's/^# \{0,1\}//'; exit 1 ;;
