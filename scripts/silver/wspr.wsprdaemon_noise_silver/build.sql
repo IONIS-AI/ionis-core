@@ -1,9 +1,10 @@
 -- wspr.wsprdaemon_noise_silver's build (docs/spec/wspr.wsprdaemon_noise_silver.yaml), into database
 -- db, for the days from day_from to day_to. Parameters: db; src, the database holding
--- wspr.wsprdaemon_noise and wspr.wsprdaemon_ingest_log.
+-- wspr.wsprdaemon_noise and wspr.wsprdaemon_ingest_log; gap_db and gap_build, the gap register build.
 --
 -- RULE-1 as wspr.wsprdaemon_silver's build applies it: a day is built only when its file reconciles
--- with its latest load record. The gap register's half (D16) is not built yet, so it is not applied.
+-- with its latest load record, and only when the register build gap_build covers it for
+-- wsprdaemon_noise and doesn't mark it partial. A day left out is counted apart by the runner, with its bronze rows.
 
 -- The scratch table's flags inherit LowCardinality from the strings they are computed from; it is dropped below.
 SET allow_suspicious_low_cardinality_types = 1;
@@ -11,12 +12,26 @@ SET allow_suspicious_low_cardinality_types = 1;
 DROP TABLE IF EXISTS {db:Identifier}.wsprdaemon_noise_classified;
 
 CREATE TABLE {db:Identifier}.wsprdaemon_noise_classified ENGINE = MergeTree ORDER BY tuple() AS
-WITH reconciled AS
+WITH
+-- RULE-1, the register's half: the days build gap_build of the register marks observed for wsprdaemon_noise and
+-- and never partial; a day it doesn't cover was never checked, and one it calls a gap had nothing, so
+-- both are left out too
+eligible_days AS
+(
+    SELECT d FROM
+    (
+        SELECT toDate(arrayJoin(range(toUInt32(toDate(start)), toUInt32(toDate(end - 1)) + 1))) AS d, state
+        FROM {gap_db:Identifier}.gap_register
+        WHERE build_id = {gap_build:UInt32} AND feed = 'wsprdaemon_noise' AND substream = ''
+    )
+    GROUP BY d HAVING countIf(state = 'partial') = 0 AND countIf(state = 'observed') > 0
+),
+reconciled AS
 (
     SELECT b.file_path AS file_path
     FROM
     (
-        SELECT file_path, count() AS n, max(ingested_at) AS newest
+        SELECT file_path, any(fetched_day) AS day, count() AS n, max(ingested_at) AS newest
         FROM {src:Identifier}.wsprdaemon_noise
         WHERE fetched_day BETWEEN {day_from:Date} AND {day_to:Date}
         GROUP BY file_path
@@ -28,6 +43,7 @@ WITH reconciled AS
         FROM {src:Identifier}.wsprdaemon_ingest_log FINAL
     ) AS l ON l.file_path = b.file_path
     WHERE b.n = l.rc AND coalesce(l.rr = b.n, false) AND empty(l.rj) AND b.newest <= l.la
+      AND b.day IN (SELECT d FROM eligible_days)
 )
 SELECT
     time, site, receiver, rx_loc, toString(band) AS label, rms_level, c2_level, ov,

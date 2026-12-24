@@ -24,7 +24,7 @@ writer:
   today: []
 
 consumers:
-  - {name: IONIS model training (V28), use: "SFI, Kp and Hp30 as of each observation, the solar wind and X-ray as hindcast to that time (RULE-1; the extract, E2)"}
+  - {name: IONIS model training (V28), use: "a hindcast (E2's V28 policy): the final values (is_latest) of SFI, Kp, Hp30, the solar wind and X-ray at each observation's time, from one frozen snapshot of this table (RULE-1)"}
   - {name: signature builds, use: "solar conditions per signature"}
   - {name: gold solar tables, use: "the published solar datasets and ham-stats.com's figures, built from here (solar.dscovr OURS-4)"}
 

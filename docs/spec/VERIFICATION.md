@@ -29,12 +29,12 @@ exist yet.
 | IONIS-LAKE-0036 | through V28, ClickHouse builds and the lake commits by export | the export runner (to write) | specified |  |
 | IONIS-LAKE-0050 | raw adds revisions only | as IONIS-LAKE-0002 | specified |  |
 | IONIS-LAKE-0051 | bronze accounts for every input, records revisions read | bronze reconciliation per table spec | specified |  |
-| IONIS-LAKE-0052 | silver enforces its prerequisites, gap register by build ID | WsprDaemon RULE-1 cases | specified | WsprDaemon builders do not yet apply the gap register (build.sql:12) |
-| IONIS-LAKE-0053 | no per-row values computed from squares (path_class excepted) | `make test`: silver DDL matches its build SQL; geometry known answers | implemented | ionis-core#112: wspr.silver and wspr.wsprdaemon_silver; pskr, rbn and contest specs follow in the next PR |
+| IONIS-LAKE-0052 | silver enforces its prerequisites, gap register by build ID | WsprDaemon RULE-1 cases | implemented | the year-finality PR: both WsprDaemon builders take the register's build_id and leave out its partial days, counted apart by the runner; RULE-1 case "a day the gap register marks partial is left out" in both |
+| IONIS-LAKE-0053 | no per-row values computed from squares (path_class excepted) | `make test`: silver DDL matches its build SQL; geometry known answers | implemented | ionis-core#112: wspr.silver and wspr.wsprdaemon_silver; the year-finality PR: the pskr, rbn and contest specs (distance_km, is_same_square) |
 | IONIS-LAKE-0054 | the extract computes geometry for unheard pairs | E2 case with a pair absent from path_geometry (to write) | specified |  |
 | IONIS-LAKE-0055 | gold aggregates under Privacy | `specgen.py --check` (privacy statement per published entry) | implemented | the check sees the spec, not the data |
-| IONIS-LAKE-0060 | rebuild what changed, in any year; gap register every run | standing-build test (to write) | specified |  |
-| IONIS-LAKE-0061 | a year is final only after its settling windows | year finality check | specified | drafted with the year-finality PR |
+| IONIS-LAKE-0060 | rebuild what changed, in any year; gap register every run | standing-build test (to write) | specified | in part, by the year-finality PR: the gap register is built every run, and every year not yet final is rebuilt whole; rebuilding only changed days, and reopening a final year, wait for the manifests |
+| IONIS-LAKE-0061 | a year is final only after its settling windows | year finality check | implemented | the year-finality PR: `final_from` and `done_already` in build_production.sh, checked by scripts/silver-checks/year_final_check.sh (`make test`) |
 | IONIS-LAKE-0062 | new rule, list or geometry = full rebuild | runner migrate log | implemented | ionis-core#112 (`migrate` row) |
 | IONIS-LAKE-0070 | independent copy of irreplaceable data, restores tested | restore drill (to write) | specified |  |
 | IONIS-LAKE-0071 | drop a database copy only after a verified restore | per-dataset restore record (to write) | specified |  |

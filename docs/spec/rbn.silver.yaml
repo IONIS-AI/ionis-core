@@ -27,7 +27,7 @@ writer:
 consumers:
   - {name: RBN signature builds (v2), use: "the only input to rbn.signatures"}
   - {name: rbn.dxpedition_paths, use: "its rows: rbn.silver's spots with is_dxpedition set (RULE-8)"}
-  - {name: IONIS model training (V28), use: "spot-level skimmer SNR (E2 Tier B), with geometry where both squares are measured"}
+  - {name: IONIS model training (V28), use: "spot-level skimmer SNR (E2 Tier B), with wspr.path_geometry's geometry where both squares are measured"}
 
 planned:
   - "one row per spot; aggregation happens only in gold"
@@ -53,8 +53,6 @@ columns:
   dx_grid: {type: "Nullable(FixedString(4))", meaning: "the spotted station's square where WSPR measured it (RULE-7)", values: "Maidenhead square, AA00 to RR99", empty_means: "no measured position"}
   dx_grid_share: {type: "Nullable(Float32)", meaning: "wspr.callsign_square top_share for dx_grid", values: "above 0 to 1", empty_means: "dx_grid is NULL, or an NCDXF beacon's published site"}
   is_ncdxf: {type: Bool, meaning: "an NCDXF/IARU beacon spot: spot_type 'NCDXF B' and one of the 18 beacons (RULE-7)", values: true or false}
-  distance_km: {type: "Nullable(UInt32)", unit: km, meaning: "short-path great-circle distance between the square centres (RULE-7)", values: 0 to 20038, empty_means: "a square is missing"}
-  is_same_square: {type: "Nullable(Bool)", meaning: "both stations in one square: groundwave possible (RULE-7)", values: true or false, empty_means: "a square is missing"}
   is_dxpedition: {type: Bool, meaning: "dx_call is a catalogued DXpedition callsign and the spot is inside its window (RULE-8)", values: true or false}
 
 defects:
@@ -131,10 +129,10 @@ rules:
     test: "fixtures: two rows equal on the five fields give one flagged; equal but for snr, none flagged; equal on the five but for speed, the one with the lower speed kept"
     status: settled
   - id: RULE-7
-    title: positions only where measured, and their geometry
+    title: positions only where measured
     covers: [dxpedition.catalog OURS-3, rbn.dxpedition_paths OURS-2]
     output: column
-    sets: [skimmer_grid, skimmer_grid_share, dx_grid, dx_grid_share, distance_km, is_same_square, is_ncdxf]
+    sets: [skimmer_grid, skimmer_grid_share, dx_grid, dx_grid_share, is_ncdxf]
     detail: >-
       A station's square is wspr.callsign_square's grid_4 for the same callsign, with its top_share;
       a skimmer is looked up by its base name, without the '-N' suffix. An NCDXF/IARU beacon is the
@@ -143,9 +141,8 @@ rules:
       'BEACON' spot gets no special position. A callsign WSPR never measured has NULL: no grid is
       invented, never a DXCC entity's or the catalogue's entity grid (dxpedition.catalog OURS-3), never
       a contest log's. A reader judges a station that moved by the share, and by square_count in
-      wspr.callsign_square. distance_km and is_same_square come from the two square centres as
-      wspr.silver RULE-13 computes them, NULL where either square is missing
-    test: "fixtures: a skimmer and station both in wspr.callsign_square get both squares and a distance; KM3T-2 takes KM3T's square; a station WSPR never measured has NULL dx_grid, distance and is_same_square; a DXpedition call never gets the catalogue's grid; an NCDXF B spot of 4X6TU gets KM72 and is_ncdxf; a BEACON spot of 4X6TU gets neither"
+      wspr.callsign_square. Where both squares are present, the path's geometry is wspr.path_geometry's, by the two squares (this table's pairs are added to it when it is built), never a column here (README.md, "Silver stores observations")
+    test: "fixtures: a skimmer and station both in wspr.callsign_square get both squares; KM3T-2 takes KM3T's square; a station WSPR never measured has NULL dx_grid; a DXpedition call never gets the catalogue's grid; an NCDXF B spot of 4X6TU gets KM72 and is_ncdxf; a BEACON spot of 4X6TU gets neither"
     status: settled
   - id: RULE-8
     title: DXpedition spots flagged, and the paths built from silver

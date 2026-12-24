@@ -103,7 +103,7 @@ rules:
       reads every day. The same run recomputes wspr.silver's singleton flags for those days (its
       RULE-19). A new version of the balloon list (RULE-6) reaches every day without any bronze change,
       so it is applied by a full rebuild of this table and wspr.silver together, never an incremental run
-    test: "fixtures: a bronze day replaced by a refetch with one more spot changes silver's day by that spot's key; a day not replaced is unchanged by key and value; a new balloon-list version run incrementally is refused; a day whose load record doesn't reconcile is left out"
+    test: "fixtures: a bronze day replaced by a refetch with one more spot changes silver's day by that spot's key; a day not replaced is unchanged by key and value; a new balloon-list version run incrementally is refused; a day whose load record doesn't reconcile is left out; a day the gap register build marks partial or a gap, or doesn't cover, is left out"
     status: settled
   - id: RULE-2
     title: mode from code by the row's day

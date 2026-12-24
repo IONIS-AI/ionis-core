@@ -62,7 +62,7 @@ rules:
       out and recorded as partial in the gap register, so it is never listening evidence), a day is final
       once loaded unless a -refetch or -refetch -consensus replaces its file (SOURCE-1, SOURCE-2), and
       an incremental run rebuilds every day whose bronze rows, load record or gap-register state changed since the run before
-    test: "fixture: a bronze day replaced by a refetch with one more row changes silver's day by that row; a day not replaced is unchanged"
+    test: "fixtures: a bronze day replaced by a refetch with one more row changes silver's day by that row; a day not replaced is unchanged; a day the gap register build marks partial or a gap, or doesn't cover, is left out"
     status: settled
   - id: RULE-2
     title: band from WsprDaemon's label

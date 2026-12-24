@@ -17,6 +17,22 @@ run locally) and the loop after release; [VERIFICATION](VERIFICATION.md), each r
 check and status (3 implemented, 49 specified), kept complete by `docs/spec/verification.py`, now a
 `make test` row. README names the chapters.
 
+Published is not final (D16). Patch: a past year is final only when it was published after its last
+day plus the longest settling window (90 days, wspr.live), never because the calendar turned, so
+2026 is rebuilt by each run until a run on or after 2027-04-01; `make test` checks it on a build log
+(scripts/silver-checks/year_final_check.sh). The gap register is built again on every run, and both WsprDaemon builders now apply its half of RULE-1:
+a day the register build marks partial is left out and counted apart (IONIS-LAKE-0052). pskr.silver,
+rbn.silver and contest.silver (planned) no longer declare a per-row distance_km (nor rbn.silver is_same_square): their geometry is
+wspr.path_geometry's. solar.silver's V28 consumer reads the hindcast from one frozen snapshot, as E2
+says.
+
+Geometry per pair (D16). Minor: wspr.path_geometry, one row per (tx_grid, rx_grid) with the square
+centres, distance, bearing, vertex and midpoint. wspr.silver drops its 14 geometry and solar columns
+and wspr.wsprdaemon_silver its 11; both keep path_class. The values that depend on the time are
+computed by the extract (E2). README.md's new rule: silver stores observations and flags, never a
+value computed from the squares and the time on every row. wspr.silver RULE-6 accepts a receiver name
+of parts joined by -, _, / or . (11,715,097 spots come back), and RULE-15 reads the name's first part.
+
 station.site and station.device's build SQL, and wspr.silver's tx_code and rx_code (D17). Patch:
 scripts/silver/station.site collects RULE-1's evidence (both ends of every accepted wspr.silver and
 wspr.wsprdaemon_silver row, bronze's locator by spot_id or bronze's key, checked against silver's

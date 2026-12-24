@@ -50,7 +50,6 @@ columns:
   band: {type: Int32, meaning: "IONIS band code, from frequency", values: "an amateur band; 102 to 111 in the collector era"}
   mode: {type: LowCardinality(String), meaning: mode as sent, values: "FT8, FT4, WSPR, CW, JS8 and others"}
   snr: {type: "Nullable(Int8)", unit: dB, meaning: "the report as the receiving software measured it; decoders differ, so never pooled and never read by V28 (RULE-6)", values: -50 to 50, empty_means: "sent as null, or outside -50 to 50"}
-  distance_km: {type: "Nullable(UInt32)", unit: km, meaning: "short-path great-circle distance between the square centres (RULE-5)", values: 0 to 20038, empty_means: "a square is missing"}
   placeholder_receiver: {type: Bool, meaning: "receiver_call is a placeholder or generic name, never a station identity (RULE-7)", values: true or false}
 
 defects:
@@ -123,15 +122,14 @@ rules:
     title: squares only where sent and Maidenhead-shaped; none invented
     covers: [pskr.capture_bronze SOURCE-1, pskr.bronze OURS-1]
     output: column
-    sets: [sender_grid, receiver_grid, distance_km]
+    sets: [sender_grid, receiver_grid]
     detail: >-
       A square is the first four characters of the locator sent, upper-cased, when the locator is
       4 to 10 characters of Maidenhead pairs (SOURCE-1's test); otherwise NULL, and the message is
       kept. A collector-era grid the collector erased (OURS-1) can't be told from one never sent, and
       stays NULL: silver imputes no position, so any square a later reader imputes is that reader's,
-      flagged there as imputed, never here as measured. distance_km is computed from the two square
-      centres as wspr.silver RULE-13 computes it, NULL where either is missing
-    test: "fixtures: 'fn42ab' gives FN42; 'FN4' gives NULL; 'FN42AB12CD' gives FN42; 'ZZ99' gives NULL; a collector row with an empty sender_grid gives NULL and no distance"
+      flagged there as imputed, never here as measured. Where both squares are present, the path's geometry is wspr.path_geometry's, by the two squares (this table's pairs are added to it when it is built), never a column here (README.md, "Silver stores observations")
+    test: "fixtures: 'fn42ab' gives FN42; 'FN4' gives NULL; 'FN42AB12CD' gives FN42; 'ZZ99' gives NULL; a collector row with an empty sender_grid gives NULL"
     status: settled
   - id: RULE-6
     title: the report kept where in range, never used across decoders

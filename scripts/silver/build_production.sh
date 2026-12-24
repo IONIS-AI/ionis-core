@@ -1,7 +1,8 @@
 #!/bin/bash
 # The production build of the WSPR silver tables, from the build SQL in scripts/silver/<table>/.
 #
-#   build_production.sh gap              data_mgmt.gap_register, the whole history
+#   build_production.sh gap              data_mgmt.gap_register, the whole history, built again on every
+#                                        run (a new build_id), since bronze days settle after a build
 #   build_production.sh balloon          wspr.balloon_list version 1, frozen (needs gap)
 #   build_production.sh years [N]        every year, N at a time (default 4), each in its own staging
 #                                        database: wspr.wsprdaemon_silver and _noise_silver (2020 on),
@@ -21,8 +22,10 @@
 # a disk check.
 #
 # A year is published only when it reconciles: every bronze row of the year is in silver or its rejects,
-# once, for each table, and every WsprDaemon silver row has its one link row. The current year is
-# rebuilt on each run; a past year, once published, is final. Then each of the year's
+# once, for each table, and every WsprDaemon silver row has its one link row. A year is final only
+# when it was published after its last day plus the longest settling window (SETTLE_DAYS: wspr.live's
+# 90 days, docs/spec/README.md, "Settling windows"); until then each run rebuilds it, past years
+# included, never final because the calendar turned. Then each of the year's
 # months replaces its partition in the production table, so a rerun replaces, never adds. A year that
 # fails publishes nothing and is logged with the reason: an infrastructure failure (the server, memory)
 # is a rerun of that year; a data failure stops that table until its defect is in the spec with a rule
@@ -41,6 +44,7 @@ W=${SILVER_WSPR_DB:-wspr}; DM=${SILVER_DM_DB:-data_mgmt}
 LIST_VERSION=1
 WD_FIRST_YEAR=2020
 FIRST_DAY=2008-03-11
+SETTLE_DAYS=90   # the longest settling window of the year's sources (wspr.live; WsprDaemon is 8)
 q() { clickhouse-client -q "$1" < /dev/null; }
 n() { local v; v=$(q "$1"); [[ $v =~ ^[0-9]+$ ]] || { echo "query gave '$v': $1" >&2; return 1; }; echo "$v"; }
 sqlf() { local f=$1; shift; clickhouse-client --multiquery "$@" < "$f"; }
@@ -50,11 +54,21 @@ log() {  # step, year, status, rows, seconds, note
     q "INSERT INTO $DM.silver_build_log (step, year, status, rows, seconds, note)
        VALUES ('$1', $2, '$3', $4, $5, '$(printf '%s' "$6" | tr -d "'\\\\" | cut -c1-500)')"
 }
-done_already() {  # a failed query stops the run: it is never read as "published"
-    # a publication before the last structure change (migrate) went into the old tables, so doesn't count
+done_already() {  # step, year[, since]: a failed query stops the run, never read as "published"
+    # a publication before the last structure change (migrate) went into the old tables, so doesn't count;
+    # since: only a publication whose build started (at, less its seconds) at or after it counts
+    [ $# -lt 3 ] || [[ $3 =~ ^20[0-9]{2}-[0-9]{2}-[0-9]{2}$ ]] || { echo "done_already: no date in '${3}'" >&2; exit 255; }
     local c; c=$(n "SELECT count() FROM $DM.silver_build_log WHERE step = '$1' AND year = $2 AND status = 'published'
-                    AND ('$1' != 'year' OR at >= (SELECT max(at) FROM $DM.silver_build_log WHERE step = 'migrate'))") || exit 255
+                    AND ('$1' != 'year' OR at >= (SELECT max(at) FROM $DM.silver_build_log WHERE step = 'migrate'))
+                    AND at - toIntervalSecond(seconds) >= toDateTime('${3:-1970-01-02}', 'UTC')") || exit 255
     [ "$c" != 0 ]
+}
+# the day from which a publication of year y is final: every source day of it is past its settling window
+# (by ClickHouse, not date -d, which macOS's date lacks)
+final_from() {
+    local d; d=$(q "SELECT toString(toDate('$(( $1 + 1 ))-01-01') + $SETTLE_DAYS)") || return 1
+    [[ $d =~ ^20[0-9]{2}-[0-9]{2}-[0-9]{2}$ ]] || { echo "no final date for $1: '$d'" >&2; return 1; }
+    echo "$d"
 }
 lock() {  # one build of a step or year at a time, per target
     exec 9> "/tmp/silver_build_${W}_$1.lock"
@@ -88,7 +102,6 @@ setup() {
 # ── gap register ──────────────────────────────────────────────────────────────────────────────────────
 gap() {
     lock gap
-    done_already gap 0 && { echo "gap register: already published"; return 0; }
     local t0=$SECONDS S=silver_build_${W}_gap cutoff to bid
     cutoff=$(date -u +'%Y-%m-%d %H:00:00'); to=$(date -u -d "$cutoff" +%F)
     dropdb $S; q "CREATE DATABASE $S"
@@ -166,8 +179,9 @@ publish() {
 year() {
     local y=$1 t0=$SECONDS S=silver_build_${W}_$1 X=silver_build_${W}_$1_s
     lock "$y"
-    # a past year, once published, is final; the current year is rebuilt each run (its months replace)
-    [ "${REBUILD:-0}" != 1 ] && [ "$y" -lt "$(date -u +%Y)" ] && done_already year "$y" && { echo "$y: already published"; return 0; }
+    # a year published after its settling windows is final; any other is rebuilt (its months replace)
+    local ff; ff=$(final_from "$y") || exit 255
+    [ "${REBUILD:-0}" != 1 ] && done_already year "$y" "$ff" && { echo "$y: final"; return 0; }
     window || { log year "$y" skipped 0 0 "outside the build window"; echo "$y: outside 16:00-06:00 UTC, not started"; return 0; }
     # exit 255 stops `years` starting more years: a failure is looked at before the rest are built
     fail() { log year "$y" failed 0 $((SECONDS - t0)) "$1" || true; echo "$y: FAILED: $1" >&2; exit 255; }
@@ -186,16 +200,27 @@ year() {
     for f in wspr.silver wspr.wsprdaemon_silver wspr.wsprdaemon_noise_silver wspr.wsprdaemon_link; do sqlf "$here/$f/ddl.sql" --param_db=$S; done
     sqlf "$here/wspr.silver/ddl.sql" --param_db=$X
 
-    # WsprDaemon spots and noise, a month at a time
+    # WsprDaemon spots and noise, a month at a time, against the latest gap register build (RULE-1)
+    local gb=0 el_spots el_noise
+    if [ $wd = 1 ]; then
+        # the register build years and rebuild made for this run (GAP_BUILD), else the latest
+        gb=${GAP_BUILD:-$(gap_build)} || fail "gap register"; [[ $gb =~ ^[0-9]+$ ]] && [ "$gb" -gt 0 ] || fail "the gap register is not built"
+        # the days the builders may build (RULE-1): covered by the register build and never partial; the
+        # rest are left out by the builders and counted apart below
+        elig() { echo "fetched_day IN (SELECT d FROM (SELECT toDate(arrayJoin(range(toUInt32(toDate(start)), toUInt32(toDate(end - 1)) + 1))) AS d, state
+                       FROM $DM.gap_register WHERE build_id = $gb AND feed = '$1' AND substream = '') GROUP BY d HAVING countIf(state = 'partial') = 0 AND countIf(state = 'observed') > 0)"; }
+        el_spots=$(elig wsprdaemon_spots); el_noise=$(elig wsprdaemon_noise)
+    fi
     if [ $wd = 1 ]; then
         local m mf mt
         for m in $(seq -w 1 12); do
             mf=$y-$m-01; mt=$(date -u -d "$mf +1 month -1 day" +%F)
             [[ "$mf" > "$to" ]] && break; [[ "$mt" > "$to" ]] && mt=$to
             sqlf "$here/wspr.wsprdaemon_silver/build.sql" --param_db=$S --param_src=wspr --param_list_db=$W \
-                --param_list_version=$LIST_VERSION --param_day_from=$mf --param_day_to=$mt || fail "wsprdaemon_silver $mf"
+                --param_list_version=$LIST_VERSION --param_day_from=$mf --param_day_to=$mt \
+                --param_gap_db=$DM --param_gap_build=$gb || fail "wsprdaemon_silver $mf"
             sqlf "$here/wspr.wsprdaemon_noise_silver/build.sql" --param_db=$S --param_src=wspr --param_day_from=$mf --param_day_to=$mt \
-                || fail "wsprdaemon_noise_silver $mf"
+                --param_gap_db=$DM --param_gap_build=$gb || fail "wsprdaemon_noise_silver $mf"
         done
     fi
     # wspr.silver, a day at a time
@@ -236,8 +261,9 @@ year() {
     [ -n "$fs" ] && [ "$fs" = "$fx" ] || fail "is_singleton changed more than is_singleton"
     if [ $wd = 1 ]; then
         got=$(n "SELECT (SELECT count() FROM $S.wsprdaemon_silver) + (SELECT count() FROM $S.wsprdaemon_silver_rejects)")
-        want=$(n "SELECT count() FROM wspr.wsprdaemon_raw WHERE $WR")
-        [ "$got" = "$want" ] || fail "wsprdaemon_silver: silver + rejects $got, bronze $want"
+        want=$(n "SELECT count() FROM wspr.wsprdaemon_raw WHERE $WR AND $el_spots")
+        apart_spots=$(n "SELECT count() FROM wspr.wsprdaemon_raw WHERE $WR AND NOT $el_spots")
+        [ "$got" = "$want" ] || fail "wsprdaemon_silver: silver + rejects $got, bronze $want (days the register doesn't clear apart)"
         for m in $(seq -w 1 12); do
             dup=$(n "SELECT count() FROM (SELECT time, rx_sign, rx_id, tx_sign, wd_band FROM (
                        SELECT time, rx_sign, rx_id, tx_sign, wd_band FROM $S.wsprdaemon_silver WHERE toYYYYMM(time) = $y$m
@@ -246,7 +272,8 @@ year() {
             [ "$dup" = 0 ] || fail "wsprdaemon_silver: $dup keys twice in $y-$m"
         done
         got=$(n "SELECT (SELECT count() FROM $S.wsprdaemon_noise_silver) + (SELECT count() FROM $S.wsprdaemon_noise_silver_rejects)")
-        want=$(n "SELECT count() FROM wspr.wsprdaemon_noise WHERE $WR")
+        want=$(n "SELECT count() FROM wspr.wsprdaemon_noise WHERE $WR AND $el_noise")
+        apart_noise=$(n "SELECT count() FROM wspr.wsprdaemon_noise WHERE $WR AND NOT $el_noise")
         [ "$got" = "$want" ] || fail "wsprdaemon_noise_silver: silver + rejects $got, bronze $want"
         got=$(n "SELECT count() FROM $S.wsprdaemon_link"); want=$(n "SELECT count() FROM $S.wsprdaemon_silver")
         [ "$got" = "$want" ] || fail "wsprdaemon_link: $got rows for $want WsprDaemon silver rows"
@@ -270,7 +297,7 @@ year() {
         done
     fi
     local rows; rows=$(n "SELECT count() FROM $X.silver")
-    log year "$y" published "$rows" $((SECONDS - t0)) "days $from..$to, balloon list $LIST_VERSION, $([ $wd = 1 ] && echo 'with WsprDaemon' || echo 'WSPR only')"
+    log year "$y" published "$rows" $((SECONDS - t0)) "days $from..$to, balloon list $LIST_VERSION, $([ $wd = 1 ] && echo "with WsprDaemon (gap register build $gb; days left out: $apart_spots spot rows, $apart_noise noise rows)" || echo 'WSPR only')"
     dropdb $S; dropdb $X
     echo "$y: published ($rows silver rows, $((SECONDS - t0)) s)"
 }
@@ -279,7 +306,8 @@ years() {
     local p=${1:-4} last
     last=$(last_day)
     local rc=0
-    seq "${last:0:4}" -1 2008 | WORKER=1 xargs -P "$p" -I{} "$0" year {} || rc=$?
+    gap; GAP_BUILD=$(gap_build)   # the register at this run's cutoff, the one build every worker reads
+    seq "${last:0:4}" -1 2008 | GAP_BUILD=$GAP_BUILD WORKER=1 xargs -P "$p" -I{} "$0" year {} || rc=$?
     paths   # also after a failed year: the years that did publish need their pairs
     return $rc
 }
@@ -344,11 +372,14 @@ status() {
               argMax(note, at) AS note FROM $DM.silver_build_log GROUP BY step, year ORDER BY step, year FORMAT PrettyCompactMonoBlock"
 }
 
+[ "${BASH_SOURCE[0]}" = "$0" ] || return 0   # sourced (scripts/silver-checks/year_final_check.sh): the functions only
 case "${1:-}" in
     gap) setup; gap ;;
     balloon) setup; balloon ;;
     years) setup; years "${2:-4}" ;;
     year) [[ ${2:-} =~ ^20[0-9]{2}$ ]] || { echo "year YYYY" >&2; exit 1; }
+        # alone, not as a worker of years or rebuild: the register at this run's cutoff, then the year
+        [ "${WORKER:-0}" = 1 ] || { setup; gap; GAP_BUILD=$(gap_build); }
         year "$2"
         [ "${WORKER:-0}" = 1 ] || paths ;;   # years and rebuild run paths once, after all their years
     rebuild) shift; [ $# -gt 0 ] || { echo "rebuild YYYY [YYYY ...] | all" >&2; exit 1; }
@@ -356,10 +387,12 @@ case "${1:-}" in
         every=0; if [ "$1" = all ]; then every=1; l=$(last_day); set -- $(seq "${l:0:4}" -1 2008); fi
         for y in "$@"; do [[ $y =~ ^20[0-9]{2}$ ]] || { echo "not a year: $y" >&2; exit 1; }; done
         window || { echo "outside 16:00-06:00 UTC: not started" >&2; exit 1; }
+        # the register first: a failure here leaves the live tables as they are
+        gap; GAP_BUILD=$(gap_build)   # the register at this run's cutoff, the one build every worker reads
         migrate $every
         t=$(q "SELECT toString(now('UTC'))")
         # a year that fails stops the rest (exit 255); its log row says why
-        rc=0; printf '%s\n' "$@" | REBUILD=1 WORKER=1 xargs -P 4 -I{} "$0" year {} || rc=1
+        rc=0; printf '%s\n' "$@" | GAP_BUILD=$GAP_BUILD REBUILD=1 WORKER=1 xargs -P 4 -I{} "$0" year {} || rc=1
         paths   # also after a failed year: the years that did publish need their pairs
         # every year must have been published by this run (the window can close part-way)
         for y in "$@"; do
