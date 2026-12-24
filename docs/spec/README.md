@@ -60,6 +60,13 @@ because silver reads neither.
 **Path geometry and solar features have one definition,** [GEOMETRY.md](GEOMETRY.md), with its known
 answers in `tests/geometry.cases.yaml`; every silver table that places a path uses it.
 
+**Silver stores observations.** A silver table stores what was observed and its flags. Anything
+computed from the squares and the time is computed at extract time (E2), or kept once in a per-pair
+table (wspr.path_geometry), never stored on every row. A value computed from the squares alone repeats
+on every spot of the path: in wspr.silver the geometry and solar columns were 227.6 GiB of 379.8 GiB
+(2026-12-24). This holds for every source's silver, PSK Reporter's above all, whose bronze grows by
+about 350 GiB a year.
+
 **Silver is one row per observation, never aggregated.** Aggregation happens only in gold
 (signatures). V22's data threw away what the model later needed (power, station identity, the
 listening record); silver keeps it.

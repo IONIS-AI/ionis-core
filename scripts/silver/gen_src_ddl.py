@@ -20,6 +20,7 @@ TABLES = [
     ("wspr.wsprdaemon_noise_silver", "wspr", "63-silver_wsprdaemon_noise.sql"),
     ("wspr.silver", "wspr", "64-silver_wspr.sql"),
     ("wspr.wsprdaemon_link", "wspr", "65-silver_wsprdaemon_link.sql"),
+    ("wspr.path_geometry", "wspr", "67-silver_path_geometry.sql"),
     ("station.site", "station", "66-silver_station.sql"),
 ]
 

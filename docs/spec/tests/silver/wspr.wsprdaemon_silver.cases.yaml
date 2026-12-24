@@ -73,8 +73,8 @@ cases:
   - {rule: RULE-9, name: 13.555 MHz ISM, fires: true, rows: [{band: 9999, band_m: 9999, frequency: 13555400, frequency_mhz: 13.5554}], expect: [{id: 1, rejected_by: RULE-9}]}
   - {rule: RULE-9, name: 40.68 MHz, fires: true, rows: [{band: 9999, band_m: 9999, frequency: 40680400, frequency_mhz: 40.6804}], expect: [{id: 1, rejected_by: RULE-9}]}
   - {rule: RULE-9, name: 20 m, fires: false, rows: [{}], expect: [{id: 1, in_silver: true, band: 107}]}
-  - {rule: RULE-10, name: "served position unknown, geometry from the squares", fires: true, rows: [{rx_lat: -999, rx_lon: -999, tx_lat: -999, tx_lon: -999}], expect: [{id: 1, rx_lat: 42.5, rx_lon: -71.0, tx_lat: 51.5, tx_lon: -1.0, distance_km: 5194, azimuth: 288}]}
-  - {rule: RULE-10, name: served position out of range ignored, fires: true, rows: [{rx_lat: 361.5}], expect: [{id: 1, rx_lat: 42.5, distance_km: 5194}]}
+  - {rule: RULE-10, name: "served position unknown, geometry from the squares", fires: true, rows: [{rx_lat: -999, rx_lon: -999, tx_lat: -999, tx_lon: -999}], expect: [{id: 1, rx_lat: 42.5, rx_lon: -71.0, tx_lat: 51.5, tx_lon: -1.0, distance_km: 5194, azimuth: 288, path_class: short}]}
+  - {rule: RULE-10, name: served position out of range ignored, fires: true, rows: [{rx_lat: 361.5}], expect: [{id: 1, rx_lat: 42.5, distance_km: 5194, path_class: short}]}
   - {rule: RULE-10, name: same square, fires: true, rows: [{tx_loc: FN42ab, rx_loc: FN42cd}], expect: [{id: 1, path_class: same_square, distance_km: 0, azimuth: null}]}
   - {rule: RULE-10, name: served position agreeing with the square, fires: false, rows: [{rx_lat: 42.5, rx_lon: -71.0, tx_lat: 51.5, tx_lon: -1.0}], expect: [{id: 1, distance_km: 5194, path_class: short}]}
   - {rule: RULE-11, name: c2_noise not measured, fires: true, rows: [{c2_noise: -999.0}], expect: [{id: 1, c2_noise: null, rms_noise: -149.0}]}

@@ -1,0 +1,85 @@
+# Table spec: wspr.path_geometry (planned). Format: docs/spec/README.md.
+# Requirements: the silver storage rule (README.md, "Silver stores observations"): a path's geometry is
+# stored once per pair of squares, never on every spot.
+
+table: wspr.path_geometry
+layer: silver
+status: planned
+changed_in: 6.0.0
+summary: >-
+  The geometry of every path between two 4-character squares that a silver spot table holds: one row
+  per (tx_grid, rx_grid) pair, the square centres, the short-path distance and bearing, the vertex
+  and the midpoint. It depends on the two squares alone, so it is kept here once and the spot tables
+  (wspr.silver, wspr.wsprdaemon_silver) keep only the squares and join on them. Values that depend on
+  the time as well (the Sun's elevation at the ends and the midpoint, the midpoint's solar hour and
+  light, high_latitude) are computed by the extract (E2) with the same functions. About 5.5 million
+  pairs (5,481,543 in wspr.silver and wspr.wsprdaemon_silver, measured 2026-12-24).
+
+derived_from:
+  tables: [wspr.silver, wspr.wsprdaemon_silver]
+  reproducible: "yes; a function of the two squares (docs/spec/GEOMETRY.md), whatever source names the pair"
+
+writer:
+  target: "scripts/silver/wspr.path_geometry/build.sql, after the spot tables (scripts/silver/build_production.sh)"
+  today: []
+
+consumers:
+  - {name: IONIS model training (V28), use: "the path features of every spot of the extract (E2), by its two squares"}
+  - {name: "pskr.silver, rbn.silver, contest.silver", use: "their pairs are added here when they are built, so a path has one geometry whichever source reports it"}
+
+planned:
+  - "one row per pair; a run adds the pairs it doesn't hold and never changes a row"
+
+storage: {engine: MergeTree, order_by: [tx_grid, rx_grid], layout_note: "DDL: scripts/silver/wspr.path_geometry/ddl.sql"}
+
+columns:
+  tx_grid: {type: FixedString(4), meaning: "the transmitter's square, as the spot tables hold it", values: "a valid 4-character square"}
+  rx_grid: {type: FixedString(4), meaning: "the receiver's square, as the spot tables hold it", values: "a valid 4-character square"}
+  tx_lat: {type: Float32, unit: degrees, meaning: "centre of tx_grid (RULE-2)", values: "-89.5 to 89.5"}
+  tx_lon: {type: Float32, unit: degrees, meaning: "centre of tx_grid (RULE-2)", values: "-179 to 179"}
+  rx_lat: {type: Float32, unit: degrees, meaning: "centre of rx_grid (RULE-2)", values: "-89.5 to 89.5"}
+  rx_lon: {type: Float32, unit: degrees, meaning: "centre of rx_grid (RULE-2)", values: "-179 to 179"}
+  distance_km: {type: UInt32, unit: km, meaning: "short-path great-circle distance between the square centres (RULE-2)", values: 0 to 20038}
+  azimuth: {type: "Nullable(UInt16)", unit: degrees, meaning: "short-path bearing, transmitter to receiver (RULE-2)", values: 0 to 359, empty_means: "not defined for this path: antipodal centres or the same square (RULE-2)"}
+  vertex_lat: {type: "Nullable(Float32)", unit: degrees, meaning: "the highest latitude the great circle reaches between the two ends (RULE-2)", values: "-90 to 90", empty_means: "antipodal centres (RULE-2)"}
+  mid_lat: {type: "Nullable(Float32)", unit: degrees, meaning: "path midpoint latitude (RULE-2)", values: "-90 to 90", empty_means: "antipodal centres (RULE-2)"}
+  mid_lon: {type: "Nullable(Float32)", unit: degrees, meaning: "path midpoint longitude (RULE-2)", values: "-180 to 180", empty_means: "antipodal centres, or a midpoint at a pole (RULE-2)"}
+
+defects:
+  ours: []
+  source: []
+
+rules:
+  - id: RULE-1
+    title: one row per pair of squares any spot table holds, added and never changed
+    covers: [wspr.bronze SOURCE-8, wspr.wsprdaemon_raw SOURCE-1]
+    output: keep
+    detail: >-
+      Every (tx_grid, rx_grid) pair of wspr.silver and wspr.wsprdaemon_silver has exactly one row,
+      whichever table or how many spots name it. The pair is ordered: tx to rx, so FN42 to IO91 and
+      IO91 to FN42 are two rows. A build adds the pairs the table doesn't hold and leaves every row it
+      holds as it is, since a pair's geometry never changes
+    test: "fixtures: a pair named by both tables has one row; a pair already held keeps its row; the reverse pair is a second row"
+    status: settled
+  - id: RULE-2
+    title: the geometry between the two square centres, by docs/spec/GEOMETRY.md
+    covers: [wspr.bronze SOURCE-8, wspr.bronze SOURCE-9, wspr.bronze SOURCE-10, wspr.wsprdaemon_raw SOURCE-1, wspr.wsprdaemon_raw SOURCE-16]
+    output: column
+    sets: [tx_lat, tx_lon, rx_lat, rx_lon, distance_km, azimuth, vertex_lat, mid_lat, mid_lon]
+    detail: >-
+      From the two square centres by docs/spec/GEOMETRY.md, which gives each value's formula, unit and
+      known answers: the ionis_geo_ functions (src/56-geometry_functions.sql). Served distances,
+      bearings and coordinates are never carried (wspr.bronze SOURCE-8..10, wspr.wsprdaemon_raw
+      SOURCE-1, SOURCE-16). Antipodal centres (FN42 and OE47) give distance_km 20,015 and NULL for
+      azimuth, vertex_lat and the midpoint. The same square gives distance_km 0, azimuth NULL and the
+      square's centre as midpoint. A midpoint at a pole (FN42 and ON42) has mid_lat 90 and mid_lon NULL.
+      Different squares never give distance 0, near a pole included; a bearing that rounds to 360 is 0
+    test: "fixtures: FN31 to ER09 azimuth 0; AR09 to AR19 not distance 0; FN42 to OE47 20,015 and the NULLs; DN13 to PM95 8,353 km, midpoint 53.17, -173.22; QF56 to DM04 across the date line; the same square; FN42 to ON42 the pole; every value reproduces docs/spec/tests/geometry.cases.yaml"
+    credit: "distance between square centres, not points: David Owen G3LRC"
+    status: settled
+
+freshness: {expected_lag: "built after the spot tables, in the same run", check: "every pair of wspr.silver and wspr.wsprdaemon_silver has its row"}
+reconciliation:
+  - {against: "wspr.silver, wspr.wsprdaemon_silver", how: "the table's pairs equal the distinct (tx_grid, rx_grid) pairs of the two tables, each once"}
+published:
+  none_directly: Not published itself.

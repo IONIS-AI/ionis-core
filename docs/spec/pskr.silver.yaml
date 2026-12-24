@@ -1,6 +1,7 @@
 # Table spec: pskr.silver (planned). Format: docs/spec/README.md.
 # Requirements: D21 (pskr.silver, both eras) and M9 (the PSK Reporter rules) of the silver plan, the
 # gap register (D16, its RULE-5 and RULE-6), ADR 0006 (4-character squares) and the V28 data review.
+# Geometry: per pair in wspr.path_geometry, time-dependent features by the extract, never per row (README.md, "Silver stores observations").
 
 table: pskr.silver
 layer: silver
