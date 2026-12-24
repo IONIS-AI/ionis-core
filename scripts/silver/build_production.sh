@@ -400,10 +400,14 @@ registry() {
     # every year through the last whole bronze day is published, and silver reaches it
     local want; want=$(last_day); last=$(silver_last)
     [[ $want =~ ^20[0-9]{2}- ]] || fail "no bronze"
-    for y in $(seq 2008 "${want:0:4}"); do latest_ok year "$y" || fail "year $y is not published, or its last build failed"; done
+    for y in $(seq 2008 "${want:0:4}"); do
+        done_already year "$y" && latest_ok year "$y" || fail "year $y is not published since the migration, or its last build failed"
+    done
+    # no year may be republished while the registry reads them
+    local years_at; years_at=$(q "SELECT toString(max(at)) FROM $DM.silver_build_log WHERE step = 'year' AND status = 'published'") || fail "log"
     [[ ! "$last" < "$want" ]] || fail "silver ends $last, bronze $want"
-    # rows with no published log are an interrupted publication: version 1 was never published, so they go
-    q "TRUNCATE TABLE $ST.site"; q "TRUNCATE TABLE $ST.device"
+    [ "$(n "SELECT count() FROM $ST.site")" = 0 ] && [ "$(n "SELECT count() FROM $ST.device")" = 0 ] \
+        || fail "$ST.site or $ST.device is not empty: version 1 is built once (after an interrupted publication, truncate both by hand)"
     # unpublished staging from a failed run goes before the disk is measured
     dropdb $REG
     local free; free=$(n "SELECT free_space FROM system.disks WHERE name = 'default'") || fail "disk"
@@ -424,6 +428,8 @@ registry() {
     [ "$ec" = "$ev" ] || fail "end codes $ec for $ev evidence rows"
     # the codes read only the end codes: the evidence and the build's working tables go now, for disk
     for t in site_evidence site_ends site_new device_new; do q "DROP TABLE IF EXISTS $REG.$t SETTINGS max_table_size_to_drop = 0"; done
+    [ "$(q "SELECT toString(max(at)) FROM $DM.silver_build_log WHERE step = 'year' AND status = 'published'")" = "$years_at" ] \
+        || fail "a year was republished during the build"
     # a publication that stops part-way is taken back out, so the next run starts clean
     unpublish() { q "TRUNCATE TABLE $ST.site"; q "TRUNCATE TABLE $ST.device"; fail "$1"; }
     q "INSERT INTO $ST.site SELECT * FROM $REG.site" || unpublish "publication"
@@ -441,8 +447,12 @@ codes_year() {
     done_already codes "$y" && { echo "$y codes: already published"; return 0; }
     fail() { log codes "$y" failed 0 $((SECONDS - t0)) "$1" || true; echo "$y codes: FAILED: $1" >&2; exit 255; }
     # the end codes are for silver as the registry read it: a year rebuilt since waits for the next version
+    window || { echo "$y codes: outside 16:00-06:00 UTC, left for the next run"; exit 0; }
     latest_ok year "$y" || fail "the year's last build failed"
-    [[ "$(published_at year "$y")" < "$(published_at registry 0)" ]] || fail "rebuilt after the registry: its codes wait for the registry's next version"
+    local ya ra; ya=$(published_at year "$y") || fail "log"; ra=$(published_at registry 0) || fail "log"
+    [[ $ya =~ ^20[0-9]{2}- && $ra =~ ^20[0-9]{2}- ]] || fail "log times '$ya' '$ra'"
+    # a year rebuilt since waits for the next version; the other years go on
+    [[ "$ya" < "$ra" ]] || { echo "$y codes: rebuilt after the registry, waits for its next version"; exit 0; }
     [ "$y" = 2008 ] && from=$FIRST_DAY
     last=$(silver_last); [[ "$to" > "$last" ]] && to=$last
     dropdb $X; q "CREATE DATABASE $X"
@@ -469,6 +479,8 @@ codes() {
     local p=${1:-4} last y
     done_already registry 0 || { echo "the registry is not published" >&2; exit 1; }
     window || { echo "outside 16:00-06:00 UTC: not started" >&2; exit 1; }
+    # the staging goes only once every year is coded
+    [ "$(n "SELECT count() FROM system.databases WHERE name = '$REG'")" = 1 ] || { echo "codes: already done, the registry's staging dropped"; return 0; }
     # every year the registry covers, from its own end codes, not from silver now
     last=$(q "SELECT toString(max(toDate(time))) FROM $REG.site_end_code") || exit 255
     [[ $last =~ ^20[0-9]{2}- ]] || { echo "the registry's end codes are empty: '$last'" >&2; exit 1; }
