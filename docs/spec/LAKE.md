@@ -72,7 +72,8 @@ build finds changes by source day ([IONIS-LAKE-0040]).
   opening inventory), with the reason.
 - **[IONIS-LAKE-0011]** A refetch is a new sibling `rev=<fetched-UTC>` folder
   (`rev=20261224T081530.123456Z`). Two fetches never share a folder; a resumed transfer completes its
-  own revision, and a new fetch of identical bytes is still a new revision with its own receipt. A file
+  own revision. A fetch whose bytes match the latest revision of the same file adds no revision: the
+  first fetch holding those bytes dates them, and the collector's own log records the later checks. A file
   whose fetch time was never recorded is the revision `rev=opening-<inventory date>`
   (`rev=opening-20261224`): it is as we held it when the lake opened, and the folder name never
   stands in for a fetch time.
