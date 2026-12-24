@@ -97,7 +97,7 @@ decides. Our spot's flags, read from silver after the December 2026 rebuild:
 | `is_reupload` | false | not a copy of a report already uploaded (RULE-17) |
 | `in_reporting_view` | true | the one row kept for this transmission at this receiver (RULE-18) |
 | `is_singleton` | false | other receivers decoded the same transmission too, so it is not resting on one station's word (RULE-19) |
-| `crowding` | 13 | the receiver decoded 13 signals on 20 m in that two-minute cycle: a busy band, which affects what a weak signal can get through (RULE-20) |
+| `crowding` | 13 | the receiver decoded 13 signals on 20 m in that two-minute cycle: a measure of how busy the band was where it listened (RULE-20) |
 | `placeholder_receiver`, `receiver_multi_field` | false, false | the receiver is one identifiable station (RULE-15, RULE-16) |
 | `coverage_unknown` | false | not in the months when WSPRnet's archive lost spots in minutes 0–9 (RULE-14) |
 | `path_class` | short | taken the short way round the globe (RULE-13) |
