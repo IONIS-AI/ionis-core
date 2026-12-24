@@ -1,6 +1,7 @@
 # Table spec: contest.silver. Format: docs/spec/README.md.
 # Requirements: D11 and M9 (the contest rules) of the silver plan, and ADR 0006 (4-character squares).
 # Figures measured on contest.bronze, 2026-12-22, unless a line says otherwise.
+# Geometry: per pair in wspr.path_geometry, time-dependent features by the extract, never per row (README.md, "Silver stores observations").
 
 table: contest.silver
 layer: silver

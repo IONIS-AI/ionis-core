@@ -236,6 +236,19 @@ def geometry_functions():
     return [s + ";" for s in statements((ROOT / "src/56-geometry_functions.sql").read_text())]
 
 
+def path_select(tag, db, table, kind="silver"):
+    """The built rows joined to wspr.path_geometry by their squares, as a consumer reads them: the
+    path table, built from the case's own silver, holds the geometry the rows no longer carry."""
+    return (f"SELECT {lit(tag)} AS case_tag, {lit(kind)} AS kind, s.*, p.* EXCEPT (tx_grid, rx_grid) "
+            f"FROM {table} AS s LEFT JOIN {db}.path_geometry AS p USING (tx_grid, rx_grid) "
+            f"SETTINGS join_use_nulls = 1 FORMAT JSONEachRow;")
+
+
+def path_build(db):
+    return (params(db=db, silver_db=db, wd_db=db) + build_file("wspr.path_geometry", "ddl.sql")
+            + build_file("wspr.path_geometry", "build.sql"))
+
+
 def map_literal(d):
     return "map(" + ", ".join(f"{lit(k)}, {lit(v)}" for k, v in (d or {}).items()) + ")" if d else "map()"
 
@@ -363,8 +376,9 @@ class WsprDaemonSilver(WsprDaemon):
                                             "daily_squares": 0, "total_spots": 0}) for b in balloons]
         out += params(db=db, src=db, list_db=db, list_version=1, day_from=first, day_to=last)
         out += build_file(self.table, "ddl.sql") + build_file(self.table, "build.sql")
-        for kind, t in (("silver", "wsprdaemon_silver"), ("reject", "wsprdaemon_silver_rejects")):
-            out.append(f"SELECT {lit(tag)} AS case_tag, {lit(kind)} AS kind, * FROM {db}.{t} FORMAT JSONEachRow;")
+        out += params(db=db) + build_file("wspr.silver", "ddl.sql") + path_build(db)
+        out.append(path_select(tag, db, f"{db}.wsprdaemon_silver"))
+        out.append(f"SELECT {lit(tag)} AS case_tag, 'reject' AS kind, * FROM {db}.wsprdaemon_silver_rejects FORMAT JSONEachRow;")
         out.append(f"SELECT {lit(tag)} AS case_tag, 'done' AS marker FORMAT JSONEachRow;")
         return out
 
@@ -435,8 +449,9 @@ class WsprSilver:
         out += params(db=db, silver_db=db, wd_db=db, day_from=lo, day_to=hi) + build_file("wspr.wsprdaemon_link", "build.sql")
         out += [f"CREATE DATABASE {db}_s;"] + params(db=f"{db}_s", silver_db=db, wd_db=db, link_db=db, day_from=lo, day_to=hi)
         out += build_file(self.table, "ddl.sql") + build_file(self.table, "singleton.sql")
-        for kind, t in (("silver", f"{db}_s.silver"), ("reject", f"{db}.silver_rejects"),
-                        ("uncertain", f"{db}.silver_reupload_uncertain")):
+        out += path_build(db)
+        out.append(path_select(tag, db, f"{db}_s.silver"))
+        for kind, t in (("reject", f"{db}.silver_rejects"), ("uncertain", f"{db}.silver_reupload_uncertain")):
             out.append(f"SELECT {lit(tag)} AS case_tag, {lit(kind)} AS kind, * FROM {t} FORMAT JSONEachRow;")
         out.append(f"SELECT {lit(tag)} AS case_tag, 'done' AS marker FORMAT JSONEachRow;")
         return out
@@ -481,6 +496,53 @@ class WsprSilver:
                     h = src.get(k, f"<no column {k}>")
                 if not close(h, w):
                     bad.append(f"id {e['id']}: {k} = {h!r}, expected {w!r}")
+        return bad
+
+
+# --- wspr.path_geometry -----------------------------------------------------------------------------
+class PathGeometry:
+    """wspr.path_geometry from the case's squares: `rows` are (tx_grid, rx_grid) pairs in wspr.silver, or
+    in wspr.wsprdaemon_silver with `source: wd`; `held` are pairs the table already has, with the
+    distance_km it holds for them. Each expectation names a row, so its pair, and the columns the pair's
+    row must have, and `rows`, how many rows the pair has."""
+    table = "wspr.path_geometry"
+
+    def sql(self, tag, db, doc, c):
+        out = geometry_functions() + [f"CREATE DATABASE {db};"] + params(db=db)
+        out += build_file("wspr.silver", "ddl.sql") + build_file("wspr.wsprdaemon_silver", "ddl.sql")
+        out += build_file(self.table, "ddl.sql")
+        for r in c.get("held") or []:
+            out.append(insert(db, "path_geometry", {"tx_grid": r["tx_grid"], "rx_grid": r["rx_grid"],
+                                                    "distance_km": r.get("distance_km", 0)}))
+        for r in c["rows"]:
+            t = "wsprdaemon_silver" if r.get("source") == "wd" else "silver"
+            out.append(insert(db, t, {"tx_grid": r["tx_grid"], "rx_grid": r["rx_grid"]}))
+        out += params(db=db, silver_db=db, wd_db=db) + build_file(self.table, "build.sql")
+        out.append(f"SELECT {lit(tag)} AS case_tag, * FROM {db}.path_geometry FORMAT JSONEachRow;")
+        out.append(f"SELECT {lit(tag)} AS case_tag, 'done' AS marker FORMAT JSONEachRow;")
+        return out
+
+    def check(self, doc, c, got):
+        bad = []
+        pairs = {r["id"]: (r["tx_grid"], r["rx_grid"]) for r in c["rows"]}
+        for e in c["expect"]:
+            key = pairs[e["id"]]
+            rs = [g for g in got if (strip(g["tx_grid"]), strip(g["rx_grid"])) == key]
+            for k, w in e.items():
+                if k == "id":
+                    continue
+                if k == "rows":
+                    h = len(rs)
+                elif not rs:
+                    h = "<no row for the pair>"
+                elif k == "distance_km_not":
+                    if rs[0].get("distance_km") == w:
+                        bad.append(f"{key}: distance_km = {w!r}, expected anything else")
+                    continue
+                else:
+                    h = rs[0].get(k, f"<no column {k}>")
+                if not close(h, w):
+                    bad.append(f"{key}: {k} = {h!r}, expected {w!r}")
         return bad
 
 
@@ -839,7 +901,7 @@ class GapRegister:
         return bad
 
 
-ADAPTERS = [BalloonList(), WsprDaemonSilver(), WsprDaemonNoiseSilver(), WsprSilver(), WsprDaemonLink(),
+ADAPTERS = [BalloonList(), WsprDaemonSilver(), WsprDaemonNoiseSilver(), WsprSilver(), PathGeometry(), WsprDaemonLink(),
             StationSite(), StationDevice(), GapRegister()]
 
 

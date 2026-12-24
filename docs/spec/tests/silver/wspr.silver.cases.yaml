@@ -37,9 +37,14 @@ cases:
   - {rule: RULE-6, name: receiver with suffix, fires: false, rows: [{reporter: K1ABC-2}], expect: [{id: 1, in_silver: true}]}
   - {rule: RULE-6, name: a receiver with a long suffix, fires: false, rows: [{reporter: PE1RDP-KIWI}], expect: [{id: 1, in_silver: true, rx_call: PE1RDP-KIWI}]}
   - {rule: RULE-6, name: an 8-character suffix, fires: false, rows: [{reporter: K1ABC-ABCDEFGH}], expect: [{id: 1, in_silver: true}]}
-  - {rule: RULE-6, name: a 9-character suffix, fires: true, rows: [{reporter: K1ABC-ABCDEFGHI}], expect: [{id: 1, rejected_by: RULE-6}]}
-  - {rule: RULE-6, name: two suffixes, fires: true, rows: [{reporter: K1ABC-KI-V}], expect: [{id: 1, rejected_by: RULE-6}]}
-  - {rule: RULE-6, name: an underscore, fires: true, rows: [{reporter: K1ABC_SDR}], expect: [{id: 1, rejected_by: RULE-6}]}
+  - {rule: RULE-6, name: a two-part label, fires: false, rows: [{reporter: PE2BZ-KI-V}], expect: [{id: 1, in_silver: true, rx_call: PE2BZ-KI-V}]}
+  - {rule: RULE-6, name: an underscore label, fires: false, rows: [{reporter: M0JFG_KIWI}], expect: [{id: 1, in_silver: true, rx_call: M0JFG_KIWI}]}
+  - {rule: RULE-6, name: a listener's name, fires: false, rows: [{reporter: SWL-SP-ORO}], expect: [{id: 1, in_silver: true}]}
+  - {rule: RULE-6, name: a dotted site name, fires: false, rows: [{reporter: HAXX.SPACE}], expect: [{id: 1, in_silver: true}]}
+  - {rule: RULE-6, name: a junk character, fires: true, rows: [{reporter: EB$HDM}], expect: [{id: 1, rejected_by: RULE-6}]}
+  - {rule: RULE-6, name: a hash in a label, fires: true, rows: [{reporter: VE6JY-888#1}], expect: [{id: 1, rejected_by: RULE-6}]}
+  - {rule: RULE-6, name: a separator at the end, fires: true, rows: [{reporter: K1ABC_}], expect: [{id: 1, rejected_by: RULE-6}]}
+  - {rule: RULE-6, name: no letter, fires: true, rows: [{reporter: "12345"}], expect: [{id: 1, rejected_by: RULE-6}]}
   - {rule: RULE-7, name: transmitter with a hyphen, fires: true, rows: [{callsign: G3-ABC}], expect: [{id: 1, rejected_by: RULE-7}]}
   - {rule: RULE-7, name: maritime mobile transmitter, fires: false, rows: [{callsign: G3ABC/MM}], expect: [{id: 1, in_silver: true}]}
   - {rule: RULE-8, name: Q telemetry, fires: true, rows: [{callsign: Q12ABC}], expect: [{id: 1, rejected_by: RULE-8}]}
@@ -67,17 +72,11 @@ cases:
   - {rule: RULE-12, name: different subsquares on an affected day, fires: false, rows: [{source: wspr.live refetch, timestamp: "2026-05-15 12:00:00", reporter_grid: JO62qm, grid: JO62qn}], expect: [{id: 1, rx_grid: JO62, rx_grid_from_tx: false}]}
   - {rule: RULE-12, name: the same row from the archive, fires: false, rows: [{source: archive, timestamp: "2026-05-15 12:00:00", reporter_grid: JO62qm, grid: JO62qm}], expect: [{id: 1, rx_grid: JO62, rx_grid_from_tx: false}]}
   - {rule: RULE-12, name: a real self-spot on another date, fires: false, rows: [{source: wspr.live refetch, timestamp: "2026-05-11 12:00:00", reporter_grid: JO62qm, grid: JO62qm}], expect: [{id: 1, rx_grid: JO62, rx_grid_from_tx: false}]}
-  - {rule: RULE-13, name: a bearing that rounds to north (359.7 degrees between square centres), fires: true, rows: [{grid: FN31, reporter_grid: ER09}], expect: [{id: 1, azimuth: 0}]}
   - {rule: RULE-13, name: different squares near the pole are not distance 0, fires: true, rows: [{grid: AR09, reporter_grid: AR19}], expect: [{id: 1, distance_km_not: 0, path_class: short}]}
-  - {rule: RULE-13, name: antipodal square centres, fires: true, rows: [{grid: FN42, reporter_grid: OE47}], expect: [{id: 1, distance_km: 20015, azimuth: null, mid_lat: null, mid_solar_hour: null, high_latitude: null, path_class: short}]}
+  - {rule: RULE-13, name: antipodal square centres, fires: true, rows: [{grid: FN42, reporter_grid: OE47}], expect: [{id: 1, distance_km: 20015, azimuth: null, mid_lat: null, path_class: short}]}
   - {rule: RULE-17, name: a multi-field name is never re-uploads, fires: false, rows: [{id: 5, reporter: K9XYZ, reporter_grid: FN42}, {id: 7, reporter: K9XYZ, reporter_grid: JO62}], expect: [{id: 5, is_reupload: false, receiver_multi_field: true}, {id: 7, is_reupload: false, receiver_multi_field: true}]}
-  - {rule: RULE-13, name: a northern path at high geomagnetic latitude, fires: true, rows: [{grid: KP20, reporter_grid: JP90}], expect: [{id: 1, high_latitude: true}]}
-  - {rule: RULE-13, name: a southern path at high geomagnetic latitude, fires: true, rows: [{grid: QE37, reporter_grid: QC49}], expect: [{id: 1, high_latitude: true}]}
-  - {rule: RULE-13, name: a mid-latitude path, fires: true, rows: [{grid: IO91, reporter_grid: IN80}], expect: [{id: 1, high_latitude: false}]}
-  - {rule: RULE-13, name: long-path midpoint on the great circle, fires: true, rows: [{grid: DN13, reporter_grid: PM95}], expect: [{id: 1, distance_km: 8353, mid_lat: 53.17, mid_lon: -173.22}]}
-  - {rule: RULE-13, name: midpoint across the date line, fires: true, rows: [{grid: QF56, reporter_grid: DM04}], expect: [{id: 1, distance_km: 12033, mid_lat: 0.71, mid_lon: -164.34}]}
   - {rule: RULE-13, name: same square, fires: true, rows: [{grid: FN42, reporter_grid: FN42ab}], expect: [{id: 1, path_class: same_square, distance_km: 0, azimuth: null}]}
-  - {rule: RULE-13, name: midpoint at the North Pole, fires: true, rows: [{grid: FN42, reporter_grid: ON42, band: 106, frequency: 10140100}], expect: [{id: 1, mid_lat: 90, mid_lon: null, mid_solar_hour: null, path_class: short}]}
+  - {rule: RULE-13, name: midpoint at the North Pole, fires: true, rows: [{grid: FN42, reporter_grid: ON42, band: 106, frequency: 10140100}], expect: [{id: 1, mid_lat: 90, mid_lon: null, path_class: short}]}
   - {rule: RULE-13, name: 30 m long path at midpoint noon, fires: true, rows: [{grid: FN42, reporter_grid: IO91, band: 106, frequency: 10140100, timestamp: "2024-06-01 15:00:00"}], expect: [{id: 1, path_class: long_possible}]}
   - {rule: RULE-13, name: the same path at midpoint midnight, fires: false, rows: [{grid: FN42, reporter_grid: IO91, band: 106, frequency: 10140100, timestamp: "2024-06-01 03:00:00"}], expect: [{id: 1, path_class: short}]}
   - {rule: RULE-14, name: minute 4 in a depleted month, fires: true, rows: [{timestamp: "2024-03-05 00:04:00"}], expect: [{id: 1, coverage_unknown: true}]}

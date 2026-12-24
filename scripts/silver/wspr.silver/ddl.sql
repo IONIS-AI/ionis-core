@@ -1,6 +1,8 @@
 -- wspr.silver (docs/spec/wspr.silver.yaml) and its reject records, in database db. Each bronze row of a
 -- built day is in exactly one: the table, or the rejects with the first rule that rejected it.
 -- silver_reupload_uncertain names the rows RULE-17 counts apart: a match involving an MHz row.
+-- A path's geometry is wspr.path_geometry's, by (tx_grid, rx_grid); what depends on the time too is
+-- computed by the extract (docs/spec/README.md, "silver stores observations").
 CREATE TABLE IF NOT EXISTS {db:Identifier}.silver
 (
     spot_id              UInt64,
@@ -19,26 +21,12 @@ CREATE TABLE IF NOT EXISTS {db:Identifier}.silver
     tx_grid              FixedString(4),
     rx_grid              FixedString(4),
     rx_grid_from_tx      Bool,
-    tx_lat               Float32,
-    tx_lon               Float32,
-    rx_lat               Float32,
-    rx_lon               Float32,
     band                 Int32,
     frequency_hz         Nullable(UInt64),
     frequency_precision  Enum8('Hz' = 1, 'MHz' = 2),
     snr                  Int8,
     power_dbm            Int8,
     drift                Int8,
-    distance_km          UInt32,
-    azimuth              Nullable(UInt16),
-    vertex_lat           Nullable(Float32),
-    mid_lat              Nullable(Float32),
-    mid_lon              Nullable(Float32),
-    mid_solar_hour       Nullable(Float32),
-    tx_solar_elevation   Float32,
-    rx_solar_elevation   Float32,
-    mid_solar_elevation  Nullable(Float32),
-    high_latitude        Nullable(Bool),
     path_class           Enum8('same_square' = 1, 'short' = 2, 'long_possible' = 3),
     coverage_unknown     Bool,
     placeholder_receiver Bool,

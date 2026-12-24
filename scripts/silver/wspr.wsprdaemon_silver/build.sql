@@ -121,7 +121,6 @@ INSERT INTO {db:Identifier}.wsprdaemon_silver
 SELECT
     spot_id, time, cycle, code, assumeNotNull(mode), mode_ambiguous, version, tx_sign, wd_band, tx_call, tx_hashed,
     rx_sign, rx_id, tx_grid, rx_grid,
-    ionis_geo_centre_lat(tx_grid), ionis_geo_centre_lon(tx_grid), ionis_geo_centre_lat(rx_grid), ionis_geo_centre_lon(rx_grid),
     iband, frequency, segment, snr, power,
     -- RULE-12 (drift judged by RULE-8 on the served value first)
     if(clean_fst4w AND drift = 0, NULL, drift),
@@ -139,8 +138,7 @@ SELECT
     if(jitter NOT BETWEEN -100 AND 100 OR (clean_fst4w AND jitter = 0), NULL, jitter),
     if(ov_count >= 1000000000, NULL, ov_count),
     if(proxy_upload > 1, NULL, proxy_upload),
-    -- RULE-10: geometry from the squares, as wspr.silver RULE-13
-    distance_km, azimuth, vertex_lat, mid_lat, mid_lon, mid_solar_hour, high_latitude,
+    -- RULE-10: path_class from the squares, as wspr.silver RULE-13; the geometry is wspr.path_geometry's
     multiIf(tx_grid = rx_grid, 'same_square',
             distance_km > 4000 AND iband IN (104, 105, 106, 108) AND coalesce(abs(mid_solar_hour - 12) <= 3, false), 'long_possible',
             'short')
@@ -148,12 +146,7 @@ FROM
 (
     SELECT *, toFixedString(upper(substring(tx_loc, 1, 4)), 4) AS tx_grid, toFixedString(upper(substring(rx_loc, 1, 4)), 4) AS rx_grid,
            ionis_geo_distance_km(tx_grid, rx_grid) AS distance_km,
-           ionis_geo_azimuth(tx_grid, rx_grid) AS azimuth,
-           ionis_geo_vertex_lat(tx_grid, rx_grid) AS vertex_lat,
-           ionis_geo_mid_lat(tx_grid, rx_grid) AS mid_lat,
-           ionis_geo_mid_lon(tx_grid, rx_grid) AS mid_lon,
-           ionis_geo_mid_solar_hour(tx_grid, rx_grid, time) AS mid_solar_hour,
-           ionis_geo_high_latitude(tx_grid, rx_grid, time) AS high_latitude
+           ionis_geo_mid_solar_hour(tx_grid, rx_grid, time) AS mid_solar_hour
     FROM {db:Identifier}.wsprdaemon_classified
     WHERE rule = ''
 );

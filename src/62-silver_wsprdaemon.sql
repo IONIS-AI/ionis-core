@@ -22,10 +22,6 @@ CREATE TABLE IF NOT EXISTS wspr.wsprdaemon_silver
     rx_id          LowCardinality(String),
     tx_grid        FixedString(4),
     rx_grid        FixedString(4),
-    tx_lat         Float32,
-    tx_lon         Float32,
-    rx_lat         Float32,
-    rx_lon         Float32,
     band           Int32,
     frequency_hz   UInt64,
     segment        Enum8('main' = 1, 'eu' = 2),
@@ -45,13 +41,6 @@ CREATE TABLE IF NOT EXISTS wspr.wsprdaemon_silver
     jitter         Nullable(Int16),
     ov_count       Nullable(UInt32),
     proxy_upload   Nullable(UInt8),
-    distance_km    UInt32,
-    azimuth        Nullable(UInt16),
-    vertex_lat     Nullable(Float32),
-    mid_lat        Nullable(Float32),
-    mid_lon        Nullable(Float32),
-    mid_solar_hour Nullable(Float32),
-    high_latitude  Nullable(Bool),
     path_class     Enum8('same_square' = 1, 'short' = 2, 'long_possible' = 3)
 )
 ENGINE = MergeTree

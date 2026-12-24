@@ -28,7 +28,7 @@ writer:
 
 consumers:
   - {name: WSPR signature build (v2), use: "the only input to wspr.signatures_v2"}
-  - {name: IONIS model training (V28), use: "Tier B spots and the WSPR side of the extract (E2)"}
+  - {name: IONIS model training (V28), use: "Tier B spots and the WSPR side of the extract (E2), which joins wspr.path_geometry by the squares and computes the time-dependent features (GEOMETRY.md, where each value lives)"}
   - {name: wspr.wsprdaemon_link, use: "the reporting view (one row per transmission at a receiver name) and its flags"}
   - {name: wspr.transmission_evidence, use: "the reporting view's decodes, by receiver name, as on-air evidence for trials; placeholder and multi-field names excluded"}
   - {name: ham-stats.com, use: "public WSPR figures, instead of bronze"}
@@ -57,26 +57,12 @@ columns:
   tx_grid: {type: FixedString(4), meaning: "transmitter's 4-character square, upper-case (RULE-9)", values: "Maidenhead square, AA00 to RR99"}
   rx_grid: {type: FixedString(4), meaning: "receiver's 4-character square, upper-case (RULE-9)", values: "Maidenhead square, AA00 to RR99"}
   rx_grid_from_tx: {type: Bool, meaning: "wspr.live gave the transmitter's 6-character locator as the receiver's (RULE-12, wspr.bronze SOURCE-19)", values: true or false}
-  tx_lat: {type: Float32, unit: degrees, meaning: "centre of tx_grid", values: "-89.5 to 89.5"}
-  tx_lon: {type: Float32, unit: degrees, meaning: "centre of tx_grid", values: "-179 to 179"}
-  rx_lat: {type: Float32, unit: degrees, meaning: "centre of rx_grid", values: "-89.5 to 89.5"}
-  rx_lon: {type: Float32, unit: degrees, meaning: "centre of rx_grid", values: "-179 to 179"}
   band: {type: Int32, meaning: "IONIS band code (RULE-2)", values: "an amateur-band code, 100 and up"}
   frequency_hz: {type: "Nullable(UInt64)", unit: Hz, meaning: "received frequency, where bronze holds it to the Hz (RULE-2)", values: inside the band, empty_means: "bronze holds it only to the whole MHz (frequency_precision MHz)"}
   frequency_precision: {type: "Enum: Hz, MHz", meaning: "wspr.bronze frequency_precision", values: Hz or MHz}
   snr: {type: Int8, unit: dB in 2500 Hz, meaning: signal-to-noise ratio, values: -50 to +50}
   power_dbm: {type: Int8, unit: dBm, meaning: transmit power as the WSPR message encodes it, values: 0 to 60}
   drift: {type: Int8, unit: Hz per minute, meaning: drift as decoded, values: -4 to +4}
-  distance_km: {type: UInt32, unit: km, meaning: "short-path great-circle distance between the square centres (RULE-13)", values: 0 to 20038}
-  azimuth: {type: "Nullable(UInt16)", unit: degrees, meaning: "short-path bearing, transmitter to receiver (RULE-13)", values: 0 to 359, empty_means: "not defined for this path: antipodal centres, the same square (azimuth) or a midpoint at a pole (mid_lon, mid_solar_hour) (RULE-13)"}
-  vertex_lat: {type: "Nullable(Float32)", unit: degrees, meaning: "the highest latitude the great circle reaches between the two ends", values: "-90 to 90", empty_means: "not defined for this path: antipodal centres, the same square (azimuth) or a midpoint at a pole (mid_lon, mid_solar_hour) (RULE-13)"}
-  mid_lat: {type: "Nullable(Float32)", unit: degrees, meaning: path midpoint latitude, values: "-90 to 90", empty_means: "not defined for this path: antipodal centres, the same square (azimuth) or a midpoint at a pole (mid_lon, mid_solar_hour) (RULE-13)"}
-  mid_lon: {type: "Nullable(Float32)", unit: degrees, meaning: path midpoint longitude, values: "-180 to 180", empty_means: "not defined for this path: antipodal centres, the same square (azimuth) or a midpoint at a pole (mid_lon, mid_solar_hour) (RULE-13)"}
-  mid_solar_hour: {type: "Nullable(Float32)", unit: hours, meaning: "local solar time at the midpoint at timestamp", values: "0 to 24", empty_means: "not defined for this path: antipodal centres, the same square (azimuth) or a midpoint at a pole (mid_lon, mid_solar_hour) (RULE-13)"}
-  tx_solar_elevation: {type: Float32, unit: degrees, meaning: "the Sun's geometric elevation at the transmitter's square centre at timestamp (RULE-13, GEOMETRY.md)", values: "-90 to 90"}
-  rx_solar_elevation: {type: Float32, unit: degrees, meaning: "the Sun's geometric elevation at the receiver's square centre at timestamp (RULE-13)", values: "-90 to 90"}
-  mid_solar_elevation: {type: "Nullable(Float32)", unit: degrees, meaning: "the Sun's geometric elevation at the midpoint at timestamp (RULE-13)", values: "-90 to 90", empty_means: "antipodal centres: no midpoint"}
-  high_latitude: {type: "Nullable(Bool)", meaning: "a hop control point at 55 degrees geomagnetic or above (RULE-13)", values: true or false, empty_means: "not defined for this path: antipodal centres, the same square (azimuth) or a midpoint at a pole (mid_lon, mid_solar_hour) (RULE-13)"}
   path_class: {type: "Enum: same_square, short, long_possible", meaning: "how the spot may have travelled (RULE-13)", values: one of the three}
   coverage_unknown: {type: Bool, meaning: "minute 0-9 in a month WSPRnet under-reported (RULE-14)", values: true or false}
   placeholder_receiver: {type: Bool, meaning: "rx_call is a placeholder or generic name (RULE-15)", values: true or false}
@@ -164,17 +150,21 @@ rules:
     test: "fixtures: WSPR-2 at :03 rejected, at :04 kept; WSPR-15 at :30 kept, at :20 rejected; ambiguous code 1 at :15 kept; unknown mode at :05 kept, at :07 rejected"
     status: settled
   - id: RULE-6
-    title: reject a receiver name that isn't a callsign
+    title: reject a receiver name that is no station's name
     covers: [wspr.bronze SOURCE-2]
     output: reject
     detail: >-
-      reporter, null bytes stripped, must match ^[A-Z0-9/]{3,12}(-[A-Z0-9]{1,8})?$: a callsign base
-      and at most one suffix of up to 8 letters and digits, which names a station's second receiver
-      (DL6OW-WTM, PE1RDP-KIWI, G0BZB-SWL). Until 2026-12 the suffix was at most 2 characters, which
-      rejected 445,194 of June 2025's spots, from 35 real receivers with valid locators; at 8, June's
-      rejects are 5 names and 53,815 spots (two suffixes, PE2BZ-KI-V; an underscore or @; a base under
-      3 characters). Placeholder names are callsign-shaped and pass; RULE-15 flags them
-    test: "fixtures: 'K1ABC-2' kept, 'K1ABC/P' kept, 'PE1RDP-KIWI' kept, 'k1abc' rejected, 'AB' rejected, 'K1ABC-KI-V' rejected, a 9-character suffix rejected, 'K1ABC_SDR' rejected, 'N0CALL' kept (then flagged by RULE-15)"
+      reporter, null bytes stripped, must be 3 to 20 characters of capital letters and digits, with
+      single -, _, / or . separators between them (^[A-Z0-9]+([-_/.][A-Z0-9]+)*$), and hold at least
+      one letter (bronze holds 16 characters, so the 20 never binds). A receiver's name is its identity, whole (PE2BZ-KI-V and PE2BZ-KI-H are two
+      receivers): a callsign with a label for a second receiver (DL6OW-WTM, M0JFG_KIWI, RZ3DVP_2),
+      a listener's name (DL-SWL, SWL-SP-ORO, I1-12387) or a site's (HAXX.SPACE). Rejected: other
+      characters ($, #, &, @, \, brackets, spaces), a separator at an end or two together, no letter,
+      lower case. Until 2026-12 the rule was a callsign base and one suffix of up to 8 characters,
+      which rejected 11,916,014 spots of the whole history from 434 names, most of them real
+      receivers with valid locators (PE2BZ-KI-V alone 6,645,296); under this rule 200,917 spots from
+      200 names. Placeholder names pass; RULE-15 flags them
+    test: "fixtures: 'K1ABC-2' kept, 'K1ABC/P' kept, 'PE1RDP-KIWI' kept, 'K1ABC-KI-V' kept, 'M0JFG_KIWI' kept, 'DL-SWL' kept, 'HAXX.SPACE' kept, 'k1abc' rejected, 'AB' rejected, 'EB$HDM' rejected, 'VE6JY-888#1' rejected, 'K1ABC_' rejected, '12345' rejected, 'N0CALL' kept (then flagged by RULE-15)"
     status: settled
   - id: RULE-7
     title: reject a transmitter name that isn't a callsign
@@ -243,23 +233,24 @@ rules:
     test: "fixtures: a wspr.live row on 2026-05-15 and a wspr.live daily row on 2026-05-22, each with reporter_grid = grid = 'JO62qm', give rx_grid 'JO62' and the flag; the same row from the archive, or on 2026-05-11 (a real self-spot), or with different locators, gives 'JO62' and no flag; the flagged ids equal the predicate on kept rows"
     status: settled
   - id: RULE-13
-    title: geometry recomputed from the locators
+    title: the path class from the squares; the geometry kept per pair, not per spot
     covers: [wspr.bronze SOURCE-8, wspr.bronze SOURCE-9, wspr.bronze SOURCE-10]
     output: column
-    sets: [distance_km, azimuth, vertex_lat, mid_lat, mid_lon, mid_solar_hour, tx_solar_elevation, rx_solar_elevation, mid_solar_elevation, high_latitude, path_class]
+    sets: [path_class]
     detail: >-
-      Bronze's distance and azimuth are not carried. Every feature comes from the two square centres
-      and the spot's time by docs/spec/GEOMETRY.md, which gives each one's formula, unit, range and
-      known answers, and is the one definition every source's silver uses: distance_km, azimuth,
-      vertex_lat, the midpoint and its local solar time, the Sun's elevation at both ends and the
-      midpoint, and high_latitude (any hop control point at 55 degrees geomagnetic or more, IGRF-14
-      dipole). path_class is same_square when both squares are the same; long_possible when the short
-      path is over 4,000 km, the band is 60, 40, 30 or 17 m and the midpoint is within 3 hours of local
-      noon; short otherwise. long_possible is a classification, not proof. Antipodal centres (FN42 and
-      OE47) give distance_km 20,015, NULL for every other feature but the end elevations, and path_class
-      short. The same square gives azimuth NULL and the square's centre as midpoint. A midpoint at a pole
-      (FN42 and ON42) has mid_lon and mid_solar_hour NULL and is never long_possible
-    test: "fixtures: different squares never give distance 0, near a pole included; a bearing that rounds to 360 is 0; antipodal centres give the NULLs; the same square gives azimuth NULL; FN42 to ON42 gives mid_lat 90 and mid_lon NULL; KP20 to JP90 and QE37 to QC49 are high_latitude, IO91 to IN80 not; same square gives same_square; a 5,000 km 30 m path at midpoint noon is long_possible, at midnight short; every feature reproduces docs/spec/tests/geometry.cases.yaml"
+      Bronze's distance and azimuth are not carried. A path's geometry depends on its two squares alone
+      and is wspr.path_geometry's (its RULE-2), one row per (tx_grid, rx_grid), which this table joins
+      on; what depends on the spot's time as well (the Sun's elevation at both ends and the midpoint,
+      the midpoint's local solar time and light, and high_latitude, IGRF-14's dipole for the year) is
+      computed by the extract (E2) from the same functions, never stored here (docs/spec/README.md,
+      "Silver stores observations"). Both follow docs/spec/GEOMETRY.md. The one value kept is
+      path_class: same_square when both squares are the same; long_possible when the short path is
+      over 4,000 km, the band is 60, 40, 30 or 17 m and the midpoint is within 3 hours of local noon
+      at the spot's time; short otherwise. long_possible is a classification, not proof. Antipodal
+      centres (FN42 and OE47) and a midpoint at a pole (FN42 and ON42) have no midpoint solar time, so
+      are short, never long_possible. Until 2026-12 every geometry value was a column of every spot,
+      227.6 GiB of the table's 379.8 GiB
+    test: "fixtures: same square gives same_square; a 5,000 km 30 m path at midpoint noon is long_possible, at midnight short; antipodal centres and a midpoint at the pole are short; joined to wspr.path_geometry, a spot has its pair's distance, bearing and midpoint"
     credit: "long-path class: Phil VK7JJ; distance between square centres, not points: David Owen G3LRC; high-latitude flag: Pierre Fogal VE3KTB"
     status: settled
   - id: RULE-14

@@ -2,7 +2,8 @@
 
 Every silver table that places a path computes its geometry and solar features as this page says, from
 two 4-character squares (ADR 0006) and the observation's UTC time: wspr.silver RULE-13, and through it
-rbn.silver, pskr.silver and contest.silver. One definition, one shared function. The known answers are in
+rbn.silver, pskr.silver and contest.silver. One definition, one shared function. Where each value is
+kept is under [Where each value lives](#where-each-value-lives). The known answers are in
 `tests/geometry.cases.yaml`. `geometry.py` is a reference that reproduces them
 (`python3 docs/spec/geometry.py --check`), and an independent implementation must reproduce them too.
 The silver build's implementation is `src/56-geometry_functions.sql` (the `ionis_geo_` SQL functions),
@@ -32,6 +33,19 @@ which put DN13 to PM95's midpoint in the Atlantic.
 | `mid_solar_hour` | hours, 0 to under 24 | apparent local solar time at the midpoint: (UTC minutes + E + 4·λ) mod 1440, divided by 60, with E the equation of time in minutes and λ in degrees east | antipodal centres; a midpoint at a pole |
 | `tx_light`, `rx_light`, `mid_light` | day, twilight or night | from the elevation e: day when e > −0.833° (NOAA's sunrise convention, refraction and the solar semidiameter); twilight when −12° < e ≤ −0.833° (through nautical twilight); night when e ≤ −12° | as the elevation |
 | `high_latitude` | true or false | the path is cut into n = ⌈R·σ / 4,000 km⌉ equal hops (at least 1), on the unrounded distance R·σ, not the whole-km `distance_km`. A hop's control point is its midpoint on the great circle, the point a fraction (k + ½)/n of the way along, by spherical interpolation. The flag is set when any control point's geomagnetic latitude is 55° or more, north or south. Geomagnetic latitude = asin(p · m̂), where m̂ = −(g₁¹, h₁¹, g₁⁰)/‖·‖ is the centred dipole's northern pole from IGRF-14. Its degree-1 coefficients are interpolated linearly between the 5-year epochs to the observation's decimal year, and extended by the 2025–2030 secular variation after 2025.0 | antipodal centres |
+
+## Where each value lives
+
+A value that depends on the two squares alone is kept once per pair; one that depends on the time as
+well is computed by the extract. Neither is stored on every spot (README.md, "Silver stores
+observations").
+
+| Value | Depends on | Where |
+|---|---|---|
+| the square centres, `distance_km`, `azimuth`, `vertex_lat`, `mid_lat`, `mid_lon` | the two squares | `wspr.path_geometry`, one row per (tx_grid, rx_grid), joined by the squares |
+| `tx_elevation`, `rx_elevation`, `mid_elevation`, `mid_solar_hour`, the three lights | the squares and the time | computed by the extract (E2), from the same `ionis_geo_` functions |
+| `high_latitude` | the squares and the year (the IGRF-14 dipole) | computed by the extract (E2) |
+| `path_class` | the squares, the band and the midpoint's solar hour | a column of each spot table, computed by its build (wspr.silver RULE-13) |
 
 **The solar position** is NOAA's (the Global Monitoring Laboratory's solar calculator, after Meeus).
 Julian century T = (JD − 2451545)/36525. Then:

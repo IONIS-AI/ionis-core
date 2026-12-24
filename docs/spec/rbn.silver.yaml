@@ -1,6 +1,7 @@
 # Table spec: rbn.silver (planned). Format: docs/spec/README.md.
 # Requirements: D20 (rbn.silver), D3 (repeats) and M9 (the RBN rules) of the silver plan, the gap
 # register (D16), ADR 0006 (4-character squares) and the V28 data review of ionis-training#3.
+# Geometry: per pair in wspr.path_geometry, time-dependent features by the extract, never per row (README.md, "Silver stores observations").
 
 table: rbn.silver
 layer: silver

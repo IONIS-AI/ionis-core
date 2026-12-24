@@ -60,7 +60,8 @@ SELECT
     match(rx_loc, '^[A-R]{2}[0-9]{2}([A-X]{2})?$') AS rx_loc_ok,
     multiIf(toSecond(timestamp) != 0 OR timestamp < toDateTime('2008-03-01 00:00:00', 'UTC')
               OR timestamp > {build_time:DateTime} OR NOT on_grid, 'RULE-5',
-            NOT match(rx_call, '^[A-Z0-9/]{3,12}(-[A-Z0-9]{1,8})?$'), 'RULE-6',
+            NOT (match(rx_call, '^[A-Z0-9]+([-_/.][A-Z0-9]+)*$') AND length(rx_call) BETWEEN 3 AND 20
+                 AND match(rx_call, '[A-Z]')), 'RULE-6',
             NOT match(tx_call, '^[A-Z0-9/]{3,12}$'), 'RULE-7',
             telemetry_prefix OR balloon, 'RULE-8',
             NOT (tx_loc_ok AND rx_loc_ok), 'RULE-9',
@@ -141,13 +142,9 @@ SELECT
     n.source IN ('wspr.live refetch', 'wspr.live daily')
       AND (n.d BETWEEN toDate('2025-10-29') AND toDate('2025-10-31') OR n.d BETWEEN toDate('2026-05-12') AND toDate('2026-05-22'))
       AND length(n.rx_loc) = 6 AND n.rx_loc = n.tx_loc,
-    -- RULE-13
-    ionis_geo_centre_lat(tx_grid), ionis_geo_centre_lon(tx_grid), ionis_geo_centre_lat(rx_grid), ionis_geo_centre_lon(rx_grid),
     n.iband, n.frequency_hz, n.frequency_precision, n.snr, n.power, n.drift,
-    distance_km, ionis_geo_azimuth(tx_grid, rx_grid), ionis_geo_vertex_lat(tx_grid, rx_grid),
-    ionis_geo_mid_lat(tx_grid, rx_grid), ionis_geo_mid_lon(tx_grid, rx_grid), mid_solar_hour,
-    ionis_geo_sq_elevation(tx_grid, n.timestamp), ionis_geo_sq_elevation(rx_grid, n.timestamp),
-    ionis_geo_mid_elevation(tx_grid, rx_grid, n.timestamp), ionis_geo_high_latitude(tx_grid, rx_grid, n.timestamp),
+    -- RULE-13: path_class only; the geometry itself is wspr.path_geometry's, and mid_solar_hour is
+    -- computed here for the class and not stored
     multiIf(tx_grid = rx_grid, 'same_square',
             distance_km > 4000 AND n.iband IN (104, 105, 106, 108) AND coalesce(abs(mid_solar_hour - 12) <= 3, false), 'long_possible',
             'short'),

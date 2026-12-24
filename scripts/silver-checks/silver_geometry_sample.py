@@ -2,12 +2,14 @@
 """Compare a sample of a built silver table's geometry with docs/spec/geometry.py.
 
   silver_geometry_sample.py IN.json    IN.json: JSONEachRow of silver rows (tx_grid, rx_grid, timestamp,
-                                       band and the RULE-13 columns), as silver_geometry_sample.sh selects
-                                       them; exit 1 on any difference beyond GEOMETRY.md's tolerances
+                                       band, path_class) with their wspr.path_geometry columns, as
+                                       silver_geometry_sample.sh selects them; exit 1 on any difference
+                                       beyond GEOMETRY.md's tolerances
 
 The geometry functions are checked on their cases and random paths by geometry_check.py; this checks
-what a real build wrote, from real squares and times, including path_class (wspr.silver RULE-13) and
-the square centres, which geometry_check.py does not.
+what a real build wrote, from real squares and times: the pair's stored geometry, the square centres and
+path_class (wspr.silver RULE-13), which geometry_check.py does not. The values that depend on the time
+are not stored, so there is nothing of theirs to check here.
 """
 import json
 import sys
@@ -16,10 +18,9 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "docs/spec"))
 import geometry as g  # noqa: E402
 
-# silver column -> geometry.py feature
+# wspr.path_geometry column -> geometry.py feature
 FEATURE = {"distance_km": "distance_km", "azimuth": "azimuth", "mid_lat": "mid_lat", "mid_lon": "mid_lon",
-           "vertex_lat": "vertex_lat", "tx_solar_elevation": "tx_elevation", "rx_solar_elevation": "rx_elevation",
-           "mid_solar_elevation": "mid_elevation", "mid_solar_hour": "mid_solar_hour", "high_latitude": "high_latitude"}
+           "vertex_lat": "vertex_lat"}
 LONG_BANDS = {104, 105, 106, 108}   # 60, 40, 30 and 17 m
 
 
@@ -48,6 +49,9 @@ def main(path):
         tx, rx = r["tx_grid"], r["rx_grid"]
         ref = g.features(tx, rx, g.utc(r["timestamp"]))
         where = f"spot {r['spot_id']} ({tx} {rx} {r['timestamp']})"
+        if r["distance_km"] is None:
+            bad.append(f"{where}: no wspr.path_geometry row for the pair")
+            continue
         for col, feat in FEATURE.items():
             if not close(feat, r[col], ref[feat]):
                 bad.append(f"{where}: {col} = {r[col]}, geometry.py gives {ref[feat]}")

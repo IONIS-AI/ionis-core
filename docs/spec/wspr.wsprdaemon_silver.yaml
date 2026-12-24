@@ -31,7 +31,7 @@ consumers:
   - {name: wspr.silver, use: "the singleton flag only (wspr.silver RULE-19): a WsprDaemon-only decode by a second receiver clears it"}
   - {name: wspr.opportunity, use: "the decodes and rejects of each WsprDaemon receiver (D5), with the noise table"}
   - {name: wspr.transmission_evidence, use: "every accepted decode, by site name, as on-air evidence"}
-  - {name: IONIS model training (V28), use: "through the join and the opportunity table (E2), never directly"}
+  - {name: IONIS model training (V28), use: "through the join and the opportunity table (E2), never directly; the geometry by wspr.path_geometry, the time-dependent features computed by E2"}
 
 planned:
   - "one row per bronze spot that passes the rejects; aggregation happens only in gold"
@@ -59,10 +59,6 @@ columns:
   rx_id: {type: String, meaning: "WsprDaemon's receiver id at the site, as served (case kept)", values: present}
   tx_grid: {type: FixedString(4), meaning: "transmitter's 4-character square, upper-case; for propagation (RULE-7, ADR 0006)", values: "Maidenhead square, AA00 to RR99"}
   rx_grid: {type: FixedString(4), meaning: "receiver's 4-character square, upper-case; for propagation (RULE-7, ADR 0006)", values: "Maidenhead square, AA00 to RR99"}
-  tx_lat: {type: Float32, unit: degrees, meaning: "centre of tx_grid", values: "-89.5 to 89.5"}
-  tx_lon: {type: Float32, unit: degrees, meaning: "centre of tx_grid", values: "-179 to 179"}
-  rx_lat: {type: Float32, unit: degrees, meaning: "centre of rx_grid", values: "-89.5 to 89.5"}
-  rx_lon: {type: Float32, unit: degrees, meaning: "centre of rx_grid", values: "-179 to 179"}
   band: {type: Int32, meaning: "IONIS band code, from frequency (RULE-3)", values: "an amateur-band code, 100 and up"}
   frequency_hz: {type: UInt64, unit: Hz, meaning: received frequency, values: inside the band}
   segment: {type: "Enum: main, eu", meaning: "the noise table's receive segment this spot's frequency falls in, on 80 m and 60 m (RULE-3)", values: "main or eu; main on every other band"}
@@ -82,13 +78,6 @@ columns:
   jitter: {type: "Nullable(Int16)", unit: Hz, meaning: "frequency jitter (RULE-12)", values: -100 to +100, empty_means: "out of range as served, or an FST4W spot's placeholder 0"}
   ov_count: {type: "Nullable(UInt32)", meaning: "times the receiver set its overload flag in the two-minute interval (RULE-12)", values: under 1e9, empty_means: "a billion or more: a counter, not a count"}
   proxy_upload: {type: "Nullable(UInt8)", meaning: "1 if uploaded by proxy (RULE-12)", values: 0 or 1, empty_means: out of range as served}
-  distance_km: {type: UInt32, unit: km, meaning: "short-path great-circle distance between the square centres (RULE-10)", values: 0 to 20038}
-  azimuth: {type: "Nullable(UInt16)", unit: degrees, meaning: "short-path bearing, transmitter to receiver (RULE-10)", values: 0 to 359, empty_means: "not defined for this path, as wspr.silver RULE-13 says"}
-  vertex_lat: {type: "Nullable(Float32)", unit: degrees, meaning: "the highest latitude the great circle reaches between the two ends", values: "-90 to 90", empty_means: "not defined for this path, as wspr.silver RULE-13 says"}
-  mid_lat: {type: "Nullable(Float32)", unit: degrees, meaning: path midpoint latitude, values: "-90 to 90", empty_means: "not defined for this path, as wspr.silver RULE-13 says"}
-  mid_lon: {type: "Nullable(Float32)", unit: degrees, meaning: path midpoint longitude, values: "-180 to 180", empty_means: "not defined for this path, as wspr.silver RULE-13 says"}
-  mid_solar_hour: {type: "Nullable(Float32)", unit: hours, meaning: "local solar time at the midpoint at time", values: "0 to 24", empty_means: "not defined for this path, as wspr.silver RULE-13 says"}
-  high_latitude: {type: "Nullable(Bool)", meaning: "a hop control point at 55 degrees geomagnetic or above (RULE-10)", values: true or false, empty_means: "not defined for this path, as wspr.silver RULE-13 says"}
   path_class: {type: "Enum: same_square, short, long_possible", meaning: "how the spot may have travelled (RULE-10)", values: one of the three}
 
 rules:
@@ -225,16 +214,17 @@ rules:
     test: "fixtures: 13,555,400 Hz rejected; 40,680,400 Hz rejected; 14,097,100 Hz kept"
     status: settled
   - id: RULE-10
-    title: geometry from the squares, never served coordinates
+    title: the path class from the squares, never served coordinates
     covers: [wspr.wsprdaemon_raw SOURCE-1, wspr.wsprdaemon_raw SOURCE-16]
     output: column
-    sets: [tx_lat, tx_lon, rx_lat, rx_lon, distance_km, azimuth, vertex_lat, mid_lat, mid_lon, mid_solar_hour, high_latitude, path_class]
+    sets: [path_class]
     detail: >-
       Served latitudes, longitudes, vertex, distance and bearings are never carried: -999 (SOURCE-1)
-      and values out of range (SOURCE-16) are both common. The shared geometry function (D2) computes
-      every geometry column from tx_grid and rx_grid exactly as wspr.silver RULE-13 says, its
-      undefined cases included, so a path has one geometry whichever table it comes from
-    test: "fixtures: rx_lat -999 served gives rx_lat from FN42's centre (42.5); FN42 to IO91 gives the same distance_km as wspr.silver's case for those squares; the same square gives azimuth NULL"
+      and values out of range (SOURCE-16) are both common. A path's geometry is wspr.path_geometry's,
+      from tx_grid and rx_grid (its RULE-2), so a path has one geometry whichever table it comes from;
+      values that depend on the time as well are computed by the extract (E2), as wspr.silver RULE-13
+      says. path_class is computed here exactly as wspr.silver RULE-13 says
+    test: "fixtures: rx_lat -999 served, joined to wspr.path_geometry, gives FN42's centre (42.5) and the squares' distance; a served position out of range is ignored; the same square gives same_square and azimuth NULL"
     status: settled
   - id: RULE-11
     title: noise that wasn't measured, or that no receiver measures, is unknown

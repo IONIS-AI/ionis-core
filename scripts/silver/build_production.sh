@@ -7,6 +7,13 @@
 #                                        database: wspr.wsprdaemon_silver and _noise_silver (2020 on),
 #                                        wspr.silver, wspr.wsprdaemon_link and is_singleton (needs balloon)
 #   build_production.sh year YYYY        one year (what `years` runs)
+#   build_production.sh paths            wspr.path_geometry: every pair of squares the spot tables hold
+#                                        (years and rebuild run it at their end)
+#   build_production.sh rebuild Y [Y..]  those years again, though published (all: every year), 4 at a
+#                                        time: after a rule changes. A year is rebuilt whole, since the
+#                                        link and is_singleton read its silver. When a table's structure
+#                                        changed, only `rebuild all`: the old table is kept as _prev
+#                                        until every year is published again
 #   build_production.sh status           what each step and year is
 #
 # The registry (station.site, station.device) and its tx_code and rx_code come after, as their own step:
@@ -37,6 +44,8 @@ FIRST_DAY=2008-03-11
 q() { clickhouse-client -q "$1" < /dev/null; }
 n() { local v; v=$(q "$1"); [[ $v =~ ^[0-9]+$ ]] || { echo "query gave '$v': $1" >&2; return 1; }; echo "$v"; }
 sqlf() { local f=$1; shift; clickhouse-client --multiquery "$@" < "$f"; }
+# a staging database past 50 GB is refused a DROP unless the size limit is lifted for that query
+dropdb() { q "DROP DATABASE IF EXISTS $1 SETTINGS max_table_size_to_drop = 0"; }
 log() {  # step, year, status, rows, seconds, note
     q "INSERT INTO $DM.silver_build_log (step, year, status, rows, seconds, note)
        VALUES ('$1', $2, '$3', $4, $5, '$(printf '%s' "$6" | tr -d "'\\\\" | cut -c1-500)')"
@@ -67,7 +76,7 @@ setup() {
        ENGINE = MergeTree ORDER BY (step, year, at)"
     # the tables, from the same ddl.sql src/'s copies are made from (make test checks they agree)
     sqlf "$here/data_mgmt.gap_register/ddl.sql" --param_db=$DM
-    for f in wspr.balloon_list wspr.wsprdaemon_silver wspr.wsprdaemon_noise_silver wspr.silver wspr.wsprdaemon_link; do
+    for f in wspr.balloon_list wspr.wsprdaemon_silver wspr.wsprdaemon_noise_silver wspr.silver wspr.wsprdaemon_link wspr.path_geometry; do
         sqlf "$here/$f/ddl.sql" --param_db=$W
     done
     # CREATE OR REPLACE: the ionis_geo_ functions the silver builds call
@@ -80,7 +89,7 @@ gap() {
     done_already gap 0 && { echo "gap register: already published"; return 0; }
     local t0=$SECONDS S=silver_build_${W}_gap cutoff to bid
     cutoff=$(date -u +'%Y-%m-%d %H:00:00'); to=$(date -u -d "$cutoff" +%F)
-    q "DROP DATABASE IF EXISTS $S"; q "CREATE DATABASE $S"
+    dropdb $S; q "CREATE DATABASE $S"
     sqlf "$here/data_mgmt.gap_register/ddl.sql" --param_db=$S
     # wspr_recorded_days: none (every day OURS-6, -11 and -12 name is whole in bronze, measured 2026-12-23)
     # the kept WsprDaemon files, 16 at a time
@@ -100,7 +109,7 @@ gap() {
     q "INSERT INTO $DM.gap_register SELECT * FROM $S.gap_register"
     local rows; rows=$(n "SELECT count() FROM $DM.gap_register WHERE build_id = $bid")
     log gap 0 published "$rows" $((SECONDS - t0)) "build_id $bid, cutoff $cutoff"
-    q "DROP DATABASE $S"
+    dropdb $S
     echo "gap register: published build $bid ($rows intervals)"
 }
 gap_build() { n "SELECT max(build_id) FROM $DM.gap_register"; }
@@ -117,7 +126,7 @@ balloon() {
     through=$(q "SELECT toString(least(today() - 93, toDate(min(start)) - 1)) FROM $DM.gap_register
                  WHERE build_id = $bid AND substream = '' AND feed IN ('wspr', 'wsprdaemon_spots') AND state = 'partial'")
     [[ $through =~ ^20[0-9]{2}-[0-9]{2}-[0-9]{2}$ ]] || { echo "no bronze_through from the register: '$through'" >&2; return 1; }
-    q "DROP DATABASE IF EXISTS $S"; q "CREATE DATABASE $S"
+    dropdb $S; q "CREATE DATABASE $S"
     sqlf "$here/wspr.balloon_list/ddl.sql" --param_db=$S
     local P=(--param_db=$S --param_src=wspr --param_list_version=$LIST_VERSION --param_bronze_through=$through)
     sqlf "$here/wspr.balloon_list/type2.sql" "${P[@]}"
@@ -134,7 +143,7 @@ balloon() {
     q "INSERT INTO $W.balloon_list SELECT * FROM $S.balloon_list"
     local rows; rows=$(n "SELECT count() FROM $W.balloon_list WHERE list_version = $LIST_VERSION")
     log balloon 0 published "$rows" $((SECONDS - t0)) "version $LIST_VERSION, bronze_through $through, gap register build $bid"
-    q "DROP DATABASE $S"
+    dropdb $S
     echo "balloon list: published version $LIST_VERSION ($rows entries, bronze_through $through)"
 }
 
@@ -156,7 +165,7 @@ year() {
     local y=$1 t0=$SECONDS S=silver_build_${W}_$1 X=silver_build_${W}_$1_s
     lock "$y"
     # a past year, once published, is final; the current year is rebuilt each run (its months replace)
-    [ "$y" -lt "$(date -u +%Y)" ] && done_already year "$y" && { echo "$y: already published"; return 0; }
+    [ "${REBUILD:-0}" != 1 ] && [ "$y" -lt "$(date -u +%Y)" ] && done_already year "$y" && { echo "$y: already published"; return 0; }
     window || { log year "$y" skipped 0 0 "outside the build window"; echo "$y: outside 16:00-06:00 UTC, not started"; return 0; }
     # exit 255 stops `years` starting more years: a failure is looked at before the rest are built
     fail() { log year "$y" failed 0 $((SECONDS - t0)) "$1" || true; echo "$y: FAILED: $1" >&2; exit 255; }
@@ -171,7 +180,7 @@ year() {
     probe() { q "SELECT (SELECT (count(), sum(cityHash64(id, timestamp))) FROM wspr.bronze WHERE $BR),
                         (SELECT count() FROM wspr.wsprdaemon_raw WHERE $WR), (SELECT count() FROM wspr.wsprdaemon_noise WHERE $WR) FORMAT TSV"; }
     local before; before=$(probe) || fail "bronze probe"
-    q "DROP DATABASE IF EXISTS $S"; q "DROP DATABASE IF EXISTS $X"; q "CREATE DATABASE $S"; q "CREATE DATABASE $X"
+    dropdb $S; dropdb $X; q "CREATE DATABASE $S"; q "CREATE DATABASE $X"
     for f in wspr.silver wspr.wsprdaemon_silver wspr.wsprdaemon_noise_silver wspr.wsprdaemon_link; do sqlf "$here/$f/ddl.sql" --param_db=$S; done
     sqlf "$here/wspr.silver/ddl.sql" --param_db=$X
 
@@ -260,7 +269,7 @@ year() {
     fi
     local rows; rows=$(n "SELECT count() FROM $X.silver")
     log year "$y" published "$rows" $((SECONDS - t0)) "days $from..$to, balloon list $LIST_VERSION, $([ $wd = 1 ] && echo 'with WsprDaemon' || echo 'WSPR only')"
-    q "DROP DATABASE $S"; q "DROP DATABASE $X"
+    dropdb $S; dropdb $X
     echo "$y: published ($rows silver rows, $((SECONDS - t0)) s)"
 }
 
@@ -268,6 +277,61 @@ years() {
     local p=${1:-4} last
     last=$(last_day)
     seq "${last:0:4}" -1 2008 | xargs -P "$p" -I{} "$0" year {}
+    paths
+}
+
+# ── a changed table structure ─────────────────────────────────────────────────────────────────────
+# The year tables whose ddl.sql no longer matches the live table are moved aside to <table>_prev and
+# created again, so the rebuilt months can replace into them; that is allowed only when every year is
+# rebuilt. The _prev tables are dropped once every year is published again.
+YEAR_TABLES="wspr.silver:silver wspr.silver:silver_rejects wspr.silver:silver_reupload_uncertain
+ wspr.wsprdaemon_silver:wsprdaemon_silver wspr.wsprdaemon_silver:wsprdaemon_silver_rejects
+ wspr.wsprdaemon_noise_silver:wsprdaemon_noise_silver wspr.wsprdaemon_noise_silver:wsprdaemon_noise_silver_rejects
+ wspr.wsprdaemon_link:wsprdaemon_link"
+cols() { q "SELECT groupArray((name, type)) FROM (SELECT name, type FROM system.columns WHERE database = '$1' AND table = '$2' ORDER BY position)"; }
+migrate() {  # every: 1 when every year is being rebuilt
+    local every=$1 D=silver_build_${W}_ddl e f t changed=()
+    dropdb $D; q "CREATE DATABASE $D"
+    for e in $YEAR_TABLES; do f=${e%%:*}; t=${e##*:}
+        sqlf "$here/$f/ddl.sql" --param_db=$D
+        [ "$(cols "$W" "$t")" = "$(cols "$D" "$t")" ] || changed+=("$t")
+    done
+    dropdb $D
+    [ ${#changed[@]} = 0 ] && return 0
+    [ "$every" = 1 ] || { echo "the structure of ${changed[*]} changed: rebuild all" >&2; exit 1; }
+    for t in "${changed[@]}"; do
+        [ "$(n "EXISTS TABLE $W.${t}_prev")" = 0 ] || { echo "$W.${t}_prev exists: a structure change is part-way; look first" >&2; exit 1; }
+        q "RENAME TABLE $W.$t TO $W.${t}_prev"
+        echo "$W.$t: structure changed; the old table is $W.${t}_prev until every year is rebuilt"
+    done
+    setup
+}
+drop_prev() {  # once every year is published again
+    local l y e t; l=$(last_day)
+    for y in $(seq 2008 "${l:0:4}"); do done_already year "$y" || { echo "$y is not published: the _prev tables are kept" >&2; return 1; }; done
+    for e in $YEAR_TABLES; do t=${e##*:}
+        [ "$(n "EXISTS TABLE $W.${t}_prev")" = 1 ] && q "DROP TABLE $W.${t}_prev SYNC SETTINGS max_table_size_to_drop = 0" && echo "dropped $W.${t}_prev"
+    done
+    return 0
+}
+
+# ── path geometry ─────────────────────────────────────────────────────────────────────────────────────
+# Adds every pair of the published spot tables it doesn't hold (RULE-1: a pair's row never changes),
+# then checks the table holds each pair once and every pair the spot tables name.
+paths() {
+    local t0=$SECONDS before rows dup missing
+    before=$(n "SELECT count() FROM $W.path_geometry") || exit 255
+    sqlf "$here/wspr.path_geometry/build.sql" --param_db=$W --param_silver_db=$W --param_wd_db=$W || exit 255
+    rows=$(n "SELECT count() FROM $W.path_geometry")
+    dup=$(n "SELECT count() FROM (SELECT tx_grid, rx_grid FROM $W.path_geometry GROUP BY ALL HAVING count() > 1)")
+    missing=$(n "SELECT count() FROM (SELECT DISTINCT tx_grid, rx_grid FROM (SELECT tx_grid, rx_grid FROM $W.silver
+                 UNION ALL SELECT tx_grid, rx_grid FROM $W.wsprdaemon_silver))
+                 WHERE (tx_grid, rx_grid) NOT IN (SELECT tx_grid, rx_grid FROM $W.path_geometry)")
+    if [ "$dup" != 0 ] || [ "$missing" != 0 ]; then
+        log paths 0 failed "$rows" $((SECONDS - t0)) "$dup pairs twice, $missing pairs missing"; echo "paths: FAILED" >&2; exit 255
+    fi
+    log paths 0 published "$rows" $((SECONDS - t0)) "$((rows - before)) pairs added"
+    echo "paths: $rows pairs ($((rows - before)) added)"
 }
 
 status() {
@@ -280,6 +344,16 @@ case "${1:-}" in
     balloon) setup; balloon ;;
     years) setup; years "${2:-4}" ;;
     year) [[ ${2:-} =~ ^20[0-9]{2}$ ]] || { echo "year YYYY" >&2; exit 1; }; year "$2" ;;
+    rebuild) shift; [ $# -gt 0 ] || { echo "rebuild YYYY [YYYY ...] | all" >&2; exit 1; }
+        setup
+        every=0; if [ "$1" = all ]; then every=1; l=$(last_day); set -- $(seq "${l:0:4}" -1 2008); fi
+        for y in "$@"; do [[ $y =~ ^20[0-9]{2}$ ]] || { echo "not a year: $y" >&2; exit 1; }; done
+        migrate $every
+        # a year that fails stops the rest (exit 255); its log row says why
+        printf '%s\n' "$@" | REBUILD=1 xargs -P 4 -I{} "$0" year {} || { echo "rebuild stopped: $0 status" >&2; exit 1; }
+        paths
+        drop_prev ;;
+    paths) setup; paths ;;
     status) status ;;
     *) sed -n '2,10p' "$0" | sed 's/^# \{0,1\}//'; exit 1 ;;
 esac
