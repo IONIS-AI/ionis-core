@@ -121,7 +121,9 @@ Everything about the path that depends only on the two squares is computed once 
 | `mid_lat`, `mid_lon` | 54.0° N, 35.9° W | the great-circle midpoint, over the North Atlantic |
 | `vertex_lat` | 54.9° N | the furthest north the path reaches |
 
-Every value comes from one definition ([GEOMETRY](spec/GEOMETRY.md)) with published known answers.
+Every value comes from one definition ([GEOMETRY](spec/GEOMETRY.md)) with published known answers. These are the
+values in the table's row for JO31 to FN42, read after the December 2026 rebuild; the reference code
+(`docs/spec/geometry.py`) gives the same numbers.
 
 **Why once per pair:** storing these on every spot repeated the same numbers billions of times.
 Moving them to a pair table took wspr.silver from 380 GiB to about 152 GiB, with nothing lost.
