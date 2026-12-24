@@ -208,7 +208,7 @@ year() {
         # the days the builders may build (RULE-1): covered by the register build and never partial; the
         # rest are left out by the builders and counted apart below
         elig() { echo "fetched_day IN (SELECT d FROM (SELECT toDate(arrayJoin(range(toUInt32(toDate(start)), toUInt32(toDate(end - 1)) + 1))) AS d, state
-                       FROM $DM.gap_register WHERE build_id = $gb AND feed = '$1' AND substream = '') GROUP BY d HAVING countIf(state = 'partial') = 0)"; }
+                       FROM $DM.gap_register WHERE build_id = $gb AND feed = '$1' AND substream = '') GROUP BY d HAVING countIf(state = 'partial') = 0 AND countIf(state = 'observed') > 0)"; }
         el_spots=$(elig wsprdaemon_spots); el_noise=$(elig wsprdaemon_noise)
     fi
     if [ $wd = 1 ]; then
@@ -378,6 +378,8 @@ case "${1:-}" in
     balloon) setup; balloon ;;
     years) setup; years "${2:-4}" ;;
     year) [[ ${2:-} =~ ^20[0-9]{2}$ ]] || { echo "year YYYY" >&2; exit 1; }
+        # alone, not as a worker of years or rebuild: the register at this run's cutoff, then the year
+        [ "${WORKER:-0}" = 1 ] || { setup; gap; GAP_BUILD=$(gap_build); }
         year "$2"
         [ "${WORKER:-0}" = 1 ] || paths ;;   # years and rebuild run paths once, after all their years
     rebuild) shift; [ $# -gt 0 ] || { echo "rebuild YYYY [YYYY ...] | all" >&2; exit 1; }
@@ -385,10 +387,11 @@ case "${1:-}" in
         every=0; if [ "$1" = all ]; then every=1; l=$(last_day); set -- $(seq "${l:0:4}" -1 2008); fi
         for y in "$@"; do [[ $y =~ ^20[0-9]{2}$ ]] || { echo "not a year: $y" >&2; exit 1; }; done
         window || { echo "outside 16:00-06:00 UTC: not started" >&2; exit 1; }
+        # the register first: a failure here leaves the live tables as they are
+        gap; GAP_BUILD=$(gap_build)   # the register at this run's cutoff, the one build every worker reads
         migrate $every
         t=$(q "SELECT toString(now('UTC'))")
         # a year that fails stops the rest (exit 255); its log row says why
-        gap; GAP_BUILD=$(gap_build)   # the register at this run's cutoff, the one build every worker reads
         rc=0; printf '%s\n' "$@" | GAP_BUILD=$GAP_BUILD REBUILD=1 WORKER=1 xargs -P 4 -I{} "$0" year {} || rc=1
         paths   # also after a failed year: the years that did publish need their pairs
         # every year must have been published by this run (the window can close part-way)

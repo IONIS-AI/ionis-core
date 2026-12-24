@@ -10,6 +10,7 @@ cases:
   - {rule: RULE-1, name: a day bronze didn't replace, fires: false, run: incremental, rows: [{id: 1}], rows_after: [{id: 1}], expect: [{id: 1, rms_level: -148.2, rebuilt: false}]}
   - {rule: RULE-1, name: a day the gap register marks partial is left out, fires: true, register: partial, rows: [{id: 1}], expect: [{id: 1, in_silver: false}]}
   - {rule: RULE-1, name: a day the gap register doesn't cover is left out, fires: true, register: none, rows: [{id: 1}], expect: [{id: 1, in_silver: false}]}
+  - {rule: RULE-1, name: a day the gap register calls a gap is left out, fires: true, register: gap, rows: [{id: 1}], expect: [{id: 1, in_silver: false}]}
   - {rule: RULE-1, name: a day whose load did not reconcile is left out, fires: true, load_reconciled: false, rows: [{id: 1}], expect: [{id: 1, in_silver: false, gap: partial}]}
   - {rule: RULE-2, name: the EU 80 m segment, fires: true, rows: [{band: 80eu}], expect: [{id: 1, band: 103, segment: eu}]}
   - {rule: RULE-2, name: the EU 60 m segment, fires: true, rows: [{id: 1, band: "60"}, {id: 2, band: 60eu}], expect: [{id: 1, band: 104, segment: main}, {id: 2, band: 104, segment: eu}]}

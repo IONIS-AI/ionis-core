@@ -19,8 +19,9 @@ DROP TABLE IF EXISTS {db:Identifier}.wsprdaemon_classified;
 
 CREATE TABLE {db:Identifier}.wsprdaemon_classified ENGINE = MergeTree ORDER BY tuple() AS
 WITH
-    -- RULE-1, the register's half: the days build gap_build of the register covers for wsprdaemon_spots and
-    -- never marks partial; a day it doesn't cover was never checked, so is left out too
+    -- RULE-1, the register's half: the days build gap_build of the register marks observed for wsprdaemon_spots and
+    -- and never partial; a day it doesn't cover was never checked, and one it calls a gap had nothing, so
+-- both are left out too
     eligible_days AS
     (
         SELECT d FROM
@@ -29,7 +30,7 @@ WITH
             FROM {gap_db:Identifier}.gap_register
             WHERE build_id = {gap_build:UInt32} AND feed = 'wsprdaemon_spots' AND substream = ''
         )
-        GROUP BY d HAVING countIf(state = 'partial') = 0
+        GROUP BY d HAVING countIf(state = 'partial') = 0 AND countIf(state = 'observed') > 0
     ),
     reconciled AS
     (
