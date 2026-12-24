@@ -376,6 +376,10 @@ paths() {
 
 # ── registry ──────────────────────────────────────────────────────────────────────────────────────────
 REG=silver_build_${W}_registry
+# the latest log row of a step and year says published: a later failed rebuild means not
+latest_ok() { local c; c=$(n "SELECT count() FROM (SELECT argMax(status, at) AS s FROM $DM.silver_build_log
+                              WHERE step = '$1' AND year = $2 GROUP BY year) WHERE s = 'published'") || exit 255; [ "$c" != 0 ]; }
+published_at() { q "SELECT toString(max(at)) FROM $DM.silver_build_log WHERE step = '$1' AND year = $2 AND status = 'published'"; }
 silver_last() { q "SELECT toString(max(toDate(timestamp))) FROM $W.silver"; }
 days() { local d=$1; while [[ ! "$d" > "$2" ]]; do echo "$d"; d=$(date -u -d "$d +1 day" +%F); done; }
 evidence_year() {  # the registry's evidence for one year, a day at a time
@@ -392,12 +396,14 @@ registry() {
     done_already registry 0 && { echo "registry: already published"; return 0; }
     local t0=$SECONDS y last ev ec rows built_at
     fail() { log registry 0 failed 0 $((SECONDS - t0)) "$1" || true; echo "registry: FAILED: $1" >&2; exit 255; }
+    window || { echo "outside 16:00-06:00 UTC: not started" >&2; exit 1; }
     # every year through the last whole bronze day is published, and silver reaches it
     local want; want=$(last_day); last=$(silver_last)
     [[ $want =~ ^20[0-9]{2}- ]] || fail "no bronze"
-    for y in $(seq 2008 "${want:0:4}"); do done_already year "$y" || fail "year $y is not published"; done
+    for y in $(seq 2008 "${want:0:4}"); do latest_ok year "$y" || fail "year $y is not published, or its last build failed"; done
     [[ ! "$last" < "$want" ]] || fail "silver ends $last, bronze $want"
-    [ "$(n "SELECT count() FROM $ST.site")" = 0 ] || fail "$ST.site is not empty: version 1 is built once"
+    # rows with no published log are an interrupted publication: version 1 was never published, so they go
+    q "TRUNCATE TABLE $ST.site"; q "TRUNCATE TABLE $ST.device"
     # unpublished staging from a failed run goes before the disk is measured
     dropdb $REG
     local free; free=$(n "SELECT free_space FROM system.disks WHERE name = 'default'") || fail "disk"
@@ -434,6 +440,9 @@ codes_year() {
     lock "$y"   # the year's own lock: both replace its silver partitions
     done_already codes "$y" && { echo "$y codes: already published"; return 0; }
     fail() { log codes "$y" failed 0 $((SECONDS - t0)) "$1" || true; echo "$y codes: FAILED: $1" >&2; exit 255; }
+    # the end codes are for silver as the registry read it: a year rebuilt since waits for the next version
+    latest_ok year "$y" || fail "the year's last build failed"
+    [[ "$(published_at year "$y")" < "$(published_at registry 0)" ]] || fail "rebuilt after the registry: its codes wait for the registry's next version"
     [ "$y" = 2008 ] && from=$FIRST_DAY
     last=$(silver_last); [[ "$to" > "$last" ]] && to=$last
     dropdb $X; q "CREATE DATABASE $X"
@@ -459,7 +468,10 @@ codes_year() {
 codes() {
     local p=${1:-4} last y
     done_already registry 0 || { echo "the registry is not published" >&2; exit 1; }
-    last=$(silver_last)
+    window || { echo "outside 16:00-06:00 UTC: not started" >&2; exit 1; }
+    # every year the registry covers, from its own end codes, not from silver now
+    last=$(q "SELECT toString(max(toDate(time))) FROM $REG.site_end_code") || exit 255
+    [[ $last =~ ^20[0-9]{2}- ]] || { echo "the registry's end codes are empty: '$last'" >&2; exit 1; }
     seq "${last:0:4}" -1 2008 | xargs -P "$p" -I{} "$0" _codes {} || true
     for y in $(seq 2008 "${last:0:4}"); do
         done_already codes "$y" || { echo "$y codes not published: the registry's staging is kept" >&2; exit 1; }
