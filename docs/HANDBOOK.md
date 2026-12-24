@@ -88,8 +88,19 @@ Our spot passes every reject rule:
 | RULE-10 | impossible SNR, power or drift | −19 dB, 40 dBm, 0 Hz |
 | RULE-11 | a frequency outside every amateur band | inside 20 m |
 
-*[After the rebuild: the flags this row carries (re-upload, reporting view, singleton, crowding,
-coverage), read from the new silver.]*
+Flags mark what could be real but needs care. A flagged row stays in silver, and whoever uses the data
+decides. Our spot's flags, read from silver after the December 2026 rebuild:
+
+| Flag | This spot | What it means |
+|---|---|---|
+| `mode` | WSPR-2, not ambiguous | WSPRnet's code 1. After 2023-01-16, code 1 means only WSPR-2, so it can count as a confirmed WSPR-2 trial (RULE-3) |
+| `is_reupload` | false | not a copy of a report already uploaded (RULE-17) |
+| `in_reporting_view` | true | the one row kept for this transmission at this receiver (RULE-18) |
+| `is_singleton` | false | other receivers decoded the same transmission too, so it is not resting on one station's word (RULE-19) |
+| `crowding` | 13 | the receiver decoded 13 signals on 20 m in that two-minute cycle: a busy band, which affects what a weak signal can get through (RULE-20) |
+| `placeholder_receiver`, `receiver_multi_field` | false, false | the receiver is one identifiable station (RULE-15, RULE-16) |
+| `coverage_unknown` | false | not in the months when WSPRnet's archive lost spots in minutes 0–9 (RULE-14) |
+| `path_class` | short | taken the short way round the globe (RULE-13) |
 
 **Locators become 4-character squares** ([ADR 0006](spec/GEOMETRY.md)): FN42fq is kept in bronze, and
 silver places the receiver in **FN42**. A square is 2° by 1°, so a station can be up to about 110 km
