@@ -84,6 +84,8 @@ cases:
   - {rule: RULE-14, name: minute 4 in 2025-01, fires: false, rows: [{timestamp: "2025-01-10 00:04:00"}], expect: [{id: 1, coverage_unknown: false}]}
   - {rule: RULE-15, name: N0CALL, fires: true, rows: [{reporter: N0CALL}], expect: [{id: 1, placeholder_receiver: true, rx_code: null}]}
   - {rule: RULE-15, name: a placeholder with a suffix, fires: true, rows: [{reporter: SWL-JO72FG}], expect: [{id: 1, in_silver: true, placeholder_receiver: true, crowding: null}]}
+  - {rule: RULE-15, name: a placeholder with an underscore suffix, fires: true, rows: [{reporter: N0CALL_KIWI}], expect: [{id: 1, in_silver: true, placeholder_receiver: true, crowding: null}]}
+  - {rule: RULE-15, name: a placeholder with two suffixes, fires: true, rows: [{reporter: N0CALL-KI-V}], expect: [{id: 1, in_silver: true, placeholder_receiver: true, crowding: null}]}
   - {rule: RULE-15, name: a callsign that starts like one, fires: false, rows: [{reporter: N0CALLX}], expect: [{id: 1, placeholder_receiver: false}]}
   - {rule: RULE-16, name: two far fields in one hour, fires: true, rows: [{id: 1, reporter: K9XYZ, reporter_grid: FN42, timestamp: "2024-06-01 10:10:00"}, {id: 2, reporter: K9XYZ, reporter_grid: JO62, timestamp: "2024-06-01 10:40:00", callsign: DL1ABC}], expect: [{id: 1, receiver_multi_field: true}, {id: 2, receiver_multi_field: true}]}
   - {rule: RULE-16, name: adjacent fields, fires: false, rows: [{id: 1, reporter: K9XYZ, reporter_grid: FN42, timestamp: "2024-06-01 10:10:00"}, {id: 2, reporter: K9XYZ, reporter_grid: FO02, timestamp: "2024-06-01 10:40:00", callsign: DL1ABC}], expect: [{id: 1, receiver_multi_field: false}, {id: 2, receiver_multi_field: false}]}

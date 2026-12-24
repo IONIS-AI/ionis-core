@@ -271,12 +271,12 @@ rules:
     output: flag
     flag_column: placeholder_receiver
     detail: >-
-      placeholder_receiver is set where reporter, less any RULE-6 suffix, is exactly one of SOURCE-22's
+      placeholder_receiver is set where reporter's first part, before any -, _, / or . (RULE-6), is exactly one of SOURCE-22's
       names (N0CALL, NOCALL, AB1CDE, SWL, TEST, AUTO, KIWISDR, SDRNXZ, SWLNXZ, NA00SDR, NA001SWL,
       NA001SDR, NA02SDR): SWL-JO72FG is a placeholder, as SWL is. The
       spots stay for path and propagation work; the name never gets a station code and is left out of
       anything per station
-    test: "fixtures: 'N0CALL' and 'SWLNXZ' flagged with rx_code NULL; 'SWL-JO72FG' flagged; 'N0CALLX' not flagged"
+    test: "fixtures: 'N0CALL' and 'SWLNXZ' flagged with rx_code NULL; 'SWL-JO72FG', 'N0CALL_KIWI' and 'N0CALL-KI-V' flagged; 'N0CALLX' not flagged"
     credit: "Phil (WSPRnet)"
     status: settled
   - id: RULE-16

@@ -98,8 +98,8 @@ SELECT *,
 FROM
 (
     SELECT *,
-        -- RULE-15: the name less any RULE-6 suffix
-        replaceRegexpOne(rx_call, '-[A-Z0-9]{1,8}$', '') IN ('N0CALL', 'NOCALL', 'AB1CDE', 'SWL', 'TEST', 'AUTO', 'KIWISDR', 'SDRNXZ', 'SWLNXZ',
+        -- RULE-15: the name's first part, before any -, _, / or . (RULE-6)
+        replaceRegexpOne(rx_call, '[-_/.].*$', '') IN ('N0CALL', 'NOCALL', 'AB1CDE', 'SWL', 'TEST', 'AUTO', 'KIWISDR', 'SDRNXZ', 'SWLNXZ',
                     'NA00SDR', 'NA001SWL', 'NA001SDR', 'NA02SDR') AS placeholder_receiver,
         -- RULE-16: two fields in one UTC hour whose longitude letters differ by more than 1 (R and A
         -- neighbours) or whose latitude letters differ by more than 1

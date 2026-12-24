@@ -13,7 +13,7 @@
 #                                        time: after a rule changes. A year is rebuilt whole, since the
 #                                        link and is_singleton read its silver. When a table's structure
 #                                        changed, only `rebuild all`: the old table is kept as _prev
-#                                        until every year is published again
+#                                        until it is dropped by hand, after the check
 #   build_production.sh status           what each step and year is
 #
 # The registry (station.site, station.device) and its tx_code and rx_code come after, as their own step:
@@ -276,14 +276,14 @@ year() {
 years() {
     local p=${1:-4} last
     last=$(last_day)
-    seq "${last:0:4}" -1 2008 | xargs -P "$p" -I{} "$0" year {}
+    seq "${last:0:4}" -1 2008 | WORKER=1 xargs -P "$p" -I{} "$0" year {}
     paths
 }
 
 # ── a changed table structure ─────────────────────────────────────────────────────────────────────
 # The year tables whose ddl.sql no longer matches the live table are moved aside to <table>_prev and
 # created again, so the rebuilt months can replace into them; that is allowed only when every year is
-# rebuilt. The _prev tables are dropped once every year is published again.
+# rebuilt. The _prev tables are never dropped here: once the rebuild is checked, drop them by hand.
 YEAR_TABLES="wspr.silver:silver wspr.silver:silver_rejects wspr.silver:silver_reupload_uncertain
  wspr.wsprdaemon_silver:wsprdaemon_silver wspr.wsprdaemon_silver:wsprdaemon_silver_rejects
  wspr.wsprdaemon_noise_silver:wsprdaemon_noise_silver wspr.wsprdaemon_noise_silver:wsprdaemon_noise_silver_rejects
@@ -292,9 +292,12 @@ cols() { q "SELECT groupArray((name, type)) FROM (SELECT name, type FROM system.
 migrate() {  # every: 1 when every year is being rebuilt
     local every=$1 D=silver_build_${W}_ddl e f t changed=()
     dropdb $D; q "CREATE DATABASE $D"
+    local a b
     for e in $YEAR_TABLES; do f=${e%%:*}; t=${e##*:}
-        sqlf "$here/$f/ddl.sql" --param_db=$D
-        [ "$(cols "$W" "$t")" = "$(cols "$D" "$t")" ] || changed+=("$t")
+        sqlf "$here/$f/ddl.sql" --param_db=$D || exit 255
+        a=$(cols "$W" "$t") && b=$(cols "$D" "$t") && [ -n "$a" ] && [ "$b" != "[]" ] \
+            || { echo "could not read the structure of $t" >&2; exit 255; }
+        [ "$a" = "$b" ] || changed+=("$t")
     done
     dropdb $D
     [ ${#changed[@]} = 0 ] && return 0
@@ -302,17 +305,9 @@ migrate() {  # every: 1 when every year is being rebuilt
     for t in "${changed[@]}"; do
         [ "$(n "EXISTS TABLE $W.${t}_prev")" = 0 ] || { echo "$W.${t}_prev exists: a structure change is part-way; look first" >&2; exit 1; }
         q "RENAME TABLE $W.$t TO $W.${t}_prev"
-        echo "$W.$t: structure changed; the old table is $W.${t}_prev until every year is rebuilt"
+        echo "$W.$t: structure changed; the old table is $W.${t}_prev; drop it once the rebuild is checked"
     done
     setup
-}
-drop_prev() {  # once every year is published again
-    local l y e t; l=$(last_day)
-    for y in $(seq 2008 "${l:0:4}"); do done_already year "$y" || { echo "$y is not published: the _prev tables are kept" >&2; return 1; }; done
-    for e in $YEAR_TABLES; do t=${e##*:}
-        [ "$(n "EXISTS TABLE $W.${t}_prev")" = 1 ] && q "DROP TABLE $W.${t}_prev SYNC SETTINGS max_table_size_to_drop = 0" && echo "dropped $W.${t}_prev"
-    done
-    return 0
 }
 
 # ── path geometry ─────────────────────────────────────────────────────────────────────────────────────
@@ -320,6 +315,8 @@ drop_prev() {  # once every year is published again
 # then checks the table holds each pair once and every pair the spot tables name.
 paths() {
     local t0=$SECONDS before rows dup missing
+    exec 8> "/tmp/silver_build_${W}_paths.lock"
+    flock 8   # waits: two runs adding the same pair would hold it twice
     before=$(n "SELECT count() FROM $W.path_geometry") || exit 255
     sqlf "$here/wspr.path_geometry/build.sql" --param_db=$W --param_silver_db=$W --param_wd_db=$W || exit 255
     rows=$(n "SELECT count() FROM $W.path_geometry")
@@ -343,16 +340,25 @@ case "${1:-}" in
     gap) setup; gap ;;
     balloon) setup; balloon ;;
     years) setup; years "${2:-4}" ;;
-    year) [[ ${2:-} =~ ^20[0-9]{2}$ ]] || { echo "year YYYY" >&2; exit 1; }; year "$2" ;;
+    year) [[ ${2:-} =~ ^20[0-9]{2}$ ]] || { echo "year YYYY" >&2; exit 1; }
+        year "$2"
+        [ "${WORKER:-0}" = 1 ] || paths ;;   # years and rebuild run paths once, after all their years
     rebuild) shift; [ $# -gt 0 ] || { echo "rebuild YYYY [YYYY ...] | all" >&2; exit 1; }
         setup
         every=0; if [ "$1" = all ]; then every=1; l=$(last_day); set -- $(seq "${l:0:4}" -1 2008); fi
         for y in "$@"; do [[ $y =~ ^20[0-9]{2}$ ]] || { echo "not a year: $y" >&2; exit 1; }; done
+        window || { echo "outside 16:00-06:00 UTC: not started" >&2; exit 1; }
         migrate $every
+        t=$(n "SELECT toString(now('UTC'))")
         # a year that fails stops the rest (exit 255); its log row says why
-        printf '%s\n' "$@" | REBUILD=1 xargs -P 4 -I{} "$0" year {} || { echo "rebuild stopped: $0 status" >&2; exit 1; }
+        printf '%s\n' "$@" | REBUILD=1 WORKER=1 xargs -P 4 -I{} "$0" year {} || { echo "rebuild stopped: $0 status" >&2; exit 1; }
         paths
-        drop_prev ;;
+        # every year must have been published by this run (the window can close part-way)
+        for y in "$@"; do
+            [ "$(n "SELECT count() FROM $DM.silver_build_log WHERE step = 'year' AND year = $y AND status = 'published' AND at >= '$t'")" != 0 ] \
+                || { echo "$y was not rebuilt: rerun rebuild for it" >&2; ok=1; }
+        done
+        exit "${ok:-0}" ;;
     paths) setup; paths ;;
     status) status ;;
     *) sed -n '2,10p' "$0" | sed 's/^# \{0,1\}//'; exit 1 ;;
