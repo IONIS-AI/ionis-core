@@ -6,6 +6,12 @@ rule changes.
 
 ## Unreleased
 
+LAKE: raw revisions with no recorded fetch time, and receipt status. Patch: [IONIS-LAKE-0011] names a
+revision whose fetch time was never recorded `rev=opening-<inventory date>`, so a folder name never
+stands in for a fetch time; [IONIS-LAKE-0010] gives each receipt a `status` (`ok`, `quarantined`,
+`checksum_mismatch`) with its reason. Settled with the first sources' receipt format (wspr.live,
+WSPRnet, WsprDaemon, solar).
+
 The lake and validation chapters (LAKE-SPEC-001). **Major:** a layer rule changes, so this is 7.0.0
 at release. A model now reads only a committed generation: complete, reconciled, verified in the lake,
 its manifest written last ([IONIS-LAKE-0034], -0035). Files become the record dataset by dataset, after
