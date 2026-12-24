@@ -167,6 +167,9 @@ test: build
 	@# Test 14: every LAKE and VALIDATION requirement is in the verification matrix once, with honest status
 	@printf "[TEST] Verification matrix covers every requirement... "
 	@python3 docs/spec/verification.py >/dev/null 2>&1 && printf "PASS\n" || { printf "FAIL\n"; exit 1; }
+	@# Test 15: when the production runner treats a published year as final (its settling window), in clickhouse-local
+	@printf "[TEST] Silver year finality... "
+	@bash scripts/silver-checks/year_final_check.sh >/dev/null && printf "PASS\n" || { printf "FAIL\n"; exit 1; }
 	@printf "\nAll tests passed.\n"
 
 distclean:

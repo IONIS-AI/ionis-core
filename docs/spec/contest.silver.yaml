@@ -59,7 +59,6 @@ columns:
   call_2_grid: {type: "Nullable(FixedString(4))", meaning: "call_2's square (RULE-8)", values: "Maidenhead square", empty_means: "not known"}
   call_2_grid_source: {type: "Nullable(Enum8('exchange' = 1, 'wspr' = 2))", meaning: "where call_2_grid comes from (RULE-8)", values: one of the two, empty_means: "call_2_grid is NULL"}
   call_2_grid_share: {type: "Nullable(Float32)", meaning: "wspr.callsign_square top_share for call_2_grid (RULE-8)", values: "above 0 to 1", empty_means: "call_2_grid is NULL or from the exchange"}
-  distance_km: {type: "Nullable(UInt32)", unit: km, meaning: "short-path great-circle distance between the square centres (RULE-8)", values: 0 to 20038, empty_means: "a square is missing"}
 
 defects:
   ours:
@@ -153,15 +152,15 @@ rules:
     title: squares from the digi exchange or WSPR; none invented
     covers: [wspr.callsign_grid OURS-1]
     output: column
-    sets: [call_1_grid, call_1_grid_source, call_1_grid_share, call_2_grid, call_2_grid_source, call_2_grid_share, distance_km]
+    sets: [call_1_grid, call_1_grid_source, call_1_grid_share, call_2_grid, call_2_grid_source, call_2_grid_share]
     detail: >-
       In WW-DIGI and ARRL-DIGI the exchange is the station's 4-character square, which bronze holds
       where the line puts it: rst_sent if it is a square, else exch_sent, gives call_1's; rst_rcvd,
       else exch_rcvd, gives call_2's (98% are in the rst fields), upper-cased, source 'exchange'.
       Otherwise a station's square is wspr.callsign_square's grid_4 for the same callsign, source
       'wspr', with its top_share, by which a reader judges a station that moved; else NULL. Never a log header's, a DXCC entity's or a square wspr.callsign_grid took
-      from these same logs (its OURS-1). distance_km is computed as wspr.silver RULE-13 does
-    test: "fixtures: an ARRL-DIGI line 'IO91 ... FM19' gives IO91 and FM19 from the exchange and their distance; a digi line with the grid in exch_rcvd gives it; a CW line takes K1ABC's WSPR square; a station WSPR never measured has NULL"
+      from these same logs (its OURS-1). Where both squares are present, the path's geometry is wspr.path_geometry's, by the two squares (this table's pairs are added to it when it is built), never a column here (README.md, "Silver stores observations")
+    test: "fixtures: an ARRL-DIGI line 'IO91 ... FM19' gives IO91 and FM19 from the exchange; a digi line with the grid in exch_rcvd gives it; a CW line takes K1ABC's WSPR square; a station WSPR never measured has NULL"
     status: settled
 
 freshness: {expected_lag: "none; rebuilt after each reload", check: "silver rows plus rejected rows equal bronze rows"}

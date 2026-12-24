@@ -1,7 +1,8 @@
 #!/bin/bash
 # The production build of the WSPR silver tables, from the build SQL in scripts/silver/<table>/.
 #
-#   build_production.sh gap              data_mgmt.gap_register, the whole history
+#   build_production.sh gap              data_mgmt.gap_register, the whole history, built again on every
+#                                        run (a new build_id), since bronze days settle after a build
 #   build_production.sh balloon          wspr.balloon_list version 1, frozen (needs gap)
 #   build_production.sh years [N]        every year, N at a time (default 4), each in its own staging
 #                                        database: wspr.wsprdaemon_silver and _noise_silver (2020 on),
@@ -21,8 +22,10 @@
 # a disk check.
 #
 # A year is published only when it reconciles: every bronze row of the year is in silver or its rejects,
-# once, for each table, and every WsprDaemon silver row has its one link row. The current year is
-# rebuilt on each run; a past year, once published, is final. Then each of the year's
+# once, for each table, and every WsprDaemon silver row has its one link row. A year is final only
+# when it was published after its last day plus the longest settling window (SETTLE_DAYS: wspr.live's
+# 90 days, docs/spec/README.md, "Settling windows"); until then each run rebuilds it, past years
+# included, never final because the calendar turned. Then each of the year's
 # months replaces its partition in the production table, so a rerun replaces, never adds. A year that
 # fails publishes nothing and is logged with the reason: an infrastructure failure (the server, memory)
 # is a rerun of that year; a data failure stops that table until its defect is in the spec with a rule
@@ -41,6 +44,7 @@ W=${SILVER_WSPR_DB:-wspr}; DM=${SILVER_DM_DB:-data_mgmt}
 LIST_VERSION=1
 WD_FIRST_YEAR=2020
 FIRST_DAY=2008-03-11
+SETTLE_DAYS=90   # the longest settling window of the year's sources (wspr.live; WsprDaemon is 8)
 q() { clickhouse-client -q "$1" < /dev/null; }
 n() { local v; v=$(q "$1"); [[ $v =~ ^[0-9]+$ ]] || { echo "query gave '$v': $1" >&2; return 1; }; echo "$v"; }
 sqlf() { local f=$1; shift; clickhouse-client --multiquery "$@" < "$f"; }
@@ -50,12 +54,16 @@ log() {  # step, year, status, rows, seconds, note
     q "INSERT INTO $DM.silver_build_log (step, year, status, rows, seconds, note)
        VALUES ('$1', $2, '$3', $4, $5, '$(printf '%s' "$6" | tr -d "'\\\\" | cut -c1-500)')"
 }
-done_already() {  # a failed query stops the run: it is never read as "published"
-    # a publication before the last structure change (migrate) went into the old tables, so doesn't count
+done_already() {  # step, year[, since]: a failed query stops the run, never read as "published"
+    # a publication before the last structure change (migrate) went into the old tables, so doesn't count;
+    # since: only a publication at or after it counts
     local c; c=$(n "SELECT count() FROM $DM.silver_build_log WHERE step = '$1' AND year = $2 AND status = 'published'
-                    AND ('$1' != 'year' OR at >= (SELECT max(at) FROM $DM.silver_build_log WHERE step = 'migrate'))") || exit 255
+                    AND ('$1' != 'year' OR at >= (SELECT max(at) FROM $DM.silver_build_log WHERE step = 'migrate'))
+                    AND at >= toDateTime('${3:-1970-01-02}', 'UTC')") || exit 255
     [ "$c" != 0 ]
 }
+# the day from which a publication of year y is final: every source day of it is past its settling window
+final_from() { date -u -d "$(( $1 + 1 ))-01-01 +$SETTLE_DAYS days" +%F; }
 lock() {  # one build of a step or year at a time, per target
     exec 9> "/tmp/silver_build_${W}_$1.lock"
     flock -n 9 || { echo "$1: another build of it is running" >&2; exit 255; }
@@ -88,7 +96,6 @@ setup() {
 # ── gap register ──────────────────────────────────────────────────────────────────────────────────────
 gap() {
     lock gap
-    done_already gap 0 && { echo "gap register: already published"; return 0; }
     local t0=$SECONDS S=silver_build_${W}_gap cutoff to bid
     cutoff=$(date -u +'%Y-%m-%d %H:00:00'); to=$(date -u -d "$cutoff" +%F)
     dropdb $S; q "CREATE DATABASE $S"
@@ -166,8 +173,8 @@ publish() {
 year() {
     local y=$1 t0=$SECONDS S=silver_build_${W}_$1 X=silver_build_${W}_$1_s
     lock "$y"
-    # a past year, once published, is final; the current year is rebuilt each run (its months replace)
-    [ "${REBUILD:-0}" != 1 ] && [ "$y" -lt "$(date -u +%Y)" ] && done_already year "$y" && { echo "$y: already published"; return 0; }
+    # a year published after its settling windows is final; any other is rebuilt (its months replace)
+    [ "${REBUILD:-0}" != 1 ] && done_already year "$y" "$(final_from "$y")" && { echo "$y: final"; return 0; }
     window || { log year "$y" skipped 0 0 "outside the build window"; echo "$y: outside 16:00-06:00 UTC, not started"; return 0; }
     # exit 255 stops `years` starting more years: a failure is looked at before the rest are built
     fail() { log year "$y" failed 0 $((SECONDS - t0)) "$1" || true; echo "$y: FAILED: $1" >&2; exit 255; }
@@ -344,6 +351,7 @@ status() {
               argMax(note, at) AS note FROM $DM.silver_build_log GROUP BY step, year ORDER BY step, year FORMAT PrettyCompactMonoBlock"
 }
 
+[ "${BASH_SOURCE[0]}" = "$0" ] || return 0   # sourced (scripts/silver-checks/year_final_check.sh): the functions only
 case "${1:-}" in
     gap) setup; gap ;;
     balloon) setup; balloon ;;

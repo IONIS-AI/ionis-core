@@ -26,11 +26,11 @@ cases:
   - {rule: RULE-4, name: two different sq are both kept, fires: false, rows: [{id: 1}, {id: 2, sq: 75000000001}], expect: [{id: 1, sq: 75000000000}, {id: 2, sq: 75000000001}]}
   - {rule: RULE-4, name: a connect event is rejected, fires: true, rows: [{topic: '', event: connect, sq: null}], expect: [{id: 1, rejected_by: RULE-4}]}
   - {rule: RULE-4, name: 13.555 MHz is rejected off band, fires: true, rows: [{f: 13555000}], expect: [{id: 1, rejected_by: RULE-4, reason: off band}]}
-  - {rule: RULE-5, name: a lower-case six-character locator gives its square, fires: true, rows: [{sl: fn42ab}], expect: [{id: 1, sender_grid: FN42, receiver_grid: IO91, distance_km: 5194}]}
+  - {rule: RULE-5, name: a lower-case six-character locator gives its square, fires: true, rows: [{sl: fn42ab}], expect: [{id: 1, sender_grid: FN42, receiver_grid: IO91}]}
   - {rule: RULE-5, name: a ten-character locator gives its square, fires: true, rows: [{sl: FN42AB12CD}], expect: [{id: 1, sender_grid: FN42}]}
-  - {rule: RULE-5, name: a three-character locator gives NULL and the spot is kept, fires: false, rows: [{sl: FN4}], expect: [{id: 1, sender_grid: null, distance_km: null}]}
+  - {rule: RULE-5, name: a three-character locator gives NULL and the spot is kept, fires: false, rows: [{sl: FN4}], expect: [{id: 1, sender_grid: null}]}
   - {rule: RULE-5, name: ZZ99 is not Maidenhead and gives NULL, fires: false, rows: [{sl: ZZ99}], expect: [{id: 1, sender_grid: null}]}
-  - {rule: RULE-5, name: a collector row with an erased grid stays NULL, fires: false, rows: [{era: collector, sender_grid: '', receiver_grid: IO91}], expect: [{id: 1, sender_grid: null, receiver_grid: IO91, distance_km: null}]}
+  - {rule: RULE-5, name: a collector row with an erased grid stays NULL, fires: false, rows: [{era: collector, sender_grid: '', receiver_grid: IO91}], expect: [{id: 1, sender_grid: null, receiver_grid: IO91}]}
   - {rule: RULE-6, name: a report of -12 is kept, fires: false, rows: [{rp: -12}], expect: [{id: 1, snr: -12}]}
   - {rule: RULE-6, name: a report of 63 gives NULL and the row is kept, fires: true, rows: [{rp: 63}], expect: [{id: 1, snr: null}]}
   - {rule: RULE-6, name: a null report gives NULL, fires: true, rows: [{rp: null}], expect: [{id: 1, snr: null}]}
