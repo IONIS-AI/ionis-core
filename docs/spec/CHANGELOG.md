@@ -20,7 +20,8 @@ check and status (3 implemented, 49 specified), kept complete by `docs/spec/veri
 Published is not final (D16). Patch: a past year is final only when it was published after its last
 day plus the longest settling window (90 days, wspr.live), never because the calendar turned, so
 2026 is rebuilt by each run until a run on or after 2027-04-01; `make test` checks it on a build log
-(scripts/silver-checks/year_final_check.sh). The gap register is built again on every run. pskr.silver,
+(scripts/silver-checks/year_final_check.sh). The gap register is built again on every run, and both WsprDaemon builders now apply its half of RULE-1:
+a day the register build marks partial is left out and counted apart (IONIS-LAKE-0052). pskr.silver,
 rbn.silver and contest.silver (planned) no longer declare a per-row distance_km (nor rbn.silver is_same_square): their geometry is
 wspr.path_geometry's. solar.silver's V28 consumer reads the hindcast from one frozen snapshot, as E2
 says.

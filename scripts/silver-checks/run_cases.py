@@ -279,6 +279,8 @@ class WsprDaemon:
         return by
 
     def reconciled(self, c, path, rows):
+        if c.get("register_partial"):   # RULE-1: the register marks the day partial
+            return False
         log = self.load_record(c, path, rows)
         return (log["row_count"] == len(rows) and log["rows_read"] == len(rows) and not log.get("rejects")
                 and max(str(r["ingested_at"]) for r in rows) <= log["loaded_at"])
@@ -300,6 +302,15 @@ class WsprDaemon:
             out.append(f"INSERT INTO {db}.wsprdaemon_ingest_log (file_path, file_size, rows_read, row_count, rejects, "
                        f"loaded_at, elapsed_ms, hostname) VALUES ({lit(path)}, 0, {lit(log['rows_read'])}, "
                        f"{lit(log['row_count'])}, {map_literal(log.get('rejects'))}, {lit(log['loaded_at'])}, 0, 'case');")
+        # the gap register build the builder names (build 1): `register_partial` marks every case day partial
+        out += params(db=db) + build_file("data_mgmt.gap_register", "ddl.sql")
+        if c.get("register_partial"):
+            feed = "wsprdaemon_spots" if self.bronze == "wsprdaemon_raw" else "wsprdaemon_noise"
+            for path in self.files(rows):
+                day = path.split("/")[1][:10]
+                out.append(f"INSERT INTO {db}.gap_register (build_id, feed, substream, start, end, state, precision, "
+                           f"time_basis, reason, evidence) VALUES (1, {lit(feed)}, '', {lit(day + ' 00:00:00')}, "
+                           f"toDateTime({lit(day)}, 'UTC') + INTERVAL 1 DAY, 'partial', 'day', 'file day', 'case', '');")
         days = sorted(str(r["time"])[:10] for r in rows)
         return rows, out, days[0], days[-1]
 
@@ -374,7 +385,7 @@ class WsprDaemonSilver(WsprDaemon):
         out += [insert(db, "balloon_list", {"list_version": 1, "bronze_through": last, "callsign": b["callsign"],
                                             "flag_reason": b["flag_reason"], "flag_date": b["flag_date"],
                                             "daily_squares": 0, "total_spots": 0}) for b in balloons]
-        out += params(db=db, src=db, list_db=db, list_version=1, day_from=first, day_to=last)
+        out += params(db=db, src=db, list_db=db, list_version=1, day_from=first, day_to=last, gap_db=db, gap_build=1)
         out += build_file(self.table, "ddl.sql") + build_file(self.table, "build.sql")
         out += params(db=db) + build_file("wspr.silver", "ddl.sql") + path_build(db)
         out.append(path_select(tag, db, f"{db}.wsprdaemon_silver"))
@@ -405,7 +416,7 @@ class WsprDaemonNoiseSilver(WsprDaemon):
     def sql(self, tag, db, doc, c):
         rows, out, first, last = self.setup(db, doc, c)
         out = geometry_functions() + out
-        out += params(db=db, src=db, day_from=first, day_to=last)
+        out += params(db=db, src=db, day_from=first, day_to=last, gap_db=db, gap_build=1)
         out += build_file(self.table, "ddl.sql") + build_file(self.table, "build.sql")
         for kind, t in (("silver", "wsprdaemon_noise_silver"), ("reject", "wsprdaemon_noise_silver_rejects")):
             out.append(f"SELECT {lit(tag)} AS case_tag, {lit(kind)} AS kind, * FROM {db}.{t} FORMAT JSONEachRow;")

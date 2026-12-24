@@ -200,16 +200,25 @@ year() {
     for f in wspr.silver wspr.wsprdaemon_silver wspr.wsprdaemon_noise_silver wspr.wsprdaemon_link; do sqlf "$here/$f/ddl.sql" --param_db=$S; done
     sqlf "$here/wspr.silver/ddl.sql" --param_db=$X
 
-    # WsprDaemon spots and noise, a month at a time
+    # WsprDaemon spots and noise, a month at a time, against the latest gap register build (RULE-1)
+    local gb=0 pd_spots="[]" pd_noise="[]"
+    if [ $wd = 1 ]; then
+        gb=$(gap_build) || fail "gap register"; [ "$gb" -gt 0 ] || fail "the gap register is not built"
+        # the days the register marks partial: left out by the builders, counted apart below
+        pdays() { q "SELECT groupArray(d) FROM (SELECT DISTINCT toDate(arrayJoin(range(toUInt32(toDate(start)), toUInt32(toDate(end - 1)) + 1))) AS d
+                     FROM $DM.gap_register WHERE build_id = $gb AND feed = '$1' AND substream = '' AND state = 'partial')"; }
+        pd_spots=$(pdays wsprdaemon_spots) || fail "partial days"; pd_noise=$(pdays wsprdaemon_noise) || fail "partial days"
+    fi
     if [ $wd = 1 ]; then
         local m mf mt
         for m in $(seq -w 1 12); do
             mf=$y-$m-01; mt=$(date -u -d "$mf +1 month -1 day" +%F)
             [[ "$mf" > "$to" ]] && break; [[ "$mt" > "$to" ]] && mt=$to
             sqlf "$here/wspr.wsprdaemon_silver/build.sql" --param_db=$S --param_src=wspr --param_list_db=$W \
-                --param_list_version=$LIST_VERSION --param_day_from=$mf --param_day_to=$mt || fail "wsprdaemon_silver $mf"
+                --param_list_version=$LIST_VERSION --param_day_from=$mf --param_day_to=$mt \
+                --param_gap_db=$DM --param_gap_build=$gb || fail "wsprdaemon_silver $mf"
             sqlf "$here/wspr.wsprdaemon_noise_silver/build.sql" --param_db=$S --param_src=wspr --param_day_from=$mf --param_day_to=$mt \
-                || fail "wsprdaemon_noise_silver $mf"
+                --param_gap_db=$DM --param_gap_build=$gb || fail "wsprdaemon_noise_silver $mf"
         done
     fi
     # wspr.silver, a day at a time
@@ -250,8 +259,9 @@ year() {
     [ -n "$fs" ] && [ "$fs" = "$fx" ] || fail "is_singleton changed more than is_singleton"
     if [ $wd = 1 ]; then
         got=$(n "SELECT (SELECT count() FROM $S.wsprdaemon_silver) + (SELECT count() FROM $S.wsprdaemon_silver_rejects)")
-        want=$(n "SELECT count() FROM wspr.wsprdaemon_raw WHERE $WR")
-        [ "$got" = "$want" ] || fail "wsprdaemon_silver: silver + rejects $got, bronze $want"
+        want=$(n "SELECT count() FROM wspr.wsprdaemon_raw WHERE $WR AND NOT has(CAST($pd_spots AS Array(Date)), fetched_day)")
+        apart_spots=$(n "SELECT count() FROM wspr.wsprdaemon_raw WHERE $WR AND has(CAST($pd_spots AS Array(Date)), fetched_day)")
+        [ "$got" = "$want" ] || fail "wsprdaemon_silver: silver + rejects $got, bronze $want (partial days apart)"
         for m in $(seq -w 1 12); do
             dup=$(n "SELECT count() FROM (SELECT time, rx_sign, rx_id, tx_sign, wd_band FROM (
                        SELECT time, rx_sign, rx_id, tx_sign, wd_band FROM $S.wsprdaemon_silver WHERE toYYYYMM(time) = $y$m
@@ -260,7 +270,8 @@ year() {
             [ "$dup" = 0 ] || fail "wsprdaemon_silver: $dup keys twice in $y-$m"
         done
         got=$(n "SELECT (SELECT count() FROM $S.wsprdaemon_noise_silver) + (SELECT count() FROM $S.wsprdaemon_noise_silver_rejects)")
-        want=$(n "SELECT count() FROM wspr.wsprdaemon_noise WHERE $WR")
+        want=$(n "SELECT count() FROM wspr.wsprdaemon_noise WHERE $WR AND NOT has(CAST($pd_noise AS Array(Date)), fetched_day)")
+        apart_noise=$(n "SELECT count() FROM wspr.wsprdaemon_noise WHERE $WR AND has(CAST($pd_noise AS Array(Date)), fetched_day)")
         [ "$got" = "$want" ] || fail "wsprdaemon_noise_silver: silver + rejects $got, bronze $want"
         got=$(n "SELECT count() FROM $S.wsprdaemon_link"); want=$(n "SELECT count() FROM $S.wsprdaemon_silver")
         [ "$got" = "$want" ] || fail "wsprdaemon_link: $got rows for $want WsprDaemon silver rows"
@@ -284,7 +295,7 @@ year() {
         done
     fi
     local rows; rows=$(n "SELECT count() FROM $X.silver")
-    log year "$y" published "$rows" $((SECONDS - t0)) "days $from..$to, balloon list $LIST_VERSION, $([ $wd = 1 ] && echo 'with WsprDaemon' || echo 'WSPR only')"
+    log year "$y" published "$rows" $((SECONDS - t0)) "days $from..$to, balloon list $LIST_VERSION, $([ $wd = 1 ] && echo "with WsprDaemon (gap register build $gb; partial days apart: $apart_spots spot rows, $apart_noise noise rows)" || echo 'WSPR only')"
     dropdb $S; dropdb $X
     echo "$y: published ($rows silver rows, $((SECONDS - t0)) s)"
 }

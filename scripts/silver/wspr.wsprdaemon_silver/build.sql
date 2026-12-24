@@ -1,15 +1,16 @@
 -- wspr.wsprdaemon_silver's build (docs/spec/wspr.wsprdaemon_silver.yaml), into database db, for the
 -- days from day_from to day_to. Parameters: db; src, the database holding wspr.wsprdaemon_raw and
 -- wspr.wsprdaemon_ingest_log; list_db and list_version, the frozen balloon list (wspr.balloon_list)
--- wspr.silver's RULE-8 names. Needs the ionis_geo_ functions (src/56-geometry_functions.sql).
+-- wspr.silver's RULE-8 names; gap_db and gap_build, the gap register build (data_mgmt.gap_register). Needs the ionis_geo_ functions (src/56-geometry_functions.sql).
 --
 -- One pass classifies every bronze row of a built day: the source-specific columns (RULE-2, -3, -4),
 -- then the first rule, in the spec's order, that rejects it (RULE-5 to -9). The rows no rule rejects
 -- go to the table with RULE-10 to -12 applied; the rest go to the rejects with their trial columns.
 --
 -- RULE-1: a day is built only when its file reconciles with its latest load record (bronze's count
--- equal to row_count and rows_read, rejects empty, no row ingested after the record). The gap
--- register's half of RULE-1 (data_mgmt.gap_register, D16) is not built yet, so it is not applied.
+-- equal to row_count and rows_read, rejects empty, no row ingested after the record), and only when
+-- the register build gap_build doesn't mark it partial for wsprdaemon_spots. A day left out is counted
+-- apart by the runner, with its bronze rows.
 
 -- The scratch table's flags inherit LowCardinality from the strings they are computed from; it is dropped below.
 SET allow_suspicious_low_cardinality_types = 1;
@@ -18,12 +19,19 @@ DROP TABLE IF EXISTS {db:Identifier}.wsprdaemon_classified;
 
 CREATE TABLE {db:Identifier}.wsprdaemon_classified ENGINE = MergeTree ORDER BY tuple() AS
 WITH
+    -- RULE-1, the register's half: the days build gap_build of the register marks partial for wsprdaemon_spots
+    partial_days AS
+    (
+        SELECT DISTINCT toDate(arrayJoin(range(toUInt32(toDate(start)), toUInt32(toDate(end - 1)) + 1))) AS d
+        FROM {gap_db:Identifier}.gap_register
+        WHERE build_id = {gap_build:UInt32} AND feed = 'wsprdaemon_spots' AND substream = '' AND state = 'partial'
+    ),
     reconciled AS
     (
         SELECT b.file_path AS file_path
         FROM
         (
-            SELECT file_path, count() AS n, max(ingested_at) AS newest
+            SELECT file_path, any(fetched_day) AS day, count() AS n, max(ingested_at) AS newest
             FROM {src:Identifier}.wsprdaemon_raw
             WHERE fetched_day BETWEEN {day_from:Date} AND {day_to:Date}
             GROUP BY file_path
@@ -35,6 +43,7 @@ WITH
             FROM {src:Identifier}.wsprdaemon_ingest_log FINAL
         ) AS l ON l.file_path = b.file_path
         WHERE b.n = l.rc AND coalesce(l.rr = b.n, false) AND empty(l.rj) AND b.newest <= l.la
+          AND b.day NOT IN (SELECT d FROM partial_days)
     ),
     (SELECT max(bronze_through) FROM {list_db:Identifier}.balloon_list WHERE list_version = {list_version:UInt32}) AS list_through
 SELECT
