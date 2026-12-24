@@ -74,9 +74,12 @@ build finds changes by source day ([IONIS-LAKE-0040]).
   (`rev=20261224T081530.123456Z`). Two fetches never share a folder; a resumed transfer completes its
   own revision. A fetch whose bytes match the latest revision of the same file adds no revision: the
   first fetch holding those bytes dates them, and the collector's own log records the later checks. A file
-  whose fetch time was never recorded is the revision `rev=opening-<inventory date>`
-  (`rev=opening-20261224`): it is as we held it when the lake opened, and the folder name never
-  stands in for a fetch time.
+  whose fetch time was never recorded is the revision `rev=opening-<inventory date>-<sha256[:12]>`
+  (`rev=opening-20261224-37dcca7464dc`): it is as we held it when the lake opened, two such
+  revisions of one file never share a name, and the folder name never stands in for a fetch time.
+  A recorded fetch time names its revision at microsecond shape whatever its precision
+  (`rev=20261223T201959.000000Z` for a time kept to the second); the receipt's
+  `fetched_at_precision` says how precise it is.
 - **[IONIS-LAKE-0012]** Collectors write to a local spool first, so an outage of the lake never stops
   collection. A spooled file is not changed until the lake has verified its copy by checksum; transfers
   retry; a backlog raises an alert. The spool is trimmed only after verified replication and an

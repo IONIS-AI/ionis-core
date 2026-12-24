@@ -6,6 +6,11 @@ rule changes.
 
 ## Unreleased
 
+LAKE: revision names. Patch: [IONIS-LAKE-0011] gives an opening revision the first 12 characters of
+its SHA-256 (`rev=opening-20261224-37dcca7464dc`), so two revisions of one file with no recorded fetch
+time never share a name, and says a recorded fetch time names its revision at microsecond shape
+whatever its precision, which the receipt states.
+
 LAKE: identical refetches. Patch: [IONIS-LAKE-0011] no longer makes a fetch of unchanged bytes a new
 revision. The first fetch holding the bytes dates them, which is how solar versions are dated (first
 seen), and a revision per unchanged poll (about 2,000 a day for solar) would record nothing new. One
