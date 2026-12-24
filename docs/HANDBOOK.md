@@ -49,8 +49,7 @@ In the lake, this file lives at `raw/wsprnet/year=2025/month=03/`. The folder na
 pairs, so any query tool reads `year` and `month` as columns and skips every other month without
 opening a file `[IONIS-LAKE-0001]`.
 
-> *Where it is today:* the file is on the collector's spool and the lake copy is being built (#78 item
-> I2). This handbook describes the spec's layout, which the lake follows.
+> *Where it is today:* the file is on the collector's spool, and the lake copy is being built. This handbook describes the spec's layout, which the lake follows.
 
 ### 3. Bronze: the same spot, typed
 
