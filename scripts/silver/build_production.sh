@@ -56,11 +56,11 @@ log() {  # step, year, status, rows, seconds, note
 }
 done_already() {  # step, year[, since]: a failed query stops the run, never read as "published"
     # a publication before the last structure change (migrate) went into the old tables, so doesn't count;
-    # since: only a publication at or after it counts
+    # since: only a publication whose build started (at, less its seconds) at or after it counts
     [ $# -lt 3 ] || [[ $3 =~ ^20[0-9]{2}-[0-9]{2}-[0-9]{2}$ ]] || { echo "done_already: no date in '${3}'" >&2; exit 255; }
     local c; c=$(n "SELECT count() FROM $DM.silver_build_log WHERE step = '$1' AND year = $2 AND status = 'published'
                     AND ('$1' != 'year' OR at >= (SELECT max(at) FROM $DM.silver_build_log WHERE step = 'migrate'))
-                    AND at >= toDateTime('${3:-1970-01-02}', 'UTC')") || exit 255
+                    AND at - toIntervalSecond(seconds) >= toDateTime('${3:-1970-01-02}', 'UTC')") || exit 255
     [ "$c" != 0 ]
 }
 # the day from which a publication of year y is final: every source day of it is past its settling window
@@ -201,13 +201,15 @@ year() {
     sqlf "$here/wspr.silver/ddl.sql" --param_db=$X
 
     # WsprDaemon spots and noise, a month at a time, against the latest gap register build (RULE-1)
-    local gb=0 pd_spots="[]" pd_noise="[]"
+    local gb=0 el_spots el_noise
     if [ $wd = 1 ]; then
-        gb=$(gap_build) || fail "gap register"; [ "$gb" -gt 0 ] || fail "the gap register is not built"
-        # the days the register marks partial: left out by the builders, counted apart below
-        pdays() { q "SELECT groupArray(d) FROM (SELECT DISTINCT toDate(arrayJoin(range(toUInt32(toDate(start)), toUInt32(toDate(end - 1)) + 1))) AS d
-                     FROM $DM.gap_register WHERE build_id = $gb AND feed = '$1' AND substream = '' AND state = 'partial')"; }
-        pd_spots=$(pdays wsprdaemon_spots) || fail "partial days"; pd_noise=$(pdays wsprdaemon_noise) || fail "partial days"
+        # the register build years and rebuild made for this run (GAP_BUILD), else the latest
+        gb=${GAP_BUILD:-$(gap_build)} || fail "gap register"; [[ $gb =~ ^[0-9]+$ ]] && [ "$gb" -gt 0 ] || fail "the gap register is not built"
+        # the days the builders may build (RULE-1): covered by the register build and never partial; the
+        # rest are left out by the builders and counted apart below
+        elig() { echo "fetched_day IN (SELECT d FROM (SELECT toDate(arrayJoin(range(toUInt32(toDate(start)), toUInt32(toDate(end - 1)) + 1))) AS d, state
+                       FROM $DM.gap_register WHERE build_id = $gb AND feed = '$1' AND substream = '') GROUP BY d HAVING countIf(state = 'partial') = 0)"; }
+        el_spots=$(elig wsprdaemon_spots); el_noise=$(elig wsprdaemon_noise)
     fi
     if [ $wd = 1 ]; then
         local m mf mt
@@ -259,9 +261,9 @@ year() {
     [ -n "$fs" ] && [ "$fs" = "$fx" ] || fail "is_singleton changed more than is_singleton"
     if [ $wd = 1 ]; then
         got=$(n "SELECT (SELECT count() FROM $S.wsprdaemon_silver) + (SELECT count() FROM $S.wsprdaemon_silver_rejects)")
-        want=$(n "SELECT count() FROM wspr.wsprdaemon_raw WHERE $WR AND NOT has(CAST($pd_spots AS Array(Date)), fetched_day)")
-        apart_spots=$(n "SELECT count() FROM wspr.wsprdaemon_raw WHERE $WR AND has(CAST($pd_spots AS Array(Date)), fetched_day)")
-        [ "$got" = "$want" ] || fail "wsprdaemon_silver: silver + rejects $got, bronze $want (partial days apart)"
+        want=$(n "SELECT count() FROM wspr.wsprdaemon_raw WHERE $WR AND $el_spots")
+        apart_spots=$(n "SELECT count() FROM wspr.wsprdaemon_raw WHERE $WR AND NOT $el_spots")
+        [ "$got" = "$want" ] || fail "wsprdaemon_silver: silver + rejects $got, bronze $want (days the register doesn't clear apart)"
         for m in $(seq -w 1 12); do
             dup=$(n "SELECT count() FROM (SELECT time, rx_sign, rx_id, tx_sign, wd_band FROM (
                        SELECT time, rx_sign, rx_id, tx_sign, wd_band FROM $S.wsprdaemon_silver WHERE toYYYYMM(time) = $y$m
@@ -270,8 +272,8 @@ year() {
             [ "$dup" = 0 ] || fail "wsprdaemon_silver: $dup keys twice in $y-$m"
         done
         got=$(n "SELECT (SELECT count() FROM $S.wsprdaemon_noise_silver) + (SELECT count() FROM $S.wsprdaemon_noise_silver_rejects)")
-        want=$(n "SELECT count() FROM wspr.wsprdaemon_noise WHERE $WR AND NOT has(CAST($pd_noise AS Array(Date)), fetched_day)")
-        apart_noise=$(n "SELECT count() FROM wspr.wsprdaemon_noise WHERE $WR AND has(CAST($pd_noise AS Array(Date)), fetched_day)")
+        want=$(n "SELECT count() FROM wspr.wsprdaemon_noise WHERE $WR AND $el_noise")
+        apart_noise=$(n "SELECT count() FROM wspr.wsprdaemon_noise WHERE $WR AND NOT $el_noise")
         [ "$got" = "$want" ] || fail "wsprdaemon_noise_silver: silver + rejects $got, bronze $want"
         got=$(n "SELECT count() FROM $S.wsprdaemon_link"); want=$(n "SELECT count() FROM $S.wsprdaemon_silver")
         [ "$got" = "$want" ] || fail "wsprdaemon_link: $got rows for $want WsprDaemon silver rows"
@@ -295,7 +297,7 @@ year() {
         done
     fi
     local rows; rows=$(n "SELECT count() FROM $X.silver")
-    log year "$y" published "$rows" $((SECONDS - t0)) "days $from..$to, balloon list $LIST_VERSION, $([ $wd = 1 ] && echo "with WsprDaemon (gap register build $gb; partial days apart: $apart_spots spot rows, $apart_noise noise rows)" || echo 'WSPR only')"
+    log year "$y" published "$rows" $((SECONDS - t0)) "days $from..$to, balloon list $LIST_VERSION, $([ $wd = 1 ] && echo "with WsprDaemon (gap register build $gb; days left out: $apart_spots spot rows, $apart_noise noise rows)" || echo 'WSPR only')"
     dropdb $S; dropdb $X
     echo "$y: published ($rows silver rows, $((SECONDS - t0)) s)"
 }
@@ -304,7 +306,8 @@ years() {
     local p=${1:-4} last
     last=$(last_day)
     local rc=0
-    seq "${last:0:4}" -1 2008 | WORKER=1 xargs -P "$p" -I{} "$0" year {} || rc=$?
+    gap; GAP_BUILD=$(gap_build)   # the register at this run's cutoff, the one build every worker reads
+    seq "${last:0:4}" -1 2008 | GAP_BUILD=$GAP_BUILD WORKER=1 xargs -P "$p" -I{} "$0" year {} || rc=$?
     paths   # also after a failed year: the years that did publish need their pairs
     return $rc
 }
@@ -385,7 +388,8 @@ case "${1:-}" in
         migrate $every
         t=$(q "SELECT toString(now('UTC'))")
         # a year that fails stops the rest (exit 255); its log row says why
-        rc=0; printf '%s\n' "$@" | REBUILD=1 WORKER=1 xargs -P 4 -I{} "$0" year {} || rc=1
+        gap; GAP_BUILD=$(gap_build)   # the register at this run's cutoff, the one build every worker reads
+        rc=0; printf '%s\n' "$@" | GAP_BUILD=$GAP_BUILD REBUILD=1 WORKER=1 xargs -P 4 -I{} "$0" year {} || rc=1
         paths   # also after a failed year: the years that did publish need their pairs
         # every year must have been published by this run (the window can close part-way)
         for y in "$@"; do

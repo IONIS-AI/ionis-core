@@ -3,8 +3,8 @@
 -- wspr.wsprdaemon_noise and wspr.wsprdaemon_ingest_log; gap_db and gap_build, the gap register build.
 --
 -- RULE-1 as wspr.wsprdaemon_silver's build applies it: a day is built only when its file reconciles
--- with its latest load record, and only when the register build gap_build doesn't mark it partial for
--- wsprdaemon_noise. A day left out is counted apart by the runner, with its bronze rows.
+-- with its latest load record, and only when the register build gap_build covers it for
+-- wsprdaemon_noise and doesn't mark it partial. A day left out is counted apart by the runner, with its bronze rows.
 
 -- The scratch table's flags inherit LowCardinality from the strings they are computed from; it is dropped below.
 SET allow_suspicious_low_cardinality_types = 1;
@@ -13,12 +13,17 @@ DROP TABLE IF EXISTS {db:Identifier}.wsprdaemon_noise_classified;
 
 CREATE TABLE {db:Identifier}.wsprdaemon_noise_classified ENGINE = MergeTree ORDER BY tuple() AS
 WITH
--- RULE-1, the register's half: the days build gap_build of the register marks partial for wsprdaemon_noise
-partial_days AS
+-- RULE-1, the register's half: the days build gap_build of the register covers for wsprdaemon_noise and
+-- never marks partial; a day it doesn't cover was never checked, so is left out too
+eligible_days AS
 (
-    SELECT DISTINCT toDate(arrayJoin(range(toUInt32(toDate(start)), toUInt32(toDate(end - 1)) + 1))) AS d
-    FROM {gap_db:Identifier}.gap_register
-    WHERE build_id = {gap_build:UInt32} AND feed = 'wsprdaemon_noise' AND substream = '' AND state = 'partial'
+    SELECT d FROM
+    (
+        SELECT toDate(arrayJoin(range(toUInt32(toDate(start)), toUInt32(toDate(end - 1)) + 1))) AS d, state
+        FROM {gap_db:Identifier}.gap_register
+        WHERE build_id = {gap_build:UInt32} AND feed = 'wsprdaemon_noise' AND substream = ''
+    )
+    GROUP BY d HAVING countIf(state = 'partial') = 0
 ),
 reconciled AS
 (
@@ -37,7 +42,7 @@ reconciled AS
         FROM {src:Identifier}.wsprdaemon_ingest_log FINAL
     ) AS l ON l.file_path = b.file_path
     WHERE b.n = l.rc AND coalesce(l.rr = b.n, false) AND empty(l.rj) AND b.newest <= l.la
-      AND b.day NOT IN (SELECT d FROM partial_days)
+      AND b.day IN (SELECT d FROM eligible_days)
 )
 SELECT
     time, site, receiver, rx_loc, toString(band) AS label, rms_level, c2_level, ov,

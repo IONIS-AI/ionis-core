@@ -279,7 +279,7 @@ class WsprDaemon:
         return by
 
     def reconciled(self, c, path, rows):
-        if c.get("register_partial"):   # RULE-1: the register marks the day partial
+        if c.get("register", "observed") != "observed":   # RULE-1: the register doesn't clear the day
             return False
         log = self.load_record(c, path, rows)
         return (log["row_count"] == len(rows) and log["rows_read"] == len(rows) and not log.get("rejects")
@@ -302,15 +302,17 @@ class WsprDaemon:
             out.append(f"INSERT INTO {db}.wsprdaemon_ingest_log (file_path, file_size, rows_read, row_count, rejects, "
                        f"loaded_at, elapsed_ms, hostname) VALUES ({lit(path)}, 0, {lit(log['rows_read'])}, "
                        f"{lit(log['row_count'])}, {map_literal(log.get('rejects'))}, {lit(log['loaded_at'])}, 0, 'case');")
-        # the gap register build the builder names (build 1): `register_partial` marks every case day partial
+        # the gap register build the builder names (build 1): each case day observed, unless the case's
+        # `register` says partial, or none (the register doesn't cover the day)
         out += params(db=db) + build_file("data_mgmt.gap_register", "ddl.sql")
-        if c.get("register_partial"):
+        state = c.get("register", "observed")
+        if state != "none":
             feed = "wsprdaemon_spots" if self.bronze == "wsprdaemon_raw" else "wsprdaemon_noise"
             for path in self.files(rows):
                 day = path.split("/")[1][:10]
                 out.append(f"INSERT INTO {db}.gap_register (build_id, feed, substream, start, end, state, precision, "
                            f"time_basis, reason, evidence) VALUES (1, {lit(feed)}, '', {lit(day + ' 00:00:00')}, "
-                           f"toDateTime({lit(day)}, 'UTC') + INTERVAL 1 DAY, 'partial', 'day', 'file day', 'case', '');")
+                           f"toDateTime({lit(day)}, 'UTC') + INTERVAL 1 DAY, {lit(state)}, 'day', 'file day', 'case', '');")
         days = sorted(str(r["time"])[:10] for r in rows)
         return rows, out, days[0], days[-1]
 

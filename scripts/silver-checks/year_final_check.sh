@@ -19,8 +19,9 @@ q "INSERT INTO dm.silver_build_log VALUES
      ('year', 2026, 'published', 1, 1, '', '2026-12-24 20:00:00'),
      ('year', 2025, 'published', 1, 1, '', '2025-12-31 23:00:00'),
      ('year', 2024, 'published', 1, 1, '', '2025-12-01 20:00:00'),
-     ('year', 2023, 'published', 1, 1, '', '2024-03-31 00:00:00'),
+     ('year', 2023, 'published', 1, 0, '', '2024-03-31 00:00:00'),
      ('year', 2021, 'published', 1, 1, '', '2022-03-31 23:59:59'),
+     ('year', 2020, 'published', 1, 3600, '', '2021-04-01 00:30:00'),
      ('year', 2022, 'failed', 0, 1, '', '2025-12-01 20:00:00')"
 bad=0
 expect() {  # year, final (yes or no)
@@ -35,6 +36,7 @@ expect 2024 yes   # published after 2025-04-01
 expect 2023 yes   # published the moment it became final (2024 is a leap year: 2024-03-31)
 expect 2022 no    # only a failure
 expect 2021 no    # a second before
+expect 2020 no    # finished after its final date, but started before it
 # an empty date stops the check, never reads as "final from 1970"
 ( done_already year 2026 "" ) 2>/dev/null && { echo "an empty date was accepted"; bad=1; }
 # a structure change after a final publication makes the year unfinished again

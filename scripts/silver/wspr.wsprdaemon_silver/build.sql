@@ -9,7 +9,7 @@
 --
 -- RULE-1: a day is built only when its file reconciles with its latest load record (bronze's count
 -- equal to row_count and rows_read, rejects empty, no row ingested after the record), and only when
--- the register build gap_build doesn't mark it partial for wsprdaemon_spots. A day left out is counted
+-- the register build gap_build covers it for wsprdaemon_spots and doesn't mark it partial. A day left out is counted
 -- apart by the runner, with its bronze rows.
 
 -- The scratch table's flags inherit LowCardinality from the strings they are computed from; it is dropped below.
@@ -19,12 +19,17 @@ DROP TABLE IF EXISTS {db:Identifier}.wsprdaemon_classified;
 
 CREATE TABLE {db:Identifier}.wsprdaemon_classified ENGINE = MergeTree ORDER BY tuple() AS
 WITH
-    -- RULE-1, the register's half: the days build gap_build of the register marks partial for wsprdaemon_spots
-    partial_days AS
+    -- RULE-1, the register's half: the days build gap_build of the register covers for wsprdaemon_spots and
+    -- never marks partial; a day it doesn't cover was never checked, so is left out too
+    eligible_days AS
     (
-        SELECT DISTINCT toDate(arrayJoin(range(toUInt32(toDate(start)), toUInt32(toDate(end - 1)) + 1))) AS d
-        FROM {gap_db:Identifier}.gap_register
-        WHERE build_id = {gap_build:UInt32} AND feed = 'wsprdaemon_spots' AND substream = '' AND state = 'partial'
+        SELECT d FROM
+        (
+            SELECT toDate(arrayJoin(range(toUInt32(toDate(start)), toUInt32(toDate(end - 1)) + 1))) AS d, state
+            FROM {gap_db:Identifier}.gap_register
+            WHERE build_id = {gap_build:UInt32} AND feed = 'wsprdaemon_spots' AND substream = ''
+        )
+        GROUP BY d HAVING countIf(state = 'partial') = 0
     ),
     reconciled AS
     (
@@ -43,7 +48,7 @@ WITH
             FROM {src:Identifier}.wsprdaemon_ingest_log FINAL
         ) AS l ON l.file_path = b.file_path
         WHERE b.n = l.rc AND coalesce(l.rr = b.n, false) AND empty(l.rj) AND b.newest <= l.la
-          AND b.day NOT IN (SELECT d FROM partial_days)
+          AND b.day IN (SELECT d FROM eligible_days)
     ),
     (SELECT max(bronze_through) FROM {list_db:Identifier}.balloon_list WHERE list_version = {list_version:UInt32}) AS list_through
 SELECT
