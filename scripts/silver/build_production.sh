@@ -45,6 +45,8 @@ here=$(cd "$(dirname "$0")" && pwd)
 root=$(cd "$here/../.." && pwd)
 # The production databases; another pair (W, DM) builds a scratch copy, for testing the runner
 W=${SILVER_WSPR_DB:-wspr}; DM=${SILVER_DM_DB:-data_mgmt}; ST=${SILVER_STATION_DB:-station}
+# a scratch build names its own station database too, so it never writes the production registry
+if [ "$W" != wspr ] && [ "$ST" = station ]; then echo "SILVER_WSPR_DB is a scratch target: set SILVER_STATION_DB too" >&2; exit 1; fi
 LIST_VERSION=1
 WD_FIRST_YEAR=2020
 FIRST_DAY=2008-03-11
@@ -390,35 +392,46 @@ registry() {
     done_already registry 0 && { echo "registry: already published"; return 0; }
     local t0=$SECONDS y last ev ec rows built_at
     fail() { log registry 0 failed 0 $((SECONDS - t0)) "$1" || true; echo "registry: FAILED: $1" >&2; exit 255; }
-    last=$(silver_last)
-    for y in $(seq 2008 "${last:0:4}"); do done_already year "$y" || fail "year $y is not published"; done
+    # every year through the last whole bronze day is published, and silver reaches it
+    local want; want=$(last_day); last=$(silver_last)
+    [[ $want =~ ^20[0-9]{2}- ]] || fail "no bronze"
+    for y in $(seq 2008 "${want:0:4}"); do done_already year "$y" || fail "year $y is not published"; done
+    [[ ! "$last" < "$want" ]] || fail "silver ends $last, bronze $want"
     [ "$(n "SELECT count() FROM $ST.site")" = 0 ] || fail "$ST.site is not empty: version 1 is built once"
+    # unpublished staging from a failed run goes before the disk is measured
+    dropdb $REG
     local free; free=$(n "SELECT free_space FROM system.disks WHERE name = 'default'") || fail "disk"
     [ "$free" -ge $((1000 * 1024 ** 3)) ] || fail "under 1,000 GiB free: the working tables need some 0.9 TB"
-    dropdb $REG; q "CREATE DATABASE $REG"
+    q "CREATE DATABASE $REG"
     sqlf "$here/station.site/ddl.sql" --param_db=$REG
-    seq 2008 "${last:0:4}" | xargs -P 4 -I{} "$0" _evidence {} || fail "evidence"
+    # one year at a time: evidence.sql's working table is per database, not per worker
+    for y in $(seq 2008 "${last:0:4}"); do "$0" _evidence "$y" || fail "evidence $y"; done
     # one evidence row per end of every accepted row, then one end code per evidence row
     ev=$(n "SELECT count() FROM $REG.site_evidence") || fail "count"
     rows=$(n "SELECT 2 * ((SELECT count() FROM $W.silver) + (SELECT count() FROM $W.wsprdaemon_silver WHERE toDate(time) <= '$last'))") || fail "count"
     [ "$ev" = "$rows" ] || fail "evidence $ev rows for $rows silver ends"
     built_at=$(q "SELECT toString(now('UTC'))")
-    sqlf "$here/station.site/build.sql" --param_db=$REG --param_version=1 --param_built_at="$built_at" || fail "build.sql"
+    # the end codes span every month, and the working tables pass 50 GB
+    sqlf "$here/station.site/build.sql" --param_db=$REG --param_version=1 --param_built_at="$built_at" \
+        --max_partitions_per_insert_block=0 --max_table_size_to_drop=0 || fail "build.sql"
     ec=$(n "SELECT count() FROM $REG.site_end_code") || fail "count"
     [ "$ec" = "$ev" ] || fail "end codes $ec for $ev evidence rows"
     # the codes read only the end codes: the evidence and the build's working tables go now, for disk
     for t in site_evidence site_ends site_new device_new; do q "DROP TABLE IF EXISTS $REG.$t SETTINGS max_table_size_to_drop = 0"; done
-    q "INSERT INTO $ST.site SELECT * FROM $REG.site" || fail "publication"
-    q "INSERT INTO $ST.device SELECT * FROM $REG.device" || fail "publication"
+    # a publication that stops part-way is taken back out, so the next run starts clean
+    unpublish() { q "TRUNCATE TABLE $ST.site"; q "TRUNCATE TABLE $ST.device"; fail "$1"; }
+    q "INSERT INTO $ST.site SELECT * FROM $REG.site" || unpublish "publication"
+    q "INSERT INTO $ST.device SELECT * FROM $REG.device" || unpublish "publication"
     log registry 0 published "$(n "SELECT count() FROM $ST.site")" $((SECONDS - t0)) \
-        "version 1, built_at $built_at, $(n "SELECT count() FROM $ST.device") devices, $ev evidence rows, through $last"
+        "version 1, built_at $built_at, $(n "SELECT count() FROM $ST.device") devices, $ev evidence rows, through $last" \
+        || unpublish "the publication log"
     echo "registry: published version 1 ($(n "SELECT count() FROM $ST.site") sites)"
 }
 
 # ── tx_code and rx_code ───────────────────────────────────────────────────────────────────────────────
 codes_year() {
     local y=$1 t0=$SECONDS X=silver_build_${W}_codes_$1 from=$1-01-01 to=$1-12-31 last d
-    lock "codes_$y"
+    lock "$y"   # the year's own lock: both replace its silver partitions
     done_already codes "$y" && { echo "$y codes: already published"; return 0; }
     fail() { log codes "$y" failed 0 $((SECONDS - t0)) "$1" || true; echo "$y codes: FAILED: $1" >&2; exit 255; }
     [ "$y" = 2008 ] && from=$FIRST_DAY
