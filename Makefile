@@ -170,6 +170,9 @@ test: build
 	@# Test 15: when the production runner treats a published year as final (its settling window), in clickhouse-local
 	@printf "[TEST] Silver year finality... "
 	@bash scripts/silver-checks/year_final_check.sh >/dev/null && printf "PASS\n" || { printf "FAIL\n"; exit 1; }
+	@# Test 16: no script reads the old 3-hourly solar columns through solar.silver (now solar.silver_v1, D9)
+	@printf "[TEST] No old solar.silver columns read... "
+	@bash scripts/silver-checks/old_solar_columns.sh >/dev/null && printf "PASS\n" || { printf "FAIL\n"; exit 1; }
 	@printf "\nAll tests passed.\n"
 
 distclean:

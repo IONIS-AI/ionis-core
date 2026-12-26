@@ -38,12 +38,14 @@ SETTINGS max_partitions_per_insert_block = 0;
 
 -- RULE-2: each DRAO reading its own row, keyed by time, julian date and Carrington time. burst is the
 -- hindcast's: on the latest version of a reading whose observed flux exceeds 1.5 times the median of
--- its UTC day's latest, not withdrawn, readings; the adjusted flux of that reading carries it too.
+-- its UTC day's latest, not withdrawn, readings; the adjusted flux of that reading carries it too. Compared
+-- in decimal, so a reading at exactly 1.5 times the median isn't flagged by a binary rounding.
 INSERT INTO {db:Identifier}.silver
     (series, observed_at, interval_s, source, value, julian, carrington, first_seen, copy_order, asof_known,
      withdrawn, is_latest, burst)
 SELECT s.1, toDateTime64(observed_at, 3, 'UTC'), 0, 'drao', s.2, julian, carrington, first_seen, copy_order,
-       asof_known, withdrawn, latest, latest AND coalesce(flux > 1.5 * day_median, false)
+       asof_known, withdrawn, latest,
+       latest AND coalesce(toDecimal128(toString(flux), 6) * 2 > toDecimal128(toString(day_median), 6) * 3, false)
 FROM
 (
     SELECT *, latest AND NOT withdrawn AND flux IS NOT NULL AS quiet_candidate,

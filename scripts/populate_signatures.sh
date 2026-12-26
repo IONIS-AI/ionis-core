@@ -18,7 +18,7 @@
 # Prerequisites:
 #   - wspr.signatures_v1 table exists (12-signatures_v1.sql)
 #   - wspr.bronze populated (10.8B rows)
-#   - solar.silver populated (76K+ rows)
+#   - solar.silver_v1 populated (76K+ rows)
 #
 # Expected result: ~93.8M signature rows (115:1 compression from raw spots)
 # Total time on 9975WX (128-thread, 10.8B rows): ~3 min 10 sec
@@ -76,7 +76,7 @@ for bi in "${!BANDS[@]}"; do
             avg(s.distance)                  AS avg_distance,
             avg(s.azimuth)                   AS avg_azimuth
         FROM wspr.bronze s
-        LEFT JOIN solar.silver sol
+        LEFT JOIN solar.silver_v1 sol
             ON toStartOfInterval(s.timestamp, INTERVAL 3 HOUR) = sol.observed_at
         WHERE s.band = ${band}
           AND s.distance >= 500

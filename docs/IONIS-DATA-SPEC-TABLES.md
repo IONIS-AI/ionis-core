@@ -2939,13 +2939,13 @@ none (retired)
 
 | Today | Repo | Input | Scheduled |
 |---|---|---|---|
-| `scripts/populate_solar_silver.sh` | IONIS-AI/ionis-core | the four bronze tables, into the old name solar.silver: it no longer runs | no |
+| `scripts/populate_solar_silver.sh` | IONIS-AI/ionis-core | the four bronze tables, into the old name solar.silver: retired, it refuses to run (it would truncate the new solar.silver, and its X-ray input is retired) | no |
 
 ### Consumers
 
 | Consumer | Use |
 |---|---|
-| hand-run signature builds in IONIS-AI/ionis-core scripts/: populate_signatures.sh, populate_signatures_v2_terrestrial.sh, populate_continuous.sh, populate_stratified.sh, populate_rbn_signatures.sh, populate_pskr_signatures.py, populate_contest_signatures.sh, populate_dxpedition_paths.sh, populate_dxpedition_contest_paths.sh | read this table's columns under the name solar.silver: reading the retired table; to be repointed or replaced by gold v2 (E1) |
+| hand-run signature builds in IONIS-AI/ionis-core scripts/: populate_signatures.sh, populate_signatures_v2_terrestrial.sh, populate_continuous.sh, populate_stratified.sh, populate_rbn_signatures.sh, populate_pskr_signatures.py, populate_contest_signatures.sh, populate_dxpedition_paths.sh, populate_dxpedition_contest_paths.sh | read the retired table (repointed from solar.silver to solar.silver_v1 by name only, D9) until gold v2 (E1) replaces them; make test checks no script reads these columns through solar.silver (scripts/silver-checks/old_solar_columns.sh) |
 
 ### Storage
 

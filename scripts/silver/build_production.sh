@@ -585,14 +585,18 @@ decoder_year() {
 # ── solar ─────────────────────────────────────────────────────────────────────────────────────────────
 # Each check is a reconciliation of the spec's: silver holds each version row once, and one row per series
 # and minute where an input has one. An input changed during the build (the hourly solar-versions and
-# solar-live-update jobs write them) fails it: rerun.
+# solar-live-update jobs write them) fails it: rerun. The others only gain rows; solar.dscovr can also
+# replace a minute (ReplacingMergeTree), so its winning rows are fingerprinted, not only counted.
 solar_inputs() { q "SELECT (SELECT count() FROM solar.kp_versions), (SELECT count() FROM solar.kp_noaa_versions),
     (SELECT count() FROM solar.hp30_versions), (SELECT count() FROM solar.sfi_versions), (SELECT count() FROM solar.ssn_versions),
-    (SELECT count() FROM solar.goes_xrs_1m_bronze), (SELECT count() FROM solar.dscovr FINAL),
+    (SELECT count() FROM solar.goes_xrs_1m_bronze),
+    (SELECT (count(), sum(cityHash64(time, source_file, updated_at))) FROM solar.dscovr FINAL),
     (SELECT count() FROM solar.dscovr_m1m_bronze), (SELECT count() FROM solar.dscovr_f1m_bronze)"; }
 solar() {
-    lock solar
-    local t0=$SECONDS S=silver_build_${SO}_solar before after bad rows c
+    # locked by the solar target, which the staging database is named from
+    exec 9> "/tmp/silver_build_${SO}_solar.lock"
+    flock -n 9 || { echo "solar: another build of it is running" >&2; exit 255; }
+    local t0=$SECONDS S=silver_build_${SO}_solar before after bad rows c old
     fail() { log solar 0 failed 0 $((SECONDS - t0)) "$1" || true; echo "solar: FAILED: $1" >&2; exit 255; }
     if [ "$W" != wspr ] && [ "$SO" = solar ]; then echo "SILVER_WSPR_DB is a scratch target: set SILVER_SOLAR_DB too" >&2; exit 1; fi
     q "CREATE DATABASE IF NOT EXISTS $SO"
@@ -629,15 +633,23 @@ solar() {
            GROUP BY ALL HAVING countIf(is_latest) != 1)") || fail "latest query"
     [ "$c" = 0 ] || fail "$c keys without exactly one latest version"
     rows=$(n "SELECT count() FROM $S.silver") || fail "row count"
-    # the old 3-hourly table (it has a kp column) is kept, retired, as solar.silver_v1
-    c=$(n "SELECT count() FROM system.columns WHERE database = '$SO' AND table = 'silver' AND name = 'kp'") || fail "old table query"
-    if [ "$c" != 0 ]; then
+    # the old 3-hourly table (it has a kp column) is kept, retired, as solar.silver_v1. ionis-db-init
+    # makes an empty silver_v1 from src/46 first: that placeholder is dropped; one holding rows stops this
+    old=$(n "SELECT count() FROM system.columns WHERE database = '$SO' AND table = 'silver' AND name = 'kp'") || fail "old table query"
+    if [ "$old" != 0 ]; then
         c=$(n "SELECT count() FROM system.tables WHERE database = '$SO' AND name = 'silver_v1'") || fail "old table query"
-        [ "$c" = 0 ] || fail "$SO.silver is the old table and $SO.silver_v1 exists: nothing renamed"
-        q "RENAME TABLE $SO.silver TO $SO.silver_v1" || fail "rename to silver_v1"
+        if [ "$c" != 0 ]; then
+            c=$(n "SELECT count() FROM $SO.silver_v1") || fail "silver_v1 count"
+            [ "$c" = 0 ] || fail "$SO.silver is the old table and $SO.silver_v1 holds $c rows: nothing published"
+            q "DROP TABLE $SO.silver_v1" || fail "drop the empty silver_v1"
+        fi
     fi
-    sqlf "$here/solar.silver/ddl.sql" --param_db=$SO || fail "production table"
+    sqlf "$here/solar.silver/ddl.sql" --param_db=$SO || fail "production table"   # a fresh install's
+    # one exchange, so a reader sees the old table or the new one, never none or an empty one
     q "EXCHANGE TABLES $S.silver AND $SO.silver" || fail "exchange"
+    if [ "$old" != 0 ]; then
+        q "RENAME TABLE $S.silver TO $SO.silver_v1" || fail "the old table is in $S.silver: rename it to $SO.silver_v1"
+    fi
     dropdb "$S"
     log solar 0 published "$rows" $((SECONDS - t0)) "bursts $(q "SELECT countIf(burst AND series = 'sfi_observed') FROM $SO.silver"), xrs_fallback $(q "SELECT countIf(xrs_fallback) FROM $SO.silver")"
     echo "solar: published, $rows rows"

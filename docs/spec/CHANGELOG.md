@@ -15,7 +15,9 @@ file (m1m 58 in two and 6 in three, f1m 59 and 5), not 69, which was f1m's count
 
 solar.silver built (D9). **Minor:** a new table, solar.silver_v1 (retired): the old 3-hourly
 solar.silver, renamed and kept, with the hand-run signature scripts that still read it named as its
-consumers, to be repointed or replaced by gold v2. solar.silver is now its spec's table, one row per
+consumers, repointed to it by name (no logic changed) until gold v2 replaces them, and make test
+checking no script reads its columns through solar.silver; its old writer, populate_solar_silver.sh,
+refuses to run. solar.silver is now its spec's table, one row per
 series, time and version, built in full by `build_production.sh solar` from the nine solar versions
 and bronze tables, in a staging database exchanged into place once every series reconciles. The as-of
 read (RULE-1) stays the extract's (E2); the build stores every version with first_seen, copy_order,
