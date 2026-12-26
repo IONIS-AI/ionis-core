@@ -37,6 +37,8 @@
 # data_mgmt.silver_build_log.
 #
 # No new year starts between 06:00 and 16:00 UTC (the 07:00 and 14:00 jobs), unless ANYTIME=1.
+# The current year reads wspr.bronze as wspr-live-ingest writes it (its 20:33 run can last an hour): start
+# `years` after that run ends, or the year fails with "bronze changed during the build" and is rerun.
 # Reads wspr's bronze tables; writes wspr's and data_mgmt's silver tables, data_mgmt.silver_build_log
 # and silver_build_* staging databases (SILVER_WSPR_DB and SILVER_DM_DB name other targets, to test the
 # runner). No network.
@@ -426,6 +428,17 @@ registry() {
         --max_partitions_per_insert_block=0 --max_table_size_to_drop=0 || fail "build.sql"
     ec=$(n "SELECT count() FROM $REG.site_end_code") || fail "count"
     [ "$ec" = "$ev" ] || fail "end codes $ec for $ev evidence rows"
+    # every insert block spans the months, so the end codes land in some 2.5M parts, too many for codes to
+    # read: each month is merged to one part, one month at a time (some 9 GiB and 4 minutes each; eight
+    # at once passed the server's memory)
+    local months parts m
+    months=$(q "SELECT DISTINCT partition FROM system.parts WHERE active AND database = '$REG' AND table = 'site_end_code' ORDER BY partition") || fail "the end codes' months"
+    for m in $months; do
+        clickhouse-client --receive_timeout=86400 -q "OPTIMIZE TABLE $REG.site_end_code PARTITION $m FINAL" < /dev/null || fail "merging the end codes of $m"
+    done
+    # an OPTIMIZE that merged nothing still succeeds: the count is what codes checks
+    parts=$(n "SELECT count() FROM system.parts WHERE active AND database = '$REG' AND table = 'site_end_code'") || fail "count"
+    [ "$parts" -le 10000 ] || fail "the end codes are still in $parts parts after merging"
     # the codes read only the end codes: the evidence and the build's working tables go now, for disk
     for t in site_evidence site_ends site_new device_new; do q "DROP TABLE IF EXISTS $REG.$t SETTINGS max_table_size_to_drop = 0"; done
     [ "$(q "SELECT toString(max(at)) FROM $DM.silver_build_log WHERE step = 'year' AND status = 'published'")" = "$years_at" ] \
@@ -481,6 +494,9 @@ codes() {
     window || { echo "outside 16:00-06:00 UTC: not started" >&2; exit 1; }
     # the staging goes only once every year is coded
     [ "$(n "SELECT count() FROM system.databases WHERE name = '$REG'")" = 1 ] || { echo "codes: already done, the registry's staging dropped"; return 0; }
+    # codes reads every part of a day's month: unmerged end codes ran the server out of open files
+    local parts; parts=$(n "SELECT count() FROM system.parts WHERE active AND database = '$REG' AND table = 'site_end_code'") || exit 255
+    [ "$parts" -le 10000 ] || { echo "the end codes are in $parts parts, over 10,000: merge them first (OPTIMIZE ... PARTITION FINAL, one month at a time)" >&2; exit 1; }
     # every year the registry covers, from its own end codes, not from silver now
     last=$(q "SELECT toString(max(toDate(time))) FROM $REG.site_end_code") || exit 255
     [[ $last =~ ^20[0-9]{2}- ]] || { echo "the registry's end codes are empty: '$last'" >&2; exit 1; }
