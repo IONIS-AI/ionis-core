@@ -1,7 +1,7 @@
 -- wspr.wsprdaemon_silver's build (docs/spec/wspr.wsprdaemon_silver.yaml), into database db, for the
 -- days from day_from to day_to. Parameters: db; src, the database holding wspr.wsprdaemon_raw and
 -- wspr.wsprdaemon_ingest_log; list_db and list_version, the frozen balloon list (wspr.balloon_list)
--- wspr.silver's RULE-8 names; gap_db and gap_build, the gap register build (data_mgmt.gap_register). Needs the ionis_geo_ functions (src/56-geometry_functions.sql).
+-- wspr.silver's RULE-8 names; gap_db and gap_build, the gap register build (data_mgmt.gap_register). Needs the ionis_geo_ functions (src/56-geometry_functions.sql) and ionis_decoder_ (src/57-decoder_generation.sql).
 --
 -- One pass classifies every bronze row of a built day: the source-specific columns (RULE-2, -3, -4),
 -- then the first rule, in the spec's order, that rejects it (RULE-5 to -9). The rows no rule rejects
@@ -134,7 +134,10 @@ WHERE fetched_day BETWEEN {day_from:Date} AND {day_to:Date} AND file_path IN (SE
 
 INSERT INTO {db:Identifier}.wsprdaemon_silver
 SELECT
-    spot_id, time, cycle, code, assumeNotNull(mode), mode_ambiguous, version, tx_sign, wd_band, tx_call, tx_hashed,
+    spot_id, time, cycle, code, assumeNotNull(mode), mode_ambiguous, version,
+    -- RULE-16
+    ionis_decoder_generation('wd', version, assumeNotNull(mode), mode_ambiguous),
+    tx_sign, wd_band, tx_call, tx_hashed,
     rx_sign, rx_id, tx_grid, rx_grid,
     iband, frequency, segment, snr, power,
     -- RULE-12 (drift judged by RULE-8 on the served value first)

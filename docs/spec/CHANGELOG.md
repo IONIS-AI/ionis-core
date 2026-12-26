@@ -6,6 +6,14 @@ rule changes.
 
 ## Unreleased
 
+wspr.silver and wspr.wsprdaemon_silver: decoder generation (D22). **Minor:** a new column,
+wspr.wsprdaemon_silver decoder_generation, and new rules, wspr.silver RULE-21 and wspr.wsprdaemon_silver
+RULE-16. A generation is the reporting software's family and major.minor version, from an ordered
+mapping table in RULE-21, then the decoder side the mode gives (wspr, fst4w, mixed, unknown); a version
+the table doesn't match, or none, is 'unknown'. It is a column value only, never a reject. One
+implementation, the ionis_decoder_ SQL functions (src/57-decoder_generation.sql); silver built before it
+is filled in place by `build_production.sh decoder`, a partition at a time, so tx_code and rx_code stay.
+
 LAKE: revision names. Patch: [IONIS-LAKE-0011] gives an opening revision the first 12 characters of
 its SHA-256 (`rev=opening-20261224-37dcca7464dc`), so two revisions of one file with no recorded fetch
 time never share a name, and says a recorded fetch time names its revision at microsecond shape

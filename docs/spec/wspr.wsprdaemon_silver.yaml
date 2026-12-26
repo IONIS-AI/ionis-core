@@ -51,6 +51,7 @@ columns:
   mode: {type: "Enum: WSPR-2, WSPR-15, FST4W-120, FST4W-300, FST4W-900, FST4W-1800", meaning: "the mode, from code by the row's day (RULE-2)", values: one of the six}
   mode_ambiguous: {type: Bool, meaning: "code 1 before 2023-01-16, which also covered FST4W-120 and -900, as wspr.silver sets it; or a code the decoder's fields disagree with (SOURCE-21) (RULE-2)", values: true or false}
   version: {type: "Nullable(String)", meaning: "the reporting software's version, whole, as WsprDaemon serves it", values: "free text", empty_means: "not served (every row to 2025-01-08, most after)"}
+  decoder_generation: {type: "Nullable(String)", meaning: "WsprDaemon's major.minor version and the decoder side its mode gives, by RULE-16 (wspr.silver RULE-21's mapping, D22)", values: "wd-M.m/side (wd-3.3/wspr, wd-4.0/fst4w), or unknown", empty_means: "never NULL: unknown is explicit"}
   tx_sign: {type: String, meaning: "the transmitter exactly as WsprDaemon served it, brackets included: part of bronze's key, kept so every silver row traces to one bronze row", values: as served}
   wd_band: {type: Int16, meaning: "WsprDaemon's band exactly as served (bronze band): part of bronze's key, never read for the band (RULE-3)", values: as served}
   tx_call: {type: String, meaning: "transmitting station: tx_sign without enclosing angle brackets (RULE-4)", values: "RULE-4; passes RULE-6"}
@@ -295,6 +296,21 @@ rules:
       them, and the opportunity table makes no trial there: unknown, never not decoded. Gaps come
       from the reconciled bronze being built, so an hour a refetch fills stops being one
     test: "check: every hour with no spots in the bronze being built is a gap in the gap register, and no opportunity row falls in one (SOURCE-15's list holds for the snapshot it was measured on)"
+    status: settled
+  - id: RULE-16
+    title: decoder generation from WsprDaemon's version and the mode, unknown kept as a value
+    covers: [wspr.wsprdaemon_raw SOURCE-11]
+    output: column
+    sets: [decoder_generation]
+    detail: >-
+      decoder_generation is wspr.silver RULE-21's generation, from WsprDaemon's own version forms:
+      a version that starts with M.m, with or without WD_ (3.2.3, 3.3.2-2110, WD_3.3.2-2315, 4.0), gives
+      wd-M.m; then '/' and the decoder side from the mode, as RULE-21 (wspr, fst4w, mixed where
+      mode_ambiguous). A NULL or unmatched version gives 'unknown': every row to 2025-01-08, when
+      WsprDaemon served none (SOURCE-11), and 85.6% of the table in all (measured 2026-12-26). It is a
+      column value only, never a reject. The implementation is the same ionis_decoder_ functions
+      (src/57-decoder_generation.sql, src 'wd')
+    test: "fixtures: 3.3.2-2110 WSPR-2 gives wd-3.3/wspr; WD_3.3.2-2315 gives wd-3.3/wspr; a code-1 row before 2023-01-16 gives mixed once a version is set; a NULL version before 2025-01-09 is in silver with unknown"
     status: settled
 
 defects:

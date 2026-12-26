@@ -19,6 +19,10 @@
 #                                        (needs years); the evidence and end codes stay in staging
 #   build_production.sh codes [N]        wspr.silver's tx_code and rx_code, every year, N at a time
 #                                        (needs registry); then the registry's staging is dropped
+#   build_production.sh decoder          decoder_generation (D22) set in place in wspr.silver and
+#                                        wspr.wsprdaemon_silver, a partition at a time, for silver built
+#                                        before the mapping: nothing else changes (tx_code and rx_code
+#                                        stay)
 #   build_production.sh status           what each step and year is
 #
 # The registry's working tables hold a row per end of every silver row (about 35B rows, 7.6 bytes a row
@@ -104,8 +108,12 @@ setup() {
         sqlf "$here/$f/ddl.sql" --param_db=$W
     done
     sqlf "$here/station.site/ddl.sql" --param_db=$ST
-    # CREATE OR REPLACE: the ionis_geo_ functions the silver builds call
+    # CREATE OR REPLACE: the ionis_geo_ and ionis_decoder_ functions the silver builds call
     sqlf "$root/src/56-geometry_functions.sql"
+    sqlf "$root/src/57-decoder_generation.sql"
+    # decoder_generation came to wsprdaemon_silver after the table (D22): added where ddl.sql has it, so
+    # a year's months still replace into it; decoder sets its values
+    q "ALTER TABLE $W.wsprdaemon_silver ADD COLUMN IF NOT EXISTS decoder_generation LowCardinality(Nullable(String)) AFTER version"
 }
 
 # ── gap register ──────────────────────────────────────────────────────────────────────────────────────
@@ -293,6 +301,14 @@ year() {
         done
     fi
     [ "$(probe)" = "$before" ] || fail "bronze changed during the build (infrastructure: rerun the year)"
+    # RULE-21 and wsprdaemon_silver RULE-16: every row has a generation; a year all unknown is a broken
+    # mapping (WsprDaemon served no version before 2025, so only wspr.silver's year is held to it)
+    local dg; dg=$(q "SELECT count(), countIf(decoder_generation IS NULL), countIf(decoder_generation = 'unknown') FROM $X.silver FORMAT TSV") || fail "count"
+    read -r dg_n dg_null dg_unk <<< "$dg"
+    [ "$dg_null" = 0 ] || fail "wspr.silver: $dg_null rows with no decoder_generation"
+    [ "$dg_n" = 0 ] || [ "$dg_unk" != "$dg_n" ] || fail "wspr.silver: every decoder_generation of the year is unknown"
+    [ $wd = 0 ] || [ "$(n "SELECT countIf(decoder_generation IS NULL) FROM $S.wsprdaemon_silver")" = 0 ] \
+        || fail "wsprdaemon_silver: rows with no decoder_generation"
 
     # Publish, month by month. A failure part-way leaves a mix of months: it is logged, and a rerun of
     # the year replaces every month again
@@ -306,7 +322,7 @@ year() {
         done
     fi
     local rows; rows=$(n "SELECT count() FROM $X.silver")
-    log year "$y" published "$rows" $((SECONDS - t0)) "days $from..$to, balloon list $LIST_VERSION, $([ $wd = 1 ] && echo "with WsprDaemon (gap register build $gb; days left out: $apart_spots spot rows, $apart_noise noise rows)" || echo 'WSPR only')"
+    log year "$y" published "$rows" $((SECONDS - t0)) "days $from..$to, balloon list $LIST_VERSION, decoder_generation unknown $dg_unk, $([ $wd = 1 ] && echo "with WsprDaemon (gap register build $gb; days left out: $apart_spots spot rows, $apart_noise noise rows)" || echo 'WSPR only')"
     dropdb $S; dropdb $X
     echo "$y: published ($rows silver rows, $((SECONDS - t0)) s)"
 }
@@ -508,6 +524,59 @@ codes() {
     echo "codes: every year published; the registry's staging dropped"
 }
 
+# ── decoder_generation in place ─────────────────────────────────────────────────────────────────────
+# Silver built before the mapping (D22) holds decoder_generation NULL. It is a function of the row's own
+# version and mode, so it is set where it stands, not rebuilt (a rebuild clears tx_code and rx_code):
+# ALTER UPDATE of that one column, a partition at a time, under the year's lock (year and codes replace
+# its partitions). Each partition's rows and NULL code counts are the same after; no NULL is left; the
+# unknown share is logged per year. A year already done is skipped; rerunning one recomputes the same.
+decoder() {
+    window || { echo "outside 16:00-06:00 UTC: not started" >&2; exit 1; }
+    local y ys
+    ys=$(q "SELECT DISTINCT substring(partition, 1, 4) FROM system.parts WHERE active AND database = '$W'
+            AND table IN ('silver', 'wsprdaemon_silver') ORDER BY 1") || exit 255
+    for y in $ys; do "$0" _decoder "$y" || exit 255; done
+    # a year the window closed on exits 0 unstarted: every year must be published
+    for y in $ys; do done_already decoder "$y" || { echo "$y decoder not published: rerun decoder" >&2; exit 1; }; done
+    echo "decoder: every year published"
+}
+decoder_year() {
+    local y=$1 t0=$SECONDS t src tc keep ps p a b r n nul unk rows=0 note=""
+    lock "$y"
+    done_already decoder "$y" && { echo "$y decoder: already published"; return 0; }
+    fail() { log decoder "$y" failed 0 $((SECONDS - t0)) "$1" || true; echo "$y decoder: FAILED: $1" >&2; exit 255; }
+    window || { echo "$y decoder: outside 16:00-06:00 UTC, not started"; exit 0; }
+    for t in silver wsprdaemon_silver; do
+        src=wspr; tc=timestamp; keep="countIf(tx_code IS NULL), countIf(rx_code IS NULL)"
+        [ $t = silver ] || { src=wd; tc=time; keep="0, 0"; }
+        ps=$(q "SELECT DISTINCT partition FROM system.parts WHERE active AND database = '$W' AND table = '$t' AND startsWith(partition, '$y') ORDER BY partition") || fail "partitions"
+        for p in $ps; do
+            # nothing else may be updating the column: then, if the update fails, the one pending is this one
+            [ "$(n "SELECT count() FROM system.mutations WHERE database = '$W' AND table = '$t' AND NOT is_done
+                     AND position(command, 'UPDATE decoder_generation =') > 0")" = 0 ] \
+                || fail "$t: a decoder_generation update is already pending (system.mutations): look first"
+            b=$(q "SELECT count(), $keep FROM $W.$t WHERE toYYYYMM($tc) = $p FORMAT TSV") || fail "count"
+            if ! clickhouse-client --receive_timeout=86400 --mutations_sync=2 -q "ALTER TABLE $W.$t UPDATE
+                    decoder_generation = ionis_decoder_generation('$src', version, mode, mode_ambiguous) IN PARTITION $p WHERE true" < /dev/null; then
+                # a failed mutation stays queued and retries: this one, and only this one, is taken back out
+                q "KILL MUTATION WHERE database = '$W' AND table = '$t' AND NOT is_done
+                     AND position(command, 'UPDATE decoder_generation =') > 0 AND position(command, 'IN PARTITION $p ') > 0" || true
+                fail "$t $p: the update failed"
+            fi
+            a=$(q "SELECT count(), $keep FROM $W.$t WHERE toYYYYMM($tc) = $p FORMAT TSV") || fail "count"
+            [ "$a" = "$b" ] || fail "$t $p: rows or NULL codes changed (before $b, after $a)"
+        done
+        r=$(q "SELECT count(), countIf(decoder_generation IS NULL), countIf(decoder_generation = 'unknown') FROM $W.$t WHERE toYear($tc) = $y FORMAT TSV") || fail "count"
+        read -r n nul unk <<< "$r"
+        [ "$nul" = 0 ] || fail "$t: $nul rows with no decoder_generation"
+        [ $t != silver ] || [ "$n" = 0 ] || [ "$unk" != "$n" ] || fail "silver: every decoder_generation of the year is unknown"
+        [ $t = silver ] && rows=$n
+        note+="$t unknown $unk of $n; "
+    done
+    log decoder "$y" published "$rows" $((SECONDS - t0)) "${note%; }"
+    echo "$y decoder: published (${note%; })"
+}
+
 status() {
     q "SELECT step, year, argMax(status, at) AS status, argMax(rows, at) AS rows, argMax(seconds, at) AS seconds,
               argMax(note, at) AS note FROM $DM.silver_build_log GROUP BY step, year ORDER BY step, year FORMAT PrettyCompactMonoBlock"
@@ -544,6 +613,8 @@ case "${1:-}" in
     paths) setup; paths ;;
     registry) setup; registry ;;
     codes) codes "${2:-4}" ;;
+    decoder) setup; decoder ;;
+    _decoder) decoder_year "$2" ;;
     _evidence) evidence_year "$2" ;;
     _codes) codes_year "$2" ;;
     status) status ;;

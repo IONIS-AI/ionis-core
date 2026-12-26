@@ -49,7 +49,7 @@ columns:
   mode: {type: "Enum: WSPR-2, WSPR-15, FST4W-120, FST4W-300, FST4W-900, FST4W-1800, unknown", meaning: "the mode, from code (RULE-3)", values: one of the seven}
   mode_ambiguous: {type: Bool, meaning: "code 1 before 2023-01-16, which also covered FST4W-120 and -900 (RULE-3)", values: true or false}
   version: {type: String, meaning: "the receiver's software and version, whole, as reported", values: "free text", empty_means: "not reported (wspr.bronze SOURCE-13)"}
-  decoder_generation: {type: "Nullable(String)", meaning: "decoder generation from version and mode, by the decoder-generation mapping (D22)", values: "a generation, or unknown", empty_means: "NULL until the mapping is built; then never NULL: unknown is explicit"}
+  decoder_generation: {type: "Nullable(String)", meaning: "the reporting software's family and major.minor version, and the decoder side its mode gives, by RULE-21's mapping table (D22); for E2 Tier B's per-generation decode floor (DC2)", values: "family-major.minor/side, the side wspr, fst4w, mixed or unknown (wsjtx-2.6/wspr, kiwi-1.4/fst4w, wd-3.3/mixed, wspr-2.0/unknown, sparksdr/wspr), or unknown alone", empty_means: "never NULL: unknown is explicit (nullable only so the table could exist before the mapping did)"}
   tx_call: {type: String, meaning: transmitting station, values: "passes RULE-7 and RULE-8"}
   rx_call: {type: String, meaning: "receiving station, its suffix kept (K1ABC-2 and PE1RDP-KIWI are sites apart from K1ABC and PE1RDP)", values: "passes RULE-6"}
   tx_code: {type: "Nullable(UInt32)", meaning: "the transmitter's station.site site_id, by its callsign and square (D17)", values: a code, empty_means: "NULL until D17; a placeholder or receiver_multi_field name never gets one"}
@@ -134,7 +134,7 @@ rules:
     detail: >-
       version is carried as bronze holds it, whole (OURS-2 fixed the cut at 8 characters). Empty
       means the software didn't report one, never a guessed decoder. decoder_generation comes from
-      the decoder-generation mapping (D22), with an explicit unknown
+      the decoder-generation mapping (RULE-21), with an explicit unknown
     test: "fixtures: a 10-character version is carried unchanged; an empty version stays empty and maps to unknown"
     status: settled
   - id: RULE-5
@@ -360,6 +360,33 @@ rules:
       placeholder_receiver or receiver_multi_field rows, whose decodes belong to receivers that can't
       be told apart
     test: "fixtures: two transmitters decoded once each and one decoded three times at one receiver in one cycle give crowding 3; an N0CALL row gives NULL"
+    status: settled
+  - id: RULE-21
+    title: decoder generation from version and mode, unknown kept as a value
+    covers: [wspr.bronze SOURCE-13]
+    output: column
+    sets: [decoder_generation]
+    detail: >-
+      decoder_generation is the reporting software's family and major.minor version, then '/' and the
+      decoder side the mode gives: wspr for WSPR-2 and WSPR-15, fst4w for FST4W, mixed where
+      mode_ambiguous is true (code 1 before 2023-01-16, which also carried FST4W-120 and -900), unknown
+      where the mode is (code 0 or -1: WSPRnet's code is 0 on every row before 2020, so the family is
+      kept without a side rather than lost). The
+      family comes from version by this table, in order, the first match winning (regular
+      expressions, case kept; M.m is the version's first two numbers): ^WD_M.m gives wd-M.m
+      (WsprDaemon); M.m then anything then ' Kiwi' at the end gives kiwi-M.m (KiwiSDR); ^M.m_rN gives
+      wspr-M.m (the WSPR program, its revision after _r); ^M.m.p with M 1 to 3 gives wsjtx-M.m (WSJT-X;
+      a suffix such as -rc3 or -deve is ignored); ^SparkSDR gives sparksdr; ^web-888 gives web-888;
+      ^UberSDR gives ubersdr; ^CWSL_DIGI gives cwsl_digi; ^DS_M.m gives digiskimmer-M.m; ^RP and a
+      digit gives redpitaya. An empty version (SOURCE-13) or a version no row matches gives
+      'unknown', alone. The generation names software, not a decoder floor: which generations share
+      a floor is E2's to estimate inside its folds (DC2), so silver groups nothing further. It is a
+      column value only: no row is rejected or dropped for it, so silver plus rejects still equals
+      bronze. The one implementation is the ionis_decoder_ SQL functions (src/57-decoder_generation.sql),
+      which the build and the runner's in-place fill (build_production.sh decoder) call. Measured
+      on wspr.silver 2026-12-26: 18.7% of rows match no family (13.6% an empty version); the runner logs the unknown share per year, and a year whose rows are all
+      unknown fails (D12 review, must-fix 7)
+    test: "fixtures: 2.6.1 WSPR-2 gives wsjtx-2.6/wspr; 2.7.0-rc3 FST4W-120 gives wsjtx-2.7/fst4w; WD_3.3.2-2 gives wd-3.3/wspr; 1.4A Kiwi gives kiwi-1.4/wspr; 2.0_r1714 gives wspr-2.0/wspr; SparkSDR gives sparksdr/wspr; code 1 at 2023-01-15 23:58 with 2.6.1 gives wsjtx-2.6/mixed and at 2023-01-16 00:00 wsjtx-2.6/wspr; an empty version with code -1 is in silver, not rejected, with unknown; v1.2.1 and 18.1.0 give unknown; 2.6.1 with code 0 gives wsjtx-2.6/unknown"
     status: settled
 
 defects:

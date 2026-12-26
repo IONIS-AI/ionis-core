@@ -116,3 +116,16 @@ cases:
   - {rule: RULE-20, name: a placeholder receiver has no crowding, fires: true, rows: [{id: 5, reporter: N0CALL}], expect: [{id: 5, crowding: null}]}
   - {rule: RULE-18, name: a re-upload takes its original's group, fires: true, rows: [{id: 5}, {id: 7, frequency: 14097105, snr: -12}, {id: 9}], expect: [{id: 9, is_reupload: true, in_reporting_view: false, group_id: 5, group_n: 2}]}
   - {rule: RULE-20, name: one decode alone, fires: false, rows: [{id: 5}], expect: [{id: 5, crowding: 1}]}
+  - {rule: RULE-21, name: a WSJT-X version on WSPR-2, fires: true, rows: [{version: "2.6.1"}], expect: [{id: 1, decoder_generation: wsjtx-2.6/wspr}]}
+  - {rule: RULE-21, name: a WSJT-X release candidate on FST4W-120, fires: true, rows: [{version: 2.7.0-rc3, code: 3}], expect: [{id: 1, decoder_generation: wsjtx-2.7/fst4w}]}
+  - {rule: RULE-21, name: a WsprDaemon version, fires: true, rows: [{version: WD_3.3.2-2}], expect: [{id: 1, decoder_generation: wd-3.3/wspr}]}
+  - {rule: RULE-21, name: a KiwiSDR version, fires: true, rows: [{version: 1.4A Kiwi}], expect: [{id: 1, decoder_generation: kiwi-1.4/wspr}]}
+  - {rule: RULE-21, name: a KiwiSDR version with a space and a third number comes before WSJT-X, fires: true, rows: [{version: 2.6.1 B Kiwi}], expect: [{id: 1, decoder_generation: kiwi-2.6/wspr}]}
+  - {rule: RULE-21, name: the WSPR program with its revision, fires: true, rows: [{version: 2.0_r1714}], expect: [{id: 1, decoder_generation: wspr-2.0/wspr}]}
+  - {rule: RULE-21, name: SparkSDR has no version number, fires: true, rows: [{version: SparkSDR}], expect: [{id: 1, decoder_generation: sparksdr/wspr}]}
+  - {rule: RULE-21, name: code 1 the minute before the split is mixed, fires: true, rows: [{version: "2.6.1", timestamp: "2023-01-15 23:58:00"}], expect: [{id: 1, mode_ambiguous: true, decoder_generation: wsjtx-2.6/mixed}]}
+  - {rule: RULE-21, name: code 1 from the split is wspr, fires: true, rows: [{version: "2.6.1", timestamp: "2023-01-16 00:00:00"}], expect: [{id: 1, mode_ambiguous: false, decoder_generation: wsjtx-2.6/wspr}]}
+  - {rule: RULE-21, name: an empty version and unknown mode stay in silver as unknown, fires: false, rows: [{version: "", code: -1}], expect: [{id: 1, in_silver: true, mode: unknown, decoder_generation: unknown}]}
+  - {rule: RULE-21, name: a version no row of the table matches, fires: false, rows: [{version: v1.2.1}], expect: [{id: 1, in_silver: true, decoder_generation: unknown}]}
+  - {rule: RULE-21, name: x.y.z outside WSJT-X's majors, fires: false, rows: [{version: 18.1.0}], expect: [{id: 1, decoder_generation: unknown}]}
+  - {rule: RULE-21, name: a known version with mode unknown keeps its family, fires: true, rows: [{version: "2.6.1", code: 0}], expect: [{id: 1, in_silver: true, decoder_generation: wsjtx-2.6/unknown}]}

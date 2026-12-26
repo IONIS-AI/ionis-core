@@ -232,8 +232,10 @@ NOT_CHECKED = Counter()
 REJECT_FIELDS = {"rejected_by", "tx_call", "rx_sign", "rx_id", "band", "segment", "mode", "cycle", "code", "mode_ambiguous"}
 
 
-def geometry_functions():
-    return [s + ";" for s in statements((ROOT / "src/56-geometry_functions.sql").read_text())]
+def silver_functions():
+    """The server-wide functions the silver builds call: ionis_geo_ and ionis_decoder_."""
+    return [s + ";" for f in ("src/56-geometry_functions.sql", "src/57-decoder_generation.sql")
+            for s in statements((ROOT / f).read_text())]
 
 
 def path_select(tag, db, table, kind="silver"):
@@ -381,7 +383,7 @@ class WsprDaemonSilver(WsprDaemon):
 
     def sql(self, tag, db, doc, c):
         rows, out, first, last = self.setup(db, doc, c)
-        out = geometry_functions() + out
+        out = silver_functions() + out
         out += params(db=db) + build_file("wspr.balloon_list", "ddl.sql")
         balloons = c.get("balloons_after", c.get("balloons")) or []
         out += [insert(db, "balloon_list", {"list_version": 1, "bronze_through": last, "callsign": b["callsign"],
@@ -417,7 +419,7 @@ class WsprDaemonNoiseSilver(WsprDaemon):
 
     def sql(self, tag, db, doc, c):
         rows, out, first, last = self.setup(db, doc, c)
-        out = geometry_functions() + out
+        out = silver_functions() + out
         out += params(db=db, src=db, day_from=first, day_to=last, gap_db=db, gap_build=1)
         out += build_file(self.table, "ddl.sql") + build_file(self.table, "build.sql")
         for kind, t in (("silver", "wsprdaemon_noise_silver"), ("reject", "wsprdaemon_noise_silver_rejects")):
@@ -443,7 +445,7 @@ class WsprSilver:
         rows = self.final_rows(doc, c)
         days = sorted(str(r["timestamp"])[:10] for r in rows)
         build = c.get("then_build") or c.get("build") or "2030-01-01 00:00:00"
-        out = geometry_functions() + [f"CREATE DATABASE {db};"] + source_ddl("bronze", db)
+        out = silver_functions() + [f"CREATE DATABASE {db};"] + source_ddl("bronze", db)
         out += inserts(db, "bronze", rows)
         out += params(db=db) + build_file("wspr.balloon_list", "ddl.sql")
         out += [insert(db, "balloon_list", {"list_version": b.get("list_version", 1),
@@ -521,7 +523,7 @@ class PathGeometry:
     table = "wspr.path_geometry"
 
     def sql(self, tag, db, doc, c):
-        out = geometry_functions() + [f"CREATE DATABASE {db};"] + params(db=db)
+        out = silver_functions() + [f"CREATE DATABASE {db};"] + params(db=db)
         out += build_file("wspr.silver", "ddl.sql") + build_file("wspr.wsprdaemon_silver", "ddl.sql")
         out += build_file(self.table, "ddl.sql")
         for r in c.get("held") or []:

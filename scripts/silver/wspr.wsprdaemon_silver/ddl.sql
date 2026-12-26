@@ -10,6 +10,7 @@ CREATE TABLE IF NOT EXISTS {db:Identifier}.wsprdaemon_silver
     mode           Enum8('WSPR-2' = 1, 'WSPR-15' = 2, 'FST4W-120' = 3, 'FST4W-300' = 4, 'FST4W-900' = 5, 'FST4W-1800' = 6),
     mode_ambiguous Bool,
     version        LowCardinality(Nullable(String)),
+    decoder_generation LowCardinality(Nullable(String)),
     tx_sign        LowCardinality(String),
     wd_band        Int16,
     tx_call        LowCardinality(String),
