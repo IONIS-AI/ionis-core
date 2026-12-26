@@ -33,6 +33,10 @@ set -e
 # shellcheck source=/dev/null
 [ -r /usr/bin/ionis-env ] && . /usr/bin/ionis-env
 CH_HOST="${CH_HOST:-localhost}"
+# solar.silver_v1 is the retired solar table (D9): missing or empty (a fresh install's placeholder), it
+# stops this before anything is truncated
+[ "$(clickhouse-client --host "$CH_HOST" --query "SELECT count() FROM solar.silver_v1" < /dev/null)" -gt 0 ] 2>/dev/null \
+    || { echo "solar.silver_v1 is missing or empty: nothing truncated" >&2; exit 1; }
 
 START_TIME=$(date +%s)
 

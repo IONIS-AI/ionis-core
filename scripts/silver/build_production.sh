@@ -599,7 +599,14 @@ solar() {
     local t0=$SECONDS S=silver_build_${SO}_solar before after bad rows c old
     fail() { log solar 0 failed 0 $((SECONDS - t0)) "$1" || true; echo "solar: FAILED: $1" >&2; exit 255; }
     if [ "$W" != wspr ] && [ "$SO" = solar ]; then echo "SILVER_WSPR_DB is a scratch target: set SILVER_SOLAR_DB too" >&2; exit 1; fi
+    for x in "$W" "$DM" "$ST"; do
+        [ "$SO" != "$x" ] || { echo "SILVER_SOLAR_DB names $x, another silver target: nothing built" >&2; exit 1; }
+    done
     q "CREATE DATABASE IF NOT EXISTS $SO"
+    # a staging table holding the old table (a publication stopped between its exchange and rename) is
+    # the only copy of data that can't be rebuilt: never dropped
+    c=$(n "SELECT count() FROM system.columns WHERE database = '$S' AND table = 'silver' AND name = 'kp'") || exit 255
+    [ "$c" = 0 ] || fail "$S.silver holds the old table (a stopped publication): rename it to $SO.silver_v1, then rerun"
     dropdb "$S"; q "CREATE DATABASE $S"
     sqlf "$here/solar.silver/ddl.sql" --param_db=$S || fail "staging table"
     before=$(solar_inputs) || fail "input counts"
@@ -642,6 +649,15 @@ solar() {
             c=$(n "SELECT count() FROM $SO.silver_v1") || fail "silver_v1 count"
             [ "$c" = 0 ] || fail "$SO.silver is the old table and $SO.silver_v1 holds $c rows: nothing published"
             q "DROP TABLE $SO.silver_v1" || fail "drop the empty silver_v1"
+        fi
+    fi
+    # an existing solar.silver is the old table or the new one, never something else to exchange away
+    if [ "$old" = 0 ]; then
+        c=$(n "SELECT count() FROM system.tables WHERE database = '$SO' AND name = 'silver'") || fail "target query"
+        if [ "$c" != 0 ]; then
+            c=$(n "SELECT count() FROM system.columns WHERE database = '$SO' AND table = 'silver'
+                   AND name IN ('series', 'observed_at', 'source', 'value', 'copy_order', 'is_latest')") || fail "target query"
+            [ "$c" = 6 ] || fail "$SO.silver is neither the old nor the new solar table: nothing published"
         fi
     fi
     sqlf "$here/solar.silver/ddl.sql" --param_db=$SO || fail "production table"   # a fresh install's
