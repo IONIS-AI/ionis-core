@@ -12,7 +12,7 @@
 #   de_call → RX (skimmer receiving)
 #
 # Distance and azimuth computed from 4-char grid centroids.
-# Solar data joined from solar.silver (2000-2026 coverage).
+# Solar data joined from solar.silver_v1 (2000-2026 coverage).
 #
 # Note: tx_mode = '' (30M spots, 2009-2010) is included — RBN was CW-only
 # in that era, so empty mode IS CW.
@@ -24,7 +24,7 @@
 #   - rbn.signatures table exists (24-rbn_signatures.sql)
 #   - rbn.bronze populated (2.18B spots)
 #   - wspr.callsign_grid populated (>= 3M rows)
-#   - solar.silver populated (2000-2026)
+#   - solar.silver_v1 populated (2000-2026)
 #
 # Usage:
 #   bash populate_rbn_signatures.sh
@@ -41,6 +41,10 @@ set -e
 # shellcheck source=/dev/null
 [ -r /usr/bin/ionis-env ] && . /usr/bin/ionis-env
 CH_HOST="${CH_HOST:-localhost}"
+# solar.silver_v1 is the retired solar table (D9): missing or empty (a fresh install's placeholder), it
+# stops this before anything is truncated
+[ "$(clickhouse-client --host "$CH_HOST" --query "SELECT count() FROM solar.silver_v1" < /dev/null)" -gt 0 ] 2>/dev/null \
+    || { echo "solar.silver_v1 is missing or empty: nothing truncated" >&2; exit 1; }
 
 START_TIME=$(date +%s)
 
@@ -55,7 +59,7 @@ if [ "$CG_COUNT" -lt 3000000 ]; then
 fi
 
 SOLAR_MIN=$(clickhouse-client --host "$CH_HOST" --query \
-    "SELECT min(date) FROM solar.silver WHERE observed_flux > 0")
+    "SELECT min(date) FROM solar.silver_v1 WHERE observed_flux > 0")
 if [ "$SOLAR_MIN" \> "2010-01-01" ]; then
     echo "WARNING: Solar data starts at ${SOLAR_MIN} — RBN data goes back to 2009"
     echo "Run solar-backfill -start 2000-01-01 first for full coverage."
@@ -181,7 +185,7 @@ for band in 102 103 104 105 106 107 108 109 110 111; do
         FROM rbn.bronze r
         INNER JOIN wspr.callsign_grid cg_tx ON r.dx_call = cg_tx.callsign
         INNER JOIN wspr.callsign_grid cg_rx ON r.de_call = cg_rx.callsign
-        LEFT JOIN solar.silver sol
+        LEFT JOIN solar.silver_v1 sol
             ON toStartOfInterval(r.timestamp, INTERVAL 3 HOUR) = sol.observed_at
         WHERE r.band = ${band}
           AND r.tx_mode IN ('CW', 'RTTY', 'PSK31', '')

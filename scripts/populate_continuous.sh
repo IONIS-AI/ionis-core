@@ -10,7 +10,7 @@
 # Prerequisites:
 #   - wspr.gold_continuous table exists (05-gold_continuous.sql)
 #   - wspr.bronze populated (10.8B rows)
-#   - solar.silver populated (76K+ rows)
+#   - solar.silver_v1 populated (76K+ rows)
 #
 # Reproducibility:
 #   All sampling uses cityHash64 (deterministic). Given the same source data
@@ -79,7 +79,7 @@ SELECT
         ) / 2.0 - 90 + 0.5
     ), ${DENSITY_LAT_BIN_WIDTH}) AS lat_bin
 FROM wspr.bronze s
-INNER JOIN solar.silver sol
+INNER JOIN solar.silver_v1 sol
     ON toStartOfInterval(s.timestamp, INTERVAL 3 HOUR) = sol.observed_at
 WHERE s.band = ${DENSITY_SAMPLE_BAND}
   AND s.timestamp >= '${DATE_START}' AND s.timestamp < '${DATE_END}'
@@ -144,7 +144,7 @@ for bi in "${!BANDS[@]}"; do
             1.0 / sqrt(toFloat64(greatest(d.cell_count, ${DENSITY_FLOOR}))) AS sampling_weight,
             sol.sfi_observed * log10(toFloat64(greatest(s.distance, 1))) AS sfi_dist_interact
         FROM wspr.bronze s
-        INNER JOIN solar.silver sol
+        INNER JOIN solar.silver_v1 sol
     ON toStartOfInterval(s.timestamp, INTERVAL 3 HOUR) = sol.observed_at
         LEFT JOIN wspr._ifw_density d
             ON d.ssn_bin = intDiv(toUInt32(sol.ssn), ${DENSITY_SSN_BIN_WIDTH})

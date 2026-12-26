@@ -127,7 +127,7 @@ defects:
   - id: SOURCE-1
     title: one day in two processing versions
     rows: 100800
-    detail: 69 days published twice; bronze keeps both
+    detail: "64 days published more than once (58 in two files, 6 in three: 70 extra files); bronze keeps every file"
     curation: take the latest version
   - id: SOURCE-2
     title: days with no file

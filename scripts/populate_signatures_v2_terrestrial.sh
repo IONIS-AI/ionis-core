@@ -26,7 +26,7 @@
 # Prerequisites:
 #   - wspr.signatures_v2_terrestrial table exists (20-signatures_v2_terrestrial.sql)
 #   - wspr.bronze populated (10.8B rows)
-#   - solar.silver populated (76K+ rows)
+#   - solar.silver_v1 populated (76K+ rows)
 #   - wspr.balloon_callsigns_v2 populated (scripts/populate_balloon_callsigns.sh)
 #   - wspr.callsign_grid populated (>= 3M rows — required for balloon detection)
 #
@@ -48,6 +48,10 @@ set -e
 # shellcheck source=/dev/null
 [ -r /usr/bin/ionis-env ] && . /usr/bin/ionis-env
 CH_HOST="${CH_HOST:-localhost}"
+# solar.silver_v1 is the retired solar table (D9): missing or empty (a fresh install's placeholder), it
+# stops this before anything is truncated
+[ "$(clickhouse-client --host "$CH_HOST" --query "SELECT count() FROM solar.silver_v1" < /dev/null)" -gt 0 ] 2>/dev/null \
+    || { echo "solar.silver_v1 is missing or empty: nothing truncated" >&2; exit 1; }
 
 TOTAL=0
 START_TIME=$(date +%s)
@@ -123,7 +127,7 @@ for band in 102 103 104 105 106 107 108 109 110 111; do
             avg(s.distance)                  AS avg_distance,
             avg(s.azimuth)                   AS avg_azimuth
         FROM wspr.bronze s
-        LEFT JOIN solar.silver sol
+        LEFT JOIN solar.silver_v1 sol
             ON toStartOfInterval(s.timestamp, INTERVAL 3 HOUR) = sol.observed_at
         WHERE s.band = ${band}
           AND s.distance >= 500

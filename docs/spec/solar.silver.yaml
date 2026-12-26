@@ -11,9 +11,9 @@ summary: >-
   version: Kp and ap every 3 hours, Hp30 and ap30 every 30 minutes, NOAA's estimated Kp, each DRAO
   10.7 cm flux reading, SIDC's daily sunspot number, GOES X-ray flux and L1 solar wind by the minute.
   Never aggregated: a daily flux, an interval's X-ray peak or an hourly mean is a reader's. Versioned
-  series keep every version with when it was first seen, so a value can be read as of any time. Not
-  built yet: the installed solar.silver is the old 3-hourly table, stale since 2026-09-21, which this
-  spec replaces when its build and DDL ship together.
+  series keep every version with when it was first seen, so a value can be read as of any time. Built
+  in full by scripts/silver/build_production.sh solar, which renames the old 3-hourly table to
+  solar.silver_v1 (retired, kept) on its first run.
 
 derived_from:
   tables: [solar.kp_versions, solar.kp_noaa_versions, solar.hp30_versions, solar.sfi_versions, solar.ssn_versions, solar.goes_xrs_1m_bronze, solar.dscovr, solar.dscovr_m1m_bronze, solar.dscovr_f1m_bronze]
@@ -21,7 +21,8 @@ derived_from:
 
 writer:
   target: one curation program, built to these rules, daily
-  today: []
+  today:
+    - {program: "scripts/silver/build_production.sh solar (build SQL scripts/silver/solar.silver/)", repo: IONIS-AI/ionis-core, input: "the nine tables in derived_from", scheduled: false}
 
 consumers:
   - {name: IONIS model training (V28), use: "a hindcast (E2's V28 policy): the final values (is_latest) of SFI, Kp, Hp30, the solar wind and X-ray at each observation's time, from one frozen snapshot of this table (RULE-1)"}
@@ -51,7 +52,7 @@ columns:
   withdrawn: {type: Bool, meaning: "this version is the key's removal from the source (RULE-1)", values: true or false}
   is_latest: {type: Bool, meaning: "the key's version with the greatest copy_order: the hindcast value (RULE-1)", values: true or false}
   burst: {type: Bool, meaning: "an SFI reading above 1.5 times its day's median reading (RULE-2)", values: true or false}
-  xrs_fallback: {type: Bool, meaning: "an X-ray minute taken from the other satellite because the primary had none (RULE-3)", values: true or false}
+  xrs_fallback: {type: Bool, meaning: "an X-ray value taken from another satellite because the primary had no record or a NULL flux that minute (RULE-3); source names the satellite used", values: true or false}
 
 defects:
   ours:
@@ -104,10 +105,14 @@ rules:
       The X-ray flux (xrsb, 0.1-0.8 nm, as xrs_long; xrsa, 0.05-0.4 nm, as xrs_short) is one row per
       minute: the latest processing version of the satellite's day (v2-2-2 over v2-2-1, SOURCE-1)
       from the primary satellite on that date in planned; where the primary has no record that
-      minute, the next in the order g19, g18, g17, g16 (the newest first, the primary left out) that
-      has one, with xrs_fallback set. NOAA publishes no dated history of its
+      minute, or a record with a NULL flux (a missing measurement either way), the next in the order
+      g19, g18, g17, g16 (the newest first, the primary left out) with a flux that minute, with
+      xrs_fallback set and source naming the satellite used. Each series chooses alone, so xrs_long and
+      xrs_short of one minute can come from different satellites. Where no satellite has a flux, the
+      row is the primary's (or, without one, the first in that order with a record) with a NULL value.
+      NOAA publishes no dated history of its
       primary X-ray satellite, so the dates in planned are ours, with their sources
-    test: "fixtures: a g16 minute in 2024 in both versions gives one row from v2-2-2; a 2024 minute g16 lacks, with g18 and g19 both present, takes g19 with xrs_fallback; a 2026 minute takes g18"
+    test: "fixtures: a g16 minute in 2024 in both versions gives one row from v2-2-2; a 2024 minute g16 lacks, with g18 and g19 both present, takes g19 with xrs_fallback; a primary record with a NULL flux takes another satellite's value with xrs_fallback; a 2026 minute takes g18"
     status: settled
   - id: RULE-4
     title: the real-time solar wind, read with FINAL, by spacecraft
@@ -129,7 +134,7 @@ rules:
     output: keep
     detail: >-
       The NCEI magnetometer and Faraday-cup minutes (2016-07-26 to 2026-06-29) come from the latest
-      file of each day, by its production date (SOURCE-1: 69 days published twice), as source
+      file of each day, by its production date (SOURCE-1: 64 days in two or more files), as source
       ncei-dscovr. A minute whose overall_quality isn't 0 has NULL values. Where the real-time feed
       and the archive both hold a minute, both rows are kept under their own source; a reader picks
       one and never averages them

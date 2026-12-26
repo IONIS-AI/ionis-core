@@ -6,6 +6,24 @@ rule changes.
 
 ## Unreleased
 
+solar.silver RULE-3 and the NCEI repeats. **Patch:** RULE-3 falls back from the primary GOES satellite
+when its record that minute has a NULL flux as well as when it has none (a missing measurement either
+way: 21,695 minutes a series on 2026-12-26; 46,939 stay NULL, no satellite having a flux), each
+series alone, with source naming the satellite used.
+solar.dscovr_m1m_bronze and _f1m_bronze SOURCE-1 and solar.silver RULE-5: 64 days are in more than one
+file (m1m 58 in two and 6 in three, f1m 59 and 5), not 69, which was f1m's count of extra files.
+
+solar.silver built (D9). **Minor:** a new table, solar.silver_v1 (retired): the old 3-hourly
+solar.silver, renamed and kept, with the hand-run signature scripts that still read it named as its
+consumers, repointed to it by name until gold v2 replaces them (the four that truncate their
+destination first now stop if solar.silver_v1 is missing or empty), and make test
+checking no script reads its columns through solar.silver; its old writer, populate_solar_silver.sh,
+refuses to run. solar.silver is now its spec's table, one row per
+series, time and version, built in full by `build_production.sh solar` from the nine solar versions
+and bronze tables, in a staging database exchanged into place once every series reconciles. The as-of
+read (RULE-1) stays the extract's (E2); the build stores every version with first_seen, copy_order,
+withdrawn and is_latest, and the burst flag of the latest versions.
+
 wspr.silver and wspr.wsprdaemon_silver: decoder generation (D22). **Minor:** a new column,
 wspr.wsprdaemon_silver decoder_generation, and new rules, wspr.silver RULE-21 and wspr.wsprdaemon_silver
 RULE-16. A generation is the reporting software's family and major.minor version, from an ordered

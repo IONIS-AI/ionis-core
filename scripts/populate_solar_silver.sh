@@ -14,8 +14,14 @@
 # Usage:
 #   bash populate_solar_silver.sh
 #   CH_HOST=<clickhouse-host> bash populate_solar_silver.sh
+# RETIRED (D9, 2026-12-26): it TRUNCATEs solar.silver, now the new table built by
+# scripts/silver/build_production.sh solar, and its X-ray input (solar.xray_bronze) is retired, so it
+# can't rebuild the old table either. The old 3-hourly table is kept as solar.silver_v1
+# (docs/spec/solar.silver_v1.yaml). It refuses to run.
 # =============================================================================
 set -e
+echo "populate_solar_silver.sh is retired: solar.silver is built by build_production.sh solar; the old table is solar.silver_v1" >&2
+exit 1
 
 # shellcheck source=/dev/null
 [ -r /usr/bin/ionis-env ] && . /usr/bin/ionis-env

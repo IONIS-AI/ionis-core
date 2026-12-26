@@ -1,5 +1,10 @@
 -- =============================================================================
 -- File.........: 46-solar_silver.sql
+-- RETIRED (D9, 2026-12-26): this 3-hourly table is solar.silver_v1, kept, not deleted
+-- (docs/spec/solar.silver_v1.yaml). solar.silver is now one row per observation and version
+-- (docs/spec/solar.silver.yaml, src/68-silver_solar.sql), built by
+-- scripts/silver/build_production.sh solar, which renames an installed old table to this name.
+-- The scripts named in solar.silver_v1's consumers still read the old shape under the old name.
 -- Description..: All solar parameters on one 3-hour grid — the conformed dimension
 -- Engine.......: ReplacingMergeTree
 -- Population...: scripts/populate_solar_silver.sh, after the four bronze loads
@@ -46,7 +51,7 @@
 
 CREATE DATABASE IF NOT EXISTS solar;
 
-CREATE TABLE IF NOT EXISTS solar.silver
+CREATE TABLE IF NOT EXISTS solar.silver_v1
 (
     observed_at   DateTime64(0)     COMMENT 'Start of the 3-hour interval, UTC — the Kp grid',
     kp            Nullable(Float32) COMMENT 'Planetary K, real-valued; NULL = no observation',

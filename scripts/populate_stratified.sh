@@ -56,7 +56,7 @@ for bi in "${!BANDS[@]}"; do
                    sol.ssn, sol.sfi_observed, sol.kp,
                    ${qnum} AS ssn_quintile
             FROM wspr.bronze s
-            INNER JOIN solar.silver sol
+            INNER JOIN solar.silver_v1 sol
     ON toStartOfInterval(s.timestamp, INTERVAL 3 HOUR) = sol.observed_at
             WHERE s.band = ${band}
               AND s.timestamp >= '2020-01-01' AND s.timestamp < '2026-02-04'
