@@ -597,7 +597,7 @@ decoder_year() {
 # evidence rows' (key, receiver, source) set is exactly the decodes' (count and hash); no key is twice;
 # receivers are sorted, each once, with a source each. The rows left out are counted in the log.
 txevidence_year() {
-    local y=$1; local t0=$SECONDS S=silver_build_${W}_txevidence_$1 m from to last rows=0 c bad apart a
+    local y=$1; local t0=$SECONDS S=silver_build_${W}_txevidence_$1 m from to last rows=0 c bad apart a a1 a2 a3 p1 p2 p3
     lock "$y"
     fail() { log txevidence "$y" failed 0 $((SECONDS - t0)) "$1" || true; echo "$y txevidence: FAILED: $1" >&2; exit 255; }
     done_already year "$y" && latest_ok year "$y" || fail "the year's silver is not published since the migration, or its last build failed"
@@ -605,14 +605,14 @@ txevidence_year() {
         c=$(n "SELECT count() FROM $DM.silver_build_log WHERE step = 'txevidence' AND year = $y AND status = 'published'
                AND at - toIntervalSecond(seconds) >= (SELECT max(at) FROM $DM.silver_build_log
                                                       WHERE step = 'year' AND year = $y AND status = 'published')") || exit 255
-        [ "$c" = 0 ] || { echo "$y txevidence: current"; return 0; }
+        [ "$c" = 0 ] || ! latest_ok txevidence "$y" || { echo "$y txevidence: current"; return 0; }
     fi
     window || { log txevidence "$y" skipped 0 0 "outside the build window"; echo "$y txevidence: outside 16:00-06:00 UTC, not started"; return 0; }
     last=$(q "SELECT toString(greatest((SELECT max(toDate(timestamp)) FROM $W.silver), (SELECT max(toDate(time)) FROM $W.wsprdaemon_silver)))")
     [[ $last =~ ^20[0-9]{2}-[0-9]{2}-[0-9]{2}$ ]] || fail "no last silver day: '$last'"
     dropdb "$S"; q "CREATE DATABASE $S"
     sqlf "$here/wspr.transmission_evidence/ddl.sql" --param_db=$S || fail "staging table"
-    apart="0 0"
+    apart="0 0 0"
     for m in $(seq -w 1 12); do
         from=$y-$m-01; [[ "$from" > "$last" ]] && break
         to=$(q "SELECT toString(toLastDayOfMonth(toDate('$from')))") || fail "month end"; [[ "$to" > "$last" ]] && to=$last
@@ -654,18 +654,23 @@ txevidence_year() {
         a=$(q "SELECT concat(toString((SELECT count() FROM $W.wsprdaemon_silver WHERE toDate(time) BETWEEN '$from' AND '$to')
                                       - (SELECT countIf(side = 'wsprdaemon') FROM $S.transmission_decodes WHERE toDate(time) BETWEEN '$from' AND '$to')),
                         ' ', toString((SELECT count() FROM $W.silver WHERE toDate(timestamp) BETWEEN '$from' AND '$to' AND in_reporting_view)
-                                      - (SELECT countIf(side = 'wspr') FROM $S.transmission_decodes WHERE toDate(time) BETWEEN '$from' AND '$to')))") \
+                                      - (SELECT countIf(side = 'wspr') FROM $S.transmission_decodes WHERE toDate(time) BETWEEN '$from' AND '$to')),
+                        ' ', toString((SELECT count() FROM $W.silver WHERE toDate(timestamp) BETWEEN '$from' AND '$to' AND in_reporting_view
+                                       AND NOT placeholder_receiver AND NOT receiver_multi_field
+                                       AND frequency_precision = 'MHz' AND band IN (103, 104) AND spot_id NOT IN
+                                       (SELECT spot_id FROM $W.wsprdaemon_link WHERE link = 'selected' AND toDate(time) BETWEEN '$from' AND '$to'))))") \
             || fail "apart count $y-$m"
-        apart="$(( ${apart% *} + ${a% *} )) $(( ${apart#* } + ${a#* } ))"
+        read -r a1 a2 a3 <<< "$a"; read -r p1 p2 p3 <<< "$apart"; apart="$((p1 + a1)) $((p2 + a2)) $((p3 + a3))"
     done
     rows=$(n "SELECT count() FROM $S.transmission_evidence") || fail "row count"
     publish transmission_evidence "$S" "$y" || fail "publish"
     dropdb "$S"
-    log txevidence "$y" published "$rows" $((SECONDS - t0)) "through $last; rows that are no evidence: WsprDaemon ${apart% *}, WSPR reporting view ${apart#* }"
+    log txevidence "$y" published "$rows" $((SECONDS - t0)) "through $last; rows that are no evidence: WsprDaemon $(cut -d' ' -f1 <<< "$apart"), WSPR reporting view $(cut -d' ' -f2 <<< "$apart") (of them unlinked MHz-precision 80 m and 60 m: $(cut -d' ' -f3 <<< "$apart"))"
     echo "$y txevidence: published ($rows rows, $((SECONDS - t0)) s)"
 }
 txevidence() {  # the years given, or every year from the first WsprDaemon year
-    local rc=0 y last; last=$(silver_last)
+    local rc=0 y last; last=$(q "SELECT toString(greatest((SELECT max(toDate(timestamp)) FROM $W.silver), (SELECT max(toDate(time)) FROM $W.wsprdaemon_silver)))")
+    [[ $last =~ ^20[0-9]{2}- ]] || { echo "no last silver day: '$last'" >&2; exit 255; }
     [ $# -gt 0 ] || set -- $(seq "$WD_FIRST_YEAR" "${last:0:4}")
     for y in "$@"; do [[ $y =~ ^20[0-9]{2}$ ]] && [ "$y" -ge "$WD_FIRST_YEAR" ] || { echo "not a WsprDaemon year: $y" >&2; exit 1; }; done
     for y in "$@"; do "$0" _txevidence "$y" || rc=1; done

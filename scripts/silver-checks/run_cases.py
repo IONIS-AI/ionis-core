@@ -1104,7 +1104,10 @@ class TransmissionEvidence:
                 if hits:
                     bad.append(f"id {e['id']}: {len(hits)} evidence rows, expected none")
                 continue
-            hits = [g for g in hits if name in g["receivers"] and ("mode" not in e or g["mode"] == e["mode"])]
+            held = [g for g in hits if name in g["receivers"]]
+            hits = [g for g in held if "mode" not in e or g["mode"] == e["mode"]]
+            if "mode" in e and len(held) != len(hits):
+                bad.append(f"id {e['id']}: {name} also under {sorted({g['mode'] for g in held} - {e['mode']})}")
             if len(hits) != 1:
                 bad.append(f"id {e['id']}: {len(hits)} evidence rows holding {name}, expected 1")
                 continue
