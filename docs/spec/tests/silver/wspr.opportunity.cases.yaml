@@ -6,6 +6,8 @@
 # An expectation names a noise row (the receiver-segment and cycle) and the trial's tx_call: `trial`
 # (false: no trial) and its columns. The register build holds both WsprDaemon feeds observed over every
 # case's cycles unless a register row says otherwise; `end_of_spots` ends the spots feed's lifetime.
+# `wsprnet` rows are wspr.silver reporting-view decodes (tx_call, time, band, tx_code); `device` rows
+# station.device rows (rx_sign, rx_id, device_id).
 # docs/spec/cases.py checks that every rule has its cases; E2's extract runs them as its tests.
 table: wspr.opportunity
 base_noise: {kind: noise, cycle: '2025-06-01 12:00:00', rx_sign: W7WKR, rx_id: KIWI_0, band: 107, segment: main}
@@ -33,3 +35,9 @@ cases:
   - {rule: RULE-3, name: minute 4 in a depleted month is not decoded, fires: true, rows: [{id: n1, cycle: '2024-03-01 12:04:00'}, {id: e1, time: '2024-03-01 12:04:00', cycle: '2024-03-01 12:04:00'}], expect: [{id: n1, tx_call: G3ABC, state: not_decoded}]}
   - {rule: RULE-4, name: one other receiver is evidence enough to be a trial, fires: true, rows: [{id: n1}, {id: e1}], expect: [{id: n1, tx_call: G3ABC, trial: true, evidence_receivers: 1}]}
   - {rule: RULE-4, name: three decodes in the cycle give crowding 3, fires: true, rows: [{id: n1}, {id: e1}, {id: e2, tx_call: F5XYZ, receivers: [K1ABC, W7WKR]}, {id: s2, tx_call: F5XYZ}, {id: s3, tx_call: DL1AA}, {id: s4, tx_call: EA1AA}], expect: [{id: n1, tx_call: G3ABC, crowding: 3, state: not_decoded}]}
+  - {rule: RULE-5, name: a registered device gives its device_id, fires: true, rows: [{id: n1}, {id: e1}, {id: v1, kind: device, rx_sign: W7WKR, rx_id: KIWI_0, device_id: 7}], expect: [{id: n1, tx_call: G3ABC, rx_device: 7}]}
+  - {rule: RULE-5, name: an unregistered device gives NULL, fires: false, rows: [{id: n1}, {id: e1}, {id: v1, kind: device, rx_sign: W7WKR, rx_id: KIWI_1, device_id: 7}], expect: [{id: n1, tx_call: G3ABC, rx_device: null}]}
+  - {rule: RULE-5, name: WSPRnet decodes coded 42 give tx_code 42, fires: true, rows: [{id: n1}, {id: e1}, {id: w1, kind: wsprnet, tx_code: 42}, {id: w2, kind: wsprnet, tx_code: 42, rx_call: K2ABC}], expect: [{id: n1, tx_call: G3ABC, tx_code: 42}]}
+  - {rule: RULE-5, name: WSPRnet decodes coded 42 and 43 give NULL, fires: false, rows: [{id: n1}, {id: e1}, {id: w1, kind: wsprnet, tx_code: 42}, {id: w2, kind: wsprnet, tx_code: 43, rx_call: K2ABC}], expect: [{id: n1, tx_call: G3ABC, tx_code: null}]}
+  - {rule: RULE-5, name: "the target's WSPR-2 spot in the hour gives its generation", fires: true, rows: [{id: n1}, {id: e1}, {id: s1, tx_call: DL1AA, time: '2025-06-01 12:30:00', decoder_generation: wd-3.3/wspr}, {id: s2, tx_call: DL1AB, decoder_generation: wd-3.3/fst4w, mode: FST4W-120}], expect: [{id: n1, tx_call: G3ABC, rx_generation: wd-3.3/wspr}]}
+  - {rule: RULE-5, name: no spot in the hour gives unknown, fires: false, rows: [{id: n1}, {id: e1}, {id: s1, tx_call: DL1AA, time: '2025-06-01 13:00:00', decoder_generation: wd-3.3/wspr}], expect: [{id: n1, tx_call: G3ABC, rx_generation: unknown}]}

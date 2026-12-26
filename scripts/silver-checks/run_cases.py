@@ -1117,8 +1117,108 @@ class TransmissionEvidence:
         return bad
 
 
+# --- wspr.opportunity ----------------------------------------------------------------------------------
+class Opportunity:
+    """wspr.opportunity's query over rows of its inputs, by `kind`: noise, evidence, spot (accepted),
+    reject and register. The register build holds both WsprDaemon feeds observed from a day before the
+    first case cycle to a day after the last, the spots feed ending at `end_of_spots` where given; a
+    register row adds its interval. An expectation names a noise row (its receiver-segment) and a
+    tx_call: `trial: false` means no trial row, otherwise exactly one, with the columns given."""
+    table = "wspr.opportunity"
+
+    @staticmethod
+    def cycle(t):
+        d = datetime.fromisoformat(str(t))
+        return (d - timedelta(minutes=d.minute % 2, seconds=d.second)).strftime("%Y-%m-%d %H:%M:%S")
+
+    def rows(self, doc, c):
+        out = {}
+        for r in c["rows"]:
+            kind = r.get("kind") or {"n": "noise", "e": "evidence", "s": "spot", "r": "reject", "g": "register"}[str(r["id"])[0]]
+            if kind in ("wsprnet", "device"):
+                out[r["id"]] = {**({k: v for k, v in doc["base_spot"].items() if k in ("time", "tx_call", "band")}
+                                   if kind == "wsprnet" else {}), "rx_call": "K1ABC", **r, "kind": kind}
+                continue
+            base = {"noise": "base_noise", "evidence": "base_evidence", "spot": "base_spot", "reject": "base_spot"}.get(kind)
+            out[r["id"]] = {**(doc[base] if base else {}), **r, "kind": kind}
+        return out
+
+    def sql(self, tag, db, doc, c):
+        rows = self.rows(doc, c)
+        out = silver_functions() + [f"CREATE DATABASE {db};"] + params(db=db)
+        for f in ("wspr.wsprdaemon_noise_silver", "wspr.wsprdaemon_silver", "wspr.silver", "wspr.transmission_evidence",
+                  "data_mgmt.gap_register", "station.site"):
+            out += build_file(f, "ddl.sql")
+        times = []
+        for r in rows.values():
+            k = r["kind"]
+            if k == "noise":
+                t = str(r.get("time", r["cycle"])); times.append(t)
+                out.append(insert(db, "wsprdaemon_noise_silver", {"time": t, "cycle": self.cycle(t), "rx_sign": r["rx_sign"],
+                    "rx_id": r["rx_id"], "band": r["band"], "segment": r["segment"], "off_grid": datetime.fromisoformat(t).minute % 2 == 1}))
+            elif k == "evidence":
+                times.append(str(r["cycle"]))
+                out.append(insert(db, "transmission_evidence", {"time": str(r["time"]), "cycle": str(r["cycle"]),
+                    "tx_call": r["tx_call"], "band": r["band"], "segment": r["segment"], "mode": r["mode"],
+                    "ambiguous_receivers": r["ambiguous_receivers"], "receivers": r["receivers"],
+                    "receiver_sources": ["wspr"] * len(r["receivers"]), "n_receivers": len(r["receivers"])}))
+            elif k in ("spot", "reject"):
+                t = str(r["time"]); key = {"time": t, "rx_sign": r["rx_sign"], "rx_id": r["rx_id"], "tx_sign": r["tx_call"],
+                                           "wd_band": 0, "cycle": self.cycle(t), "tx_call": r["tx_call"], "band": r["band"],
+                                           "segment": r["segment"], "mode": r["mode"], "mode_ambiguous": r.get("mode_ambiguous", False)}
+                if k == "spot":
+                    out.append(insert(db, "wsprdaemon_silver", {**key, "frequency_hz": r["frequency_hz"], "snr": r["snr"],
+                                                                "decoder_generation": r.get("decoder_generation", "unknown")}))
+                else:
+                    out.append(insert(db, "wsprdaemon_silver_rejects", {**key, "rule": "RULE-4", "defect": "case"}))
+            elif k == "wsprnet":
+                t = str(r["time"])
+                out.append(insert(db, "silver", {"spot_id": int.from_bytes(str(r["id"]).encode(), "big") % 10**9, "timestamp": t, "cycle": self.cycle(t),
+                    "tx_call": r["tx_call"], "rx_call": r["rx_call"], "band": r["band"], "tx_code": r["tx_code"],
+                    "in_reporting_view": True}))
+            elif k == "device":
+                out.append(insert(db, "device", {"registry_version": 1, "device_id": r["device_id"], "site_id": 1,
+                    "rx_sign": r["rx_sign"], "rx_id": r["rx_id"], "status": "active"}))
+            else:
+                out.append(insert(db, "gap_register", {"build_id": 1, "feed": r["feed"], "substream": "", "start": str(r["start"]),
+                    "end": str(r["end"]), "state": r["state"], "precision": "minute", "time_basis": "spot time",
+                    "reason": "case", "evidence": ""}))
+        lo = (datetime.fromisoformat(min(times)) - timedelta(days=1)).strftime("%Y-%m-%d 00:00:00")
+        hi = (datetime.fromisoformat(max(times)) + timedelta(days=2)).strftime("%Y-%m-%d 00:00:00")
+        for feed in ("wsprdaemon_spots", "wsprdaemon_noise"):
+            end = str(c["end_of_spots"]) if feed == "wsprdaemon_spots" and "end_of_spots" in c else hi
+            out.append(insert(db, "gap_register", {"build_id": 1, "feed": feed, "substream": "", "start": lo, "end": end,
+                "state": "observed", "precision": "minute", "time_basis": "spot time", "reason": "case", "evidence": ""}))
+        out += params(wd_db=db, ev_db=db, silver_db=db, station_db=db, dm_db=db, build_id=1,
+                      day_from=min(times)[:10], day_to=max(times)[:10])
+        q = build_file(self.table, "opportunity.sql")
+        assert len(q) == 1
+        body, sep, settings = q[0].rstrip(";").rpartition("SETTINGS")
+        out.append(f"SELECT {lit(tag)} AS case_tag, * FROM ({body}) SETTINGS {settings} FORMAT JSONEachRow;")
+        out.append(f"SELECT {lit(tag)} AS case_tag, 'done' AS marker FORMAT JSONEachRow;")
+        return out
+
+    def check(self, doc, c, got):
+        bad, rows = [], self.rows(doc, c)
+        for e in c["expect"]:
+            n = rows[e["id"]]
+            hits = [g for g in got if g["rx_sign"] == n["rx_sign"] and g["rx_id"] == n["rx_id"] and g["band"] == n["band"]
+                    and g["segment"] == n["segment"] and g["tx_call"] == e["tx_call"]]
+            if e.get("trial", True) is False:
+                if hits:
+                    bad.append(f"id {e['id']}: {len(hits)} trials, expected none")
+                continue
+            if len(hits) != 1:
+                bad.append(f"id {e['id']}: {len(hits)} trials, expected 1")
+                continue
+            for k, w in e.items():
+                if k not in ("id", "tx_call", "trial") and hits[0].get(k) != w:
+                    bad.append(f"id {e['id']}: {k} = {hits[0].get(k)!r}, expected {w!r}")
+        return bad
+
+
 ADAPTERS = [BalloonList(), WsprDaemonSilver(), WsprDaemonNoiseSilver(), WsprSilver(), PathGeometry(), WsprDaemonLink(),
-            StationSite(), StationDevice(), GapRegister(), SolarSilver(), TransmissionEvidence()]
+            StationSite(), StationDevice(), GapRegister(), SolarSilver(), TransmissionEvidence(), Opportunity()]
 
 
 def all_cases():

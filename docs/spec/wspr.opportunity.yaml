@@ -12,15 +12,17 @@ summary: >-
   over tested silver inputs (the noise table, wspr.transmission_evidence, the WsprDaemon spots and
   their rejects, the gap register), never a stored table: about 29 million candidate trials a day
   would be mostly transmitters a run never qualifies, so the extract (E2) materialises it only for
-  the transmitters M2 qualifies (DC5). Not built yet.
+  the transmitters M2 qualifies (DC5). The query is scripts/silver/wspr.opportunity/opportunity.sql,
+  for a day range and a register build.
 
 derived_from:
-  tables: [wspr.wsprdaemon_noise_silver, wspr.transmission_evidence, wspr.wsprdaemon_silver, data_mgmt.gap_register]
+  tables: [wspr.wsprdaemon_noise_silver, wspr.transmission_evidence, wspr.wsprdaemon_silver, data_mgmt.gap_register, wspr.silver, station.device]
   reproducible: "yes; a view, the same rows from the same inputs and register build"
 
 writer:
   target: "none: a view, materialised by the extract (E2) for the transmitters and receivers a run selects"
-  today: []
+  today:
+    - {program: "scripts/silver/wspr.opportunity/opportunity.sql, a query of its day range and register build (day_from, day_to, build_id) that E2 runs", repo: IONIS-AI/ionis-core, input: "the inputs' databases as parameters", scheduled: false}
 
 consumers:
   - {name: IONIS model training (V28), use: "Tier A trials (E2): the state, with noise and the receiver-health inputs joined by receiver, band, segment and the noise rows overlapping the window, as RULE-1 matches them"}
@@ -35,15 +37,18 @@ columns:
   cycle: {type: DateTime, unit: UTC, meaning: "the 2-minute cycle", values: an even minute}
   rx_sign: {type: String, meaning: "the WsprDaemon site, as wspr.wsprdaemon_noise_silver", values: present}
   rx_id: {type: String, meaning: "the receiver at the site, as wspr.wsprdaemon_noise_silver", values: present}
+  rx_device: {type: "Nullable(UInt32)", meaning: "the receiver's station.device device_id, by rx_sign and rx_id (RULE-5)", values: a code, empty_means: "the device is not in the registry"}
   band: {type: Int32, meaning: "IONIS band code", values: "an amateur-band code, 100 and up"}
   segment: {type: "Enum: main, eu", meaning: "the receive segment, as wspr.wsprdaemon_noise_silver", values: main or eu}
   tx_call: {type: String, meaning: "the transmitter, as wspr.transmission_evidence", values: present}
+  tx_code: {type: "Nullable(UInt32)", meaning: "the transmitter's station.site site_id, from the transmission's WSPRnet decodes (RULE-5)", values: a code, empty_means: "no WSPRnet decode with a code, or decodes with two codes"}
   mode: {type: "Enum: WSPR-2, FST4W-120", meaning: "the transmission's mode: trials are 2-minute modes only, one transmission per cycle (RULE-1)", values: one of the two}
   state: {type: "Enum: decoded, not_decoded, unknown", meaning: "whether this receiver decoded the transmission (RULE-2)", values: one of the three}
   unknown_reason: {type: LowCardinality(String), meaning: "why the state is unknown (RULE-2)", values: "'feed partial', 'rejected spot' or 'ambiguous mode'", empty_means: "the state is not unknown"}
   snr: {type: "Nullable(Int8)", unit: dB in 2500 Hz, meaning: "the receiver's SNR for the decode (RULE-2)", values: -50 to +50, empty_means: "not decoded, or unknown"}
   evidence_receivers: {type: UInt16, meaning: "receivers other than the target that decoded the transmission (RULE-1)", values: "1 and up"}
   crowding: {type: UInt16, meaning: "accepted decodes at this receiver, band, segment and cycle (DC2's p_crowd input, RULE-4)", values: "0 and up"}
+  rx_generation: {type: LowCardinality(String), meaning: "the target receiver's decoder generation in the cycle's UTC hour, for the trial mode's decoder side (RULE-5)", values: "wd-M.m/wspr or wd-M.m/fst4w, as wspr.wsprdaemon_silver decoder_generation, or unknown"}
 
 defects:
   ours: []
@@ -111,6 +116,23 @@ rules:
       the count of this receiver's accepted decodes in the band, segment and cycle, decoded trials or
       not
     test: "fixture: a trial evidenced by one other receiver is kept with evidence_receivers 1; a receiver with three decodes in the cycle gives crowding 3 on each of its trials"
+    status: settled
+
+  - id: RULE-5
+    title: the receiver's device, the transmitter's code and the receiver's decoder generation
+    covers: [wspr.wsprdaemon_raw SOURCE-6, wspr.wsprdaemon_raw SOURCE-20, wspr.bronze SOURCE-19]
+    output: column
+    sets: [rx_device, tx_code, rx_generation]
+    detail: >-
+      rx_device is the station.device device_id of (rx_sign, rx_id), from its latest registry version.
+      tx_code is the one tx_code (station.site site_id, D17) of the transmission's reporting-view
+      wspr.silver decodes (tx_call, timestamp, band), NULL where none has one or they have two:
+      WsprDaemon decodes carry no code. rx_generation is the decoder_generation of the target's
+      accepted wspr.wsprdaemon_silver spots in the cycle's UTC hour whose side is the trial mode's
+      (WSPR-2: wspr, FST4W-120: fst4w), 'unknown' spots left out; 'unknown' where there is none or
+      there are two (the receiver changed version in the hour). Identity and generation are read
+      beside a trial; none of them makes or removes one
+    test: "fixtures: a registered device gives its device_id, an unregistered one NULL; WSPRnet decodes coded 42 give 42, decodes coded 42 and 43 NULL; the target's WSPR-2 spot in the hour of wd-3.3/wspr gives wd-3.3/wspr, none gives unknown"
     status: settled
 
 freshness: {expected_lag: "a view: as current as its inputs and the register build it names", check: "none: E2 records the register build and the silver builds it read"}

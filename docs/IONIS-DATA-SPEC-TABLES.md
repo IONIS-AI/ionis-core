@@ -4673,7 +4673,7 @@ Not published: it holds callsigns.
 
 **Layer:** silver · **Status:** planned · **Changed in:** 6.0.0
 
-The trials: one row per WsprDaemon receiver-segment and transmission in a 2-minute cycle where both were active, with the state decoded, not decoded or unknown. A stated, deterministic view over tested silver inputs (the noise table, wspr.transmission_evidence, the WsprDaemon spots and their rejects, the gap register), never a stored table: about 29 million candidate trials a day would be mostly transmitters a run never qualifies, so the extract (E2) materialises it only for the transmitters M2 qualifies (DC5). Not built yet.
+The trials: one row per WsprDaemon receiver-segment and transmission in a 2-minute cycle where both were active, with the state decoded, not decoded or unknown. A stated, deterministic view over tested silver inputs (the noise table, wspr.transmission_evidence, the WsprDaemon spots and their rejects, the gap register), never a stored table: about 29 million candidate trials a day would be mostly transmitters a run never qualifies, so the extract (E2) materialises it only for the transmitters M2 qualifies (DC5). The query is scripts/silver/wspr.opportunity/opportunity.sql, for a day range and a register build.
 
 ### Planned (not built yet)
 
@@ -4684,13 +4684,17 @@ The fix package builds to this:
 
 ### Derived from
 
-- Tables: `wspr.wsprdaemon_noise_silver`, `wspr.transmission_evidence`, `wspr.wsprdaemon_silver`, `data_mgmt.gap_register`
+- Tables: `wspr.wsprdaemon_noise_silver`, `wspr.transmission_evidence`, `wspr.wsprdaemon_silver`, `data_mgmt.gap_register`, `wspr.silver`, `station.device`
 
 **Reproducible:** yes; a view, the same rows from the same inputs and register build
 
 ### Writer
 
 none: a view, materialised by the extract (E2) for the transmitters and receivers a run selects
+
+| Today | Repo | Input | Scheduled |
+|---|---|---|---|
+| `scripts/silver/wspr.opportunity/opportunity.sql, a query of its day range and register build (day_from, day_to, build_id) that E2 runs` | IONIS-AI/ionis-core | the inputs' databases as parameters | no |
 
 ### Consumers
 
@@ -4709,15 +4713,18 @@ View (E2 materialises it per extract), partitioned by `none`, ordered by `(cycle
 | `cycle` | DateTime | UTC | the 2-minute cycle | an even minute |  |  |
 | `rx_sign` | String |  | the WsprDaemon site, as wspr.wsprdaemon_noise_silver | present |  |  |
 | `rx_id` | String |  | the receiver at the site, as wspr.wsprdaemon_noise_silver | present |  |  |
+| `rx_device` | Nullable(UInt32) |  | the receiver's station.device device_id, by rx_sign and rx_id (RULE-5) | a code | the device is not in the registry |  |
 | `band` | Int32 |  | IONIS band code | an amateur-band code, 100 and up |  |  |
 | `segment` | Enum: main, eu |  | the receive segment, as wspr.wsprdaemon_noise_silver | main or eu |  |  |
 | `tx_call` | String |  | the transmitter, as wspr.transmission_evidence | present |  |  |
+| `tx_code` | Nullable(UInt32) |  | the transmitter's station.site site_id, from the transmission's WSPRnet decodes (RULE-5) | a code | no WSPRnet decode with a code, or decodes with two codes |  |
 | `mode` | Enum: WSPR-2, FST4W-120 |  | the transmission's mode: trials are 2-minute modes only, one transmission per cycle (RULE-1) | one of the two |  |  |
 | `state` | Enum: decoded, not_decoded, unknown |  | whether this receiver decoded the transmission (RULE-2) | one of the three |  |  |
 | `unknown_reason` | LowCardinality(String) |  | why the state is unknown (RULE-2) | 'feed partial', 'rejected spot' or 'ambiguous mode' | the state is not unknown |  |
 | `snr` | Nullable(Int8) | dB in 2500 Hz | the receiver's SNR for the decode (RULE-2) | -50 to +50 | not decoded, or unknown |  |
 | `evidence_receivers` | UInt16 |  | receivers other than the target that decoded the transmission (RULE-1) | 1 and up |  |  |
 | `crowding` | UInt16 |  | accepted decodes at this receiver, band, segment and cycle (DC2's p_crowd input, RULE-4) | 0 and up |  |  |
+| `rx_generation` | LowCardinality(String) |  | the target receiver's decoder generation in the cycle's UTC hour, for the trial mode's decoder side (RULE-5) | wd-M.m/wspr or wd-M.m/fst4w, as wspr.wsprdaemon_silver decoder_generation, or unknown |  |  |
 
 ### Silver rules
 
@@ -4727,6 +4734,7 @@ View (E2 materialises it per extract), partitioned by `none`, ordered by `(cycle
 | RULE-2 | **decoded, not decoded or unknown, and why.** The state is read in this order. Unknown, 'ambiguous mode', where another receiver's decode of the transmission is ambiguous (wspr.transmission_evidence's ambiguous_receivers, the target left out, so it never depends on the target's reception), decoded or not. Decoded, where the receiver has an accepted wspr.wsprdaemon_silver spot of the transmission (tx_call, time, band, segment, the same mode) with mode_ambiguous false; snr is that spot's, the lowest by frequency_hz, tx_sign then wd_band where it has two. Otherwise unknown, the first reason that holds: 'feed partial' where the gap register marks either WsprDaemon feed partial in the cycle; 'rejected spot' where a wspr.wsprdaemon_silver reject of this receiver can belong to the trial; 'ambiguous mode' where an accepted ambiguous spot of this receiver can (a pre-2023 code 1, or a decoder mismatch, SOURCE-21), as wspr.wsprdaemon_silver's ambiguity contract says. Otherwise not decoded. Unknown is never scored as not decoded | wspr.wsprdaemon_raw SOURCE-21 | column | fixtures: an accepted spot gives decoded with its snr; none gives not decoded; a partial spots feed gives unknown 'feed partial'; a rejected spot of the receiver gives unknown 'rejected spot'; an accepted spot beside a rejected one gives decoded; a transmission another receiver decoded as code 1 in 2022 gives unknown 'ambiguous mode', decoded by the target or not; an accepted decoder-mismatch spot gives unknown 'ambiguous mode', never decoded |  | settled |
 | RULE-3 | **WSPRnet's minutes 0-9 depletion is not applied.** WSPRnet's minutes 0-9 depletion (wspr.bronze SOURCE-1, D8) is WSPRnet's, and WsprDaemon holds its own minute 0-9 decodes, so a trial's state never reads it. A WSPRnet decode missing in those minutes can only take away another receiver's evidence, so a trial can be lost, never turned into not decoded. The gap register's 'minutes 0-9' substream is for readers of wspr.silver | wspr.bronze SOURCE-1 | keep | fixture: a trial at minute 4 in 2024-03, decoded elsewhere and not by the target, is not decoded |  | settled |
 | RULE-4 | **evidence, not qualification; crowding counted.** On-air evidence is one other receiver's decode, which can be false (SOURCE-16) and fails exactly when a band is closed everywhere; it puts a trial in the denominator and qualifies nothing. Transmitter qualification (DC5's witnesses and schedules) and receiver health (DC4) are fitted by the run inside its folds (M2), from evidence_receivers, the receivers in wspr.transmission_evidence and the noise table's inputs; this view applies neither. crowding is the count of this receiver's accepted decodes in the band, segment and cycle, decoded trials or not | wspr.bronze SOURCE-16 | keep | fixture: a trial evidenced by one other receiver is kept with evidence_receivers 1; a receiver with three decodes in the cycle gives crowding 3 on each of its trials |  | settled |
+| RULE-5 | **the receiver's device, the transmitter's code and the receiver's decoder generation.** rx_device is the station.device device_id of (rx_sign, rx_id), from its latest registry version. tx_code is the one tx_code (station.site site_id, D17) of the transmission's reporting-view wspr.silver decodes (tx_call, timestamp, band), NULL where none has one or they have two: WsprDaemon decodes carry no code. rx_generation is the decoder_generation of the target's accepted wspr.wsprdaemon_silver spots in the cycle's UTC hour whose side is the trial mode's (WSPR-2: wspr, FST4W-120: fst4w), 'unknown' spots left out; 'unknown' where there is none or there are two (the receiver changed version in the hour). Identity and generation are read beside a trial; none of them makes or removes one | wspr.wsprdaemon_raw SOURCE-6, wspr.wsprdaemon_raw SOURCE-20, wspr.bronze SOURCE-19 | column | fixtures: a registered device gives its device_id, an unregistered one NULL; WSPRnet decodes coded 42 give 42, decodes coded 42 and 43 NULL; the target's WSPR-2 spot in the hour of wd-3.3/wspr gives wd-3.3/wspr, none gives unknown |  | settled |
 
 ### Freshness
 
