@@ -1197,18 +1197,37 @@ class Opportunity:
         q = build_file(self.table, "opportunity.sql")
         assert len(q) == 1
         body, sep, settings = q[0].rstrip(";").rpartition("SETTINGS")
-        out.append(f"SELECT {lit(tag)} AS case_tag, * FROM ({body}) SETTINGS {settings} FORMAT JSONEachRow;")
+        out.append(f"CREATE TABLE {db}.opportunity ENGINE = Memory AS {body} SETTINGS {settings};")
+        out.append(f"SELECT {lit(tag)} AS case_tag, * FROM {db}.opportunity FORMAT JSONEachRow;")
+        out.append(f"SELECT {lit(tag)} AS case_tag, 'schema' AS marker, groupArray((name, type)) AS columns FROM "
+                   f"(SELECT name, type FROM system.columns WHERE database = {lit(db)} AND table = 'opportunity' ORDER BY position) "
+                   f"FORMAT JSONEachRow;")
         out.append(f"SELECT {lit(tag)} AS case_tag, 'done' AS marker FORMAT JSONEachRow;")
         return out
 
+    TYPES = [("cycle", "DateTime('UTC')"), ("rx_sign", "String"), ("rx_id", "String"), ("rx_device", "Nullable(UInt32)"),
+             ("band", "Int32"), ("segment", "Enum8('main' = 1, 'eu' = 2)"), ("tx_call", "String"), ("tx_code", "Nullable(UInt32)"),
+             ("mode", "Enum8('WSPR-2' = 1, 'FST4W-120' = 2)"),
+             ("state", "Enum8('decoded' = 1, 'not_decoded' = 2, 'unknown' = 3)"), ("unknown_reason", "LowCardinality(String)"),
+             ("snr", "Nullable(Int8)"), ("evidence_receivers", "UInt16"), ("crowding", "UInt16"),
+             ("rx_generation", "LowCardinality(String)")]
+
     def check(self, doc, c, got):
         bad, rows = [], self.rows(doc, c)
+        schema = [g for g in got if g.get("marker") == "schema"]
+        got = [g for g in got if "marker" not in g]
+        cols = [tuple(x) for x in schema[0]["columns"]] if schema else []
+        if cols != self.TYPES:
+            bad.append(f"columns {cols}, expected the spec's {self.TYPES}")
         for e in c["expect"]:
             n = rows[e["id"]]
-            ev = [x for x in rows.values() if x["kind"] == "evidence" and x["tx_call"] == e["tx_call"]]
+            t = datetime.fromisoformat(str(n.get("time", n["cycle"])))
+            heard = {(t + timedelta(minutes=k)).strftime("%Y-%m-%d %H:%M:%S") for k in ((0,) if t.minute % 2 == 0 else (-1, 1))}
+            ev = [x for x in rows.values() if x["kind"] == "evidence" and x["tx_call"] == e["tx_call"]
+                  and str(e.get("cycle", x["cycle"])) in heard]
             want = {(str(e.get("cycle", x["cycle"])), x["mode"]) for x in ev}
             hits = [g for g in got if g["rx_sign"] == n["rx_sign"] and g["rx_id"] == n["rx_id"] and g["band"] == n["band"]
-                    and g["segment"] == n["segment"] and g["tx_call"] == e["tx_call"]]
+                    and g["segment"] == n["segment"] and g["tx_call"] == e["tx_call"] and g["cycle"] in heard]
             if e.get("trial", True) is not False:
                 wrong = [g for g in hits if (g["cycle"], g["mode"]) not in want]
                 if wrong:
