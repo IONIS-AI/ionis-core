@@ -1,0 +1,40 @@
+# Table spec: solar.silver_v1 (retired). Format: docs/spec/README.md.
+
+table: solar.silver_v1
+layer: silver
+status: retired
+changed_in: 6.0.0
+summary: >-
+  The old solar.silver: every solar parameter on one 3-hour grid (Kp's), the day's mean flux and sunspot
+  number carried across the day's eight intervals, the X-ray peak per interval. Stale since 2026-09-21 and
+  can't be rebuilt (its X-ray input is retired). Renamed from solar.silver by build_production.sh solar
+  when the new solar.silver (D9) replaced it; kept, not deleted.
+derived_from:
+  tables: [solar.kp_bronze, solar.sfi_bronze, solar.ssn_bronze, solar.xray_bronze]
+  reproducible: "no; solar.xray_bronze was retired on 2026-09-25"
+writer:
+  target: none (retired)
+  today:
+    - {program: scripts/populate_solar_silver.sh, repo: IONIS-AI/ionis-core, input: "the four bronze tables, into the old name solar.silver: it no longer runs", scheduled: false}
+consumers:
+  - {name: "hand-run signature builds in IONIS-AI/ionis-core scripts/: populate_signatures.sh, populate_signatures_v2_terrestrial.sh, populate_continuous.sh, populate_stratified.sh, populate_rbn_signatures.sh, populate_pskr_signatures.py, populate_contest_signatures.sh, populate_dxpedition_paths.sh, populate_dxpedition_contest_paths.sh", use: "read this table's columns under the name solar.silver: reading the retired table; to be repointed or replaced by gold v2 (E1)"}
+storage: {engine: "ReplacingMergeTree(built_at)", partition_by: "toYear(observed_at) - toYear(observed_at) % 10", order_by: [observed_at]}
+columns:
+  observed_at: {type: DateTime64(0), unit: UTC, meaning: "start of the 3-hour interval", values: "1932 to 2026-09-21"}
+  kp: {type: Nullable(Float32), meaning: "planetary K", values: "0 to 9", empty_means: "no observation"}
+  ap: {type: Nullable(UInt16), meaning: "ap, Kp's linear equivalent", values: "0 to 400", empty_means: "no observation"}
+  sfi_observed: {type: Nullable(Float32), unit: sfu, meaning: "the day's mean observed 10.7 cm flux, bursts averaged in", values: as computed, empty_means: "no reading that day"}
+  sfi_adjusted: {type: Nullable(Float32), unit: sfu, meaning: "the day's mean flux adjusted to 1 AU", values: as computed, empty_means: "no reading that day"}
+  ssn: {type: Nullable(Int16), meaning: "the day's sunspot number", values: as published, empty_means: "unobserved"}
+  xray_short_max: {type: Nullable(Float64), unit: W/m², meaning: "0.05-0.4 nm peak in the interval", values: as computed, empty_means: "before 2026-09-15"}
+  xray_long_max: {type: Nullable(Float64), unit: W/m², meaning: "0.1-0.8 nm peak in the interval", values: as computed, empty_means: "before 2026-09-15"}
+  built_at: {type: DateTime, meaning: "when the row was built", values: "a build time"}
+defects:
+  ours:
+    - {id: OURS-1, title: stale and can't be rebuilt, detail: "newest interval 2026-09-21; its build needs solar.xray_bronze, retired on 2026-09-25", fix: "retired; solar.silver replaces it"}
+    - {id: OURS-2, title: the daily flux averages radio bursts in, detail: "69 days differ from the median of their readings by more than 5%", fix: "retired; solar.silver flags bursts (RULE-2)"}
+  source: []
+freshness: {expected_lag: "none (retired)", check: "none"}
+reconciliation: []
+published:
+  none_directly: "Never published."

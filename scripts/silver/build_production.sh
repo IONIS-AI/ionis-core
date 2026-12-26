@@ -23,6 +23,10 @@
 #                                        wspr.wsprdaemon_silver, a partition at a time, for silver built
 #                                        before the mapping: nothing else changes (tx_code and rx_code
 #                                        stay)
+#   build_production.sh solar            solar.silver (D9), in full from the nine solar versions and
+#                                        bronze tables, in a staging database, exchanged into place once it
+#                                        reconciles (about 10 s); the first run renames the old 3-hourly
+#                                        table to solar.silver_v1, kept, retired
 #   build_production.sh status           what each step and year is
 #
 # The registry's working tables hold a row per end of every silver row (about 35B rows, 7.6 bytes a row
@@ -43,14 +47,15 @@
 # No new year starts between 06:00 and 16:00 UTC (the 07:00 and 14:00 jobs), unless ANYTIME=1.
 # The current year reads wspr.bronze as wspr-live-ingest writes it (its 20:33 run can last an hour): start
 # `years` after that run ends, or the year fails with "bronze changed during the build" and is rerun.
-# Reads wspr's bronze tables; writes wspr's and data_mgmt's silver tables, data_mgmt.silver_build_log
-# and silver_build_* staging databases (SILVER_WSPR_DB and SILVER_DM_DB name other targets, to test the
-# runner). No network.
+# Reads wspr's and solar's bronze and versions tables; writes wspr's, data_mgmt's and solar's silver tables,
+# data_mgmt.silver_build_log and silver_build_* staging databases (SILVER_WSPR_DB, SILVER_DM_DB,
+# SILVER_STATION_DB and SILVER_SOLAR_DB name other targets, to test the runner). No network.
 set -euo pipefail
 here=$(cd "$(dirname "$0")" && pwd)
 root=$(cd "$here/../.." && pwd)
 # The production databases; another pair (W, DM) builds a scratch copy, for testing the runner
 W=${SILVER_WSPR_DB:-wspr}; DM=${SILVER_DM_DB:-data_mgmt}; ST=${SILVER_STATION_DB:-station}
+SO=${SILVER_SOLAR_DB:-solar}   # solar.silver's target; its inputs are always the production solar tables
 # a scratch build names its own station database too, so it never writes the production registry
 if [ "$W" != wspr ] && [ "$ST" = station ]; then echo "SILVER_WSPR_DB is a scratch target: set SILVER_STATION_DB too" >&2; exit 1; fi
 LIST_VERSION=1
@@ -577,6 +582,67 @@ decoder_year() {
     echo "$y decoder: published (${note%; })"
 }
 
+# ── solar ─────────────────────────────────────────────────────────────────────────────────────────────
+# Each check is a reconciliation of the spec's: silver holds each version row once, and one row per series
+# and minute where an input has one. An input changed during the build (the hourly solar-versions and
+# solar-live-update jobs write them) fails it: rerun.
+solar_inputs() { q "SELECT (SELECT count() FROM solar.kp_versions), (SELECT count() FROM solar.kp_noaa_versions),
+    (SELECT count() FROM solar.hp30_versions), (SELECT count() FROM solar.sfi_versions), (SELECT count() FROM solar.ssn_versions),
+    (SELECT count() FROM solar.goes_xrs_1m_bronze), (SELECT count() FROM solar.dscovr FINAL),
+    (SELECT count() FROM solar.dscovr_m1m_bronze), (SELECT count() FROM solar.dscovr_f1m_bronze)"; }
+solar() {
+    lock solar
+    local t0=$SECONDS S=silver_build_${SO}_solar before after bad rows c
+    fail() { log solar 0 failed 0 $((SECONDS - t0)) "$1" || true; echo "solar: FAILED: $1" >&2; exit 255; }
+    if [ "$W" != wspr ] && [ "$SO" = solar ]; then echo "SILVER_WSPR_DB is a scratch target: set SILVER_SOLAR_DB too" >&2; exit 1; fi
+    q "CREATE DATABASE IF NOT EXISTS $SO"
+    dropdb "$S"; q "CREATE DATABASE $S"
+    sqlf "$here/solar.silver/ddl.sql" --param_db=$S || fail "staging table"
+    before=$(solar_inputs) || fail "input counts"
+    sqlf "$here/solar.silver/build.sql" --param_db=$S --param_src=solar || fail "build"
+    after=$(solar_inputs) || fail "input counts"
+    [ "$before" = "$after" ] || fail "an input changed during the build: rerun"
+    # one series of an input: (series list, the input's rows or keys, what silver must hold per series)
+    # a series on one side only is a difference too (join_use_nulls: its other side is NULL, never 0,
+    # and named, since concat of a NULL is NULL and groupArray would drop it)
+    bad=$(q "SELECT arrayStringConcat(groupArray(concat(series, ' ', ifNull(toString(got), 'none'), ' of ', ifNull(toString(want), 'none'))), ', ') FROM (
+        SELECT series, got, want FROM (SELECT series, count() AS got FROM $S.silver GROUP BY series) AS g
+        FULL JOIN (
+            SELECT arrayJoin(['kp', 'ap']) AS series, (SELECT count() FROM solar.kp_versions) AS want
+            UNION ALL SELECT 'kp_noaa', (SELECT count() FROM solar.kp_noaa_versions)
+            UNION ALL SELECT arrayJoin(['hp30', 'ap30']), (SELECT count() FROM solar.hp30_versions)
+            UNION ALL SELECT arrayJoin(['sfi_observed', 'sfi_adjusted']), (SELECT count() FROM solar.sfi_versions)
+            UNION ALL SELECT 'ssn', (SELECT count() FROM solar.ssn_versions)
+            UNION ALL SELECT arrayJoin(['xrs_long', 'xrs_short']),
+                             (SELECT uniqExact(observed_at) FROM solar.goes_xrs_1m_bronze WHERE observed_at IS NOT NULL)
+            UNION ALL SELECT arrayJoin(['bt', 'bx_gsm', 'by_gsm', 'bz_gsm']),
+                             (SELECT count() FROM solar.dscovr FINAL) + (SELECT uniqExact(observed_at) FROM solar.dscovr_m1m_bronze)
+            UNION ALL SELECT arrayJoin(['speed', 'density', 'temperature']),
+                             (SELECT count() FROM solar.dscovr FINAL) + (SELECT uniqExact(observed_at) FROM solar.dscovr_f1m_bronze)
+        ) AS w USING series WHERE got IS NULL OR want IS NULL OR got != want SETTINGS join_use_nulls = 1)") || fail "reconciliation query"
+    [ -z "$bad" ] || fail "rows by series: $bad"
+    # each key once, and each versioned key with exactly one latest version
+    c=$(n "SELECT count() FROM (SELECT series, observed_at, source, julian, carrington, copy_order FROM $S.silver
+           GROUP BY ALL HAVING count() > 1)") || fail "key query"
+    [ "$c" = 0 ] || fail "$c keys twice"
+    c=$(n "SELECT count() FROM (SELECT series, observed_at, source, julian, carrington FROM $S.silver
+           GROUP BY ALL HAVING countIf(is_latest) != 1)") || fail "latest query"
+    [ "$c" = 0 ] || fail "$c keys without exactly one latest version"
+    rows=$(n "SELECT count() FROM $S.silver") || fail "row count"
+    # the old 3-hourly table (it has a kp column) is kept, retired, as solar.silver_v1
+    c=$(n "SELECT count() FROM system.columns WHERE database = '$SO' AND table = 'silver' AND name = 'kp'") || fail "old table query"
+    if [ "$c" != 0 ]; then
+        c=$(n "SELECT count() FROM system.tables WHERE database = '$SO' AND name = 'silver_v1'") || fail "old table query"
+        [ "$c" = 0 ] || fail "$SO.silver is the old table and $SO.silver_v1 exists: nothing renamed"
+        q "RENAME TABLE $SO.silver TO $SO.silver_v1" || fail "rename to silver_v1"
+    fi
+    sqlf "$here/solar.silver/ddl.sql" --param_db=$SO || fail "production table"
+    q "EXCHANGE TABLES $S.silver AND $SO.silver" || fail "exchange"
+    dropdb "$S"
+    log solar 0 published "$rows" $((SECONDS - t0)) "bursts $(q "SELECT countIf(burst AND series = 'sfi_observed') FROM $SO.silver"), xrs_fallback $(q "SELECT countIf(xrs_fallback) FROM $SO.silver")"
+    echo "solar: published, $rows rows"
+}
+
 status() {
     q "SELECT step, year, argMax(status, at) AS status, argMax(rows, at) AS rows, argMax(seconds, at) AS seconds,
               argMax(note, at) AS note FROM $DM.silver_build_log GROUP BY step, year ORDER BY step, year FORMAT PrettyCompactMonoBlock"
@@ -614,6 +680,7 @@ case "${1:-}" in
     registry) setup; registry ;;
     codes) codes "${2:-4}" ;;
     decoder) setup; decoder ;;
+    solar) setup; solar ;;
     _decoder) decoder_year "$2" ;;
     _evidence) evidence_year "$2" ;;
     _codes) codes_year "$2" ;;

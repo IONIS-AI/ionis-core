@@ -67,7 +67,7 @@ DDL                               Creates
 42-solar_kp_bronze.sql            solar: kp_bronze
 43-solar_sfi_bronze.sql           solar: sfi_bronze
 44-solar_ssn_bronze.sql           solar: ssn_bronze
-46-solar_silver.sql               solar: silver
+46-solar_silver.sql               solar: silver_v1 (retired: the old 3-hourly solar.silver)
 47-contest_parse_rejects.sql      contest: parse_rejects, v_parse_rejects_by_reason
 48-solar_dscovr_archive.sql       solar: dscovr_f1m_bronze, dscovr_m1m_bronze, ingest_log
 49-solar_goes_xrs_bronze.sql      solar: goes_xrs_1m_bronze
@@ -79,6 +79,7 @@ DDL                               Creates
 55-source_daily.sql              data_mgmt: source_daily, source_daily_refresh
 56-geometry_functions.sql         (functions): ionis_geo_* — the silver path geometry and solar features (docs/spec/GEOMETRY.md)
 57-decoder_generation.sql         (functions): ionis_decoder_* — the silver decoder-generation mapping (wspr.silver RULE-21)
+68-silver_solar.sql               solar: silver (generated from scripts/silver/solar.silver/ddl.sql)
 ```
 
 The table above lists `src/*.sql`. `scripts/verify_schema_complete.sh` checks the DDL against the

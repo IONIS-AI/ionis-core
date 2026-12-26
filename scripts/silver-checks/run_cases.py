@@ -54,15 +54,15 @@ def statements(text):
     return [s for s in out if s]
 
 
-def source_ddl(table, db):
-    """wspr.<table>'s CREATE TABLE and later ALTERs from src/*.sql, moved into database db."""
+def source_ddl(table, db, schema="wspr"):
+    """<schema>.<table>'s CREATE TABLE and later ALTERs from src/*.sql, moved into database db."""
     out = []
     for f in sorted((ROOT / "src").glob("*.sql")):
         for s in statements(f.read_text()):
-            if re.match(rf"(CREATE TABLE IF NOT EXISTS|ALTER TABLE)\s+wspr\.{table}\b", s):
-                out.append(s.replace(f"wspr.{table}", f"{db}.{table}", 1) + ";")
+            if re.match(rf"(CREATE TABLE IF NOT EXISTS|ALTER TABLE)\s+{schema}\.{table}\b", s):
+                out.append(s.replace(f"{schema}.{table}", f"{db}.{table}", 1) + ";")
     if not out:
-        sys.exit(f"no DDL for wspr.{table} in src/")
+        sys.exit(f"no DDL for {schema}.{table} in src/")
     return out
 
 
@@ -916,8 +916,124 @@ class GapRegister:
         return bad
 
 
+# --- solar.silver ---------------------------------------------------------------------------------
+class SolarSilver:
+    """solar.silver from rows of its nine inputs: a row's `table` names its input (kp_versions when absent)
+    and takes from `base` only the columns that input has. An expectation names a row and a series and
+    finds the silver row that is that row's: a versioned row by its key and copy_order, a minute by its
+    time and series, from the input's kind of source (a GOES satellite, rtsw-, ncei-dscovr). `in_silver:
+    false` says none of the row's values is in silver at its time and source. An expectation `as_of` a
+    time is the as-of reader's (E2): its value and burst are counted as not checked; its other columns are
+    the stored row's and are checked."""
+    table = "solar.silver"
+    INPUTS = ["kp_versions", "kp_noaa_versions", "hp30_versions", "sfi_versions", "ssn_versions",
+              "goes_xrs_1m_bronze", "dscovr", "dscovr_m1m_bronze", "dscovr_f1m_bronze"]
+    VERSIONED = {"kp_versions", "kp_noaa_versions", "hp30_versions", "sfi_versions", "ssn_versions"}
+    # an input's columns that become silver series, for in_silver: false
+    SERIES = {"goes_xrs_1m_bronze": {"xrsb_flux": "xrs_long", "xrsa_flux": "xrs_short"},
+              "dscovr": {k: k for k in ("bt", "bx_gsm", "by_gsm", "bz_gsm", "speed", "density", "temperature")},
+              "dscovr_m1m_bronze": {k: k for k in ("bt", "bx_gsm", "by_gsm", "bz_gsm")},
+              "dscovr_f1m_bronze": {"proton_speed": "speed", "proton_density": "density",
+                                    "proton_temperature": "temperature"}}
+    AS_OF = ("value", "burst")
+
+    def __init__(self):
+        self._cols = {}
+
+    def columns(self, t):
+        if t not in self._cols:
+            ddl = source_ddl(t, "x", "solar")[0]
+            body = ddl[ddl.index("(") + 1:]
+            self._cols[t] = set(re.findall(r"^\s*([a-z_][a-z0-9_]*)\s+[A-Z]", body, re.M))
+        return self._cols[t]
+
+    def rows(self, doc, c):
+        base = doc.get("base") or {}
+        out = {}
+        for r in c["rows"]:
+            t = r.get("table", base.get("table", "kp_versions"))
+            row = {k: v for k, v in {**base, **r}.items() if k in self.columns(t)}
+            out[r.get("id", base.get("id"))] = (t, row)
+        return out
+
+    def sql(self, tag, db, doc, c):
+        out = [f"CREATE DATABASE {db};"]
+        for t in self.INPUTS:
+            out += source_ddl(t, db, "solar")
+        for t, row in self.rows(doc, c).values():
+            out.append(insert(db, t, row))
+        out += params(db=db, src=db) + build_file(self.table, "ddl.sql") + build_file(self.table, "build.sql")
+        out.append(f"SELECT {lit(tag)} AS case_tag, * FROM {db}.silver FORMAT JSONEachRow;")
+        out.append(f"SELECT {lit(tag)} AS case_tag, 'done' AS marker FORMAT JSONEachRow;")
+        return out
+
+    @staticmethod
+    def when(v):
+        return datetime.fromisoformat(str(v)) if v is not None else None
+
+    @staticmethod
+    def same(a, b):
+        if isinstance(a, bool) or isinstance(b, bool) or not isinstance(a, (int, float)) or not isinstance(b, (int, float)):
+            return a == b
+        return abs(a - b) <= 1e-6 * max(abs(a), abs(b))
+
+    def kind(self, t, source):
+        if t == "goes_xrs_1m_bronze":
+            return source.startswith("g")
+        if t == "dscovr":
+            return source.startswith("rtsw-")
+        return source == "ncei-dscovr"
+
+    def mine(self, t, row, got, series=None):
+        """The silver rows that are this input row's (of one series, if given)."""
+        out = []
+        for g in got:
+            if series is not None and g["series"] != series:
+                continue
+            if t in self.VERSIONED:
+                at = row.get("observed_at", row.get("observed_on"))
+                if (self.when(g["observed_at"]) != self.when(at) or self.when(g["copy_order"]) != self.when(row.get("copy_order"))
+                        or (t == "sfi_versions" and (g["julian"], g["carrington"]) != (row["julian"], row["carrington"]))):
+                    continue
+            elif self.when(g["observed_at"]) != self.when(row.get("time", row.get("observed_at"))) or not self.kind(t, g["source"]):
+                continue
+            out.append(g)
+        return out
+
+    def check(self, doc, c, got):
+        bad, rows = [], self.rows(doc, c)
+        for e in c["expect"]:
+            t, row = rows[e["id"]]
+            if e.get("in_silver") is False:
+                vals = {self.SERIES[t][k]: v for k, v in row.items() if k in self.SERIES.get(t, {}) and v is not None}
+                src = row.get("satellite")
+                hits = [g for g in self.mine(t, row, got) if g["series"] in vals and self.same(g["value"], vals[g["series"]])
+                        and (src is None or g["source"] == src)] if t not in self.VERSIONED else self.mine(t, row, got)
+                if hits:
+                    bad.append(f"id {e['id']}: in silver as {hits[0]['series']} {hits[0]['source']} {hits[0]['value']!r}")
+                continue
+            # one row of the named series; without a series, every series the row gives (an SFI reading's two)
+            hits = self.mine(t, row, got, e.get("series"))
+            if not hits or ("series" in e and len(hits) != 1):
+                bad.append(f"id {e['id']} {e.get('series')}: {len(hits)} silver rows, expected {1 if 'series' in e else 'some'}")
+                continue
+            for k, w in e.items():
+                if k in ("id", "series", "as_of"):
+                    continue
+                if "as_of" in e and k in self.AS_OF:
+                    NOT_CHECKED["as_of (E2's as-of reader)"] += 1
+                    continue
+                for g in hits:
+                    h, want = g.get(k, f"<no column {k}>"), w
+                    if k in ("first_seen", "copy_order", "observed_at"):
+                        h, want = self.when(h), self.when(w)
+                    if not self.same(h, want):
+                        bad.append(f"id {e['id']} {g['series']}: {k} = {h!r}, expected {want!r}")
+        return bad
+
+
 ADAPTERS = [BalloonList(), WsprDaemonSilver(), WsprDaemonNoiseSilver(), WsprSilver(), PathGeometry(), WsprDaemonLink(),
-            StationSite(), StationDevice(), GapRegister()]
+            StationSite(), StationDevice(), GapRegister(), SolarSilver()]
 
 
 def all_cases():
@@ -953,7 +1069,7 @@ def compare(path):
     for m in bad:
         print(m)
     if NOT_CHECKED:
-        print("not checked (what they read is not built: gap register, incremental runs, opportunity table): "
+        print("not checked (what they read is not built: gap register, incremental runs, opportunity table, the as-of reader): "
               + ", ".join(f"{k} {v}" for k, v in sorted(NOT_CHECKED.items())))
     print(f"silver cases: {n} cases, {len(bad)} differences:", "FAIL" if bad else "PASS")
     return 1 if bad else 0

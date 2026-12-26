@@ -22,6 +22,7 @@ TABLES = [
     ("wspr.wsprdaemon_link", "wspr", "65-silver_wsprdaemon_link.sql"),
     ("wspr.path_geometry", "wspr", "67-silver_path_geometry.sql"),
     ("station.site", "station", "66-silver_station.sql"),
+    ("solar.silver", "solar", "68-silver_solar.sql"),
 ]
 
 
