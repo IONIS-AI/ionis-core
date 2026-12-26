@@ -1,14 +1,14 @@
 -- wspr.silver's build (docs/spec/wspr.silver.yaml), into database db, for the UTC days from day_from to
 -- day_to. Parameters: db; src, the database holding wspr.bronze; list_db and list_version, the frozen
 -- balloon list (wspr.balloon_list) RULE-8 names; build_time, the build's time (RULE-5). Needs the
--- ionis_geo_ functions (src/56-geometry_functions.sql). Every cross-row rule (RULE-16, -17, -18, -20)
+-- ionis_geo_ functions (src/56-geometry_functions.sql) and ionis_decoder_ (src/57-decoder_generation.sql). Every cross-row rule (RULE-16, -17, -18, -20)
 -- groups rows within one UTC hour or less, so days can be built one at a time.
 --
 -- One pass classifies every bronze row: RULE-2 and -3's columns, then the first rule, in the spec's
 -- order, that rejects it (RULE-5 to -11). The rest are flagged across rows: RULE-15 and -16 (names),
 -- RULE-17 (re-uploads), RULE-18 (reporting groups), RULE-20 (crowding), and written with RULE-12 to -14.
 -- Not built here: RULE-19's is_singleton (it reads wspr.wsprdaemon_link: NULL until that is built),
--- tx_code and rx_code (D17), decoder_generation (D22), and RULE-1's gap-register half (D16).
+-- tx_code and rx_code (D17), and RULE-1's gap-register half (D16).
 
 -- The scratch tables' flags inherit LowCardinality from the strings they are computed from; they are dropped below.
 SET allow_suspicious_low_cardinality_types = 1;
@@ -136,7 +136,9 @@ WINDOW w AS (PARTITION BY timestamp, rx_call, tx_call, iband, silver_mode, if(no
 
 INSERT INTO {db:Identifier}.silver
 SELECT
-    n.spot_id, n.source, n.timestamp, n.cycle, n.code, n.silver_mode, n.mode_ambiguous, n.version, NULL,
+    n.spot_id, n.source, n.timestamp, n.cycle, n.code, n.silver_mode, n.mode_ambiguous, n.version,
+    -- RULE-21
+    ionis_decoder_generation('wspr', n.version, n.silver_mode, n.mode_ambiguous),
     n.tx_call, n.rx_call, NULL, NULL, tx_grid, rx_grid,
     -- RULE-12
     n.source IN ('wspr.live refetch', 'wspr.live daily')
