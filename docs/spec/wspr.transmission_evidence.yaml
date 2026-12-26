@@ -12,7 +12,8 @@ summary: >-
   on-air evidence the opportunity view reads: a transmission decoded by a receiver other than the
   target was on the air in that cycle. Evidence, not qualification: a decode can be false and a
   transmitter heard by no one makes no row, so which transmitters a run trusts is M2's (DC5), never
-  this table's. Not built yet.
+  this table's. Built from 2020, the first WsprDaemon year: only the opportunity view reads it, and
+  its trials exist only where WsprDaemon noise does.
 
 derived_from:
   tables: [wspr.silver, wspr.wsprdaemon_silver, wspr.wsprdaemon_link]
@@ -20,14 +21,16 @@ derived_from:
 
 writer:
   target: "the curation program that builds wspr.silver and wspr.wsprdaemon_silver, after both and wspr.wsprdaemon_link (RULE-1)"
-  today: []
+  today:
+    - {program: "scripts/silver/build_production.sh txevidence (build SQL scripts/silver/wspr.transmission_evidence/)", repo: IONIS-AI/ionis-core, input: "wspr.silver, wspr.wsprdaemon_silver and wspr.wsprdaemon_link, a year at a time, a month per build", scheduled: false}
 
 consumers:
   - {name: wspr.opportunity, use: "a transmission is on the air in a cycle when a receiver other than the target decoded it (its RULE-1)"}
   - {name: IONIS model training (V28), use: "through wspr.opportunity; M2 reads the receivers to qualify transmitters (DC5)"}
 
 planned:
-  - "one row per decoded transmission; about 272,000 a day on 2025-06-01"
+  - "one row per decoded transmission; 271,360 on 2025-06-01 (a day builds in under a second, a month in about 100 s)"
+  - "from 2020 on (the WsprDaemon years); a year is rebuilt whenever its silver is published again"
   - "a receiver is a name, never a device: a WsprDaemon site's receivers are one receiver here, since they share an antenna site"
 
 storage: {engine: MergeTree, partition_by: toYYYYMM(cycle), order_by: [cycle, band, tx_call, time, segment, mode]}

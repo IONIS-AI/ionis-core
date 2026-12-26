@@ -1032,8 +1032,90 @@ class SolarSilver:
         return bad
 
 
+# --- wspr.transmission_evidence -------------------------------------------------------------------
+class TransmissionEvidence:
+    """wspr.transmission_evidence from rows of its inputs: `side: wspr` rows are wspr.silver reporting-view
+    rows, `side: wd` rows wspr.wsprdaemon_silver rows, and a wd row's `link` (a wspr row id; `selected`
+    where it is the selected row) a wspr.wsprdaemon_link row. Columns the inputs' own builds set and their
+    own cases test are filled as they set them: wspr.silver's mode_ambiguous (code 1 before 2023-01-16,
+    its RULE-3) and frequency_precision ('MHz' where frequency_hz is null), wspr.wsprdaemon_silver's
+    segment (its RULE-3). An expectation names a decode row and finds the evidence row of its transmitter,
+    cycle and band (and `mode`, where given) holding the row's receiver name; `n_receivers: null` says
+    no row of that transmitter, cycle and band exists at all."""
+    table = "wspr.transmission_evidence"
+
+    @staticmethod
+    def segment(band, hz):
+        if hz is not None and ((band == 103 and hz >= 3582000) or (band == 104 and hz >= 5327000)):
+            return "eu"
+        return "main"
+
+    @staticmethod
+    def cycle(t):
+        d = datetime.fromisoformat(str(t))
+        return (d - timedelta(minutes=d.minute % 2, seconds=d.second)).strftime("%Y-%m-%d %H:%M:%S")
+
+    def rows(self, doc, c):
+        out = {}
+        for r in c["rows"]:
+            side = r.get("side", "wspr" if not str(r["id"]).startswith("d") else "wd")
+            out[r["id"]] = {**doc["base_wspr" if side == "wspr" else "base_wd"], **r}
+        return out
+
+    def sql(self, tag, db, doc, c):
+        out = silver_functions() + [f"CREATE DATABASE {db};"] + params(db=db)
+        out += build_file("wspr.silver", "ddl.sql") + build_file("wspr.wsprdaemon_silver", "ddl.sql")
+        out += build_file("wspr.wsprdaemon_link", "ddl.sql") + build_file(self.table, "ddl.sql")
+        days = set()
+        for rid, r in self.rows(doc, c).items():
+            if r["side"] == "wspr":
+                t = str(r["timestamp"]); days.add(t[:10])
+                out.append(insert(db, "silver", {
+                    "spot_id": int(rid), "timestamp": t, "cycle": self.cycle(t), "code": r["code"], "mode": r["mode"],
+                    "mode_ambiguous": r["code"] == 1 and t < "2023-01-16", "tx_call": r["tx_call"], "rx_call": r["rx_call"],
+                    "band": r["band"], "frequency_hz": r.get("frequency_hz"),
+                    "frequency_precision": "MHz" if r.get("frequency_hz") is None else "Hz",
+                    "in_reporting_view": True, "placeholder_receiver": r["placeholder_receiver"],
+                    "receiver_multi_field": r["receiver_multi_field"]}))
+            else:
+                t = str(r["time"]); days.add(t[:10])
+                key = {"time": t, "rx_sign": r["rx_sign"], "rx_id": r["rx_id"], "tx_sign": r["tx_call"], "wd_band": 0}
+                out.append(insert(db, "wsprdaemon_silver", {
+                    **key, "cycle": self.cycle(t), "mode": r["mode"], "mode_ambiguous": r.get("mode_ambiguous", False),
+                    "tx_call": r["tx_call"], "band": r["band"], "frequency_hz": r["frequency_hz"],
+                    "segment": self.segment(r["band"], r["frequency_hz"])}))
+                if "link" in r:
+                    out.append(insert(db, "wsprdaemon_link", {**key, "link": "selected" if r.get("selected") else "other_linked",
+                                                              "spot_id": int(r["link"]), "link_by_rule": True}))
+        out += params(db=db, silver_db=db, wd_db=db, link_db=db, day_from=min(days), day_to=max(days))
+        out += build_file(self.table, "build.sql")
+        out.append(f"SELECT {lit(tag)} AS case_tag, * FROM {db}.transmission_evidence FORMAT JSONEachRow;")
+        out.append(f"SELECT {lit(tag)} AS case_tag, 'done' AS marker FORMAT JSONEachRow;")
+        return out
+
+    def check(self, doc, c, got):
+        bad, rows = [], self.rows(doc, c)
+        for e in c["expect"]:
+            r = rows[e["id"]]
+            t = str(r["timestamp"] if r["side"] == "wspr" else r["time"])
+            name = r["rx_call"] if r["side"] == "wspr" else r["rx_sign"]
+            hits = [g for g in got if g["tx_call"] == r["tx_call"] and g["cycle"] == self.cycle(t) and g["band"] == r["band"]]
+            if e.get("n_receivers", 0) is None:
+                if hits:
+                    bad.append(f"id {e['id']}: {len(hits)} evidence rows, expected none")
+                continue
+            hits = [g for g in hits if name in g["receivers"] and ("mode" not in e or g["mode"] == e["mode"])]
+            if len(hits) != 1:
+                bad.append(f"id {e['id']}: {len(hits)} evidence rows holding {name}, expected 1")
+                continue
+            for k, w in e.items():
+                if k != "id" and hits[0].get(k) != w:
+                    bad.append(f"id {e['id']}: {k} = {hits[0].get(k)!r}, expected {w!r}")
+        return bad
+
+
 ADAPTERS = [BalloonList(), WsprDaemonSilver(), WsprDaemonNoiseSilver(), WsprSilver(), PathGeometry(), WsprDaemonLink(),
-            StationSite(), StationDevice(), GapRegister(), SolarSilver()]
+            StationSite(), StationDevice(), GapRegister(), SolarSilver(), TransmissionEvidence()]
 
 
 def all_cases():

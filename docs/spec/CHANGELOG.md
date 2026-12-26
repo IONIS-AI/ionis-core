@@ -6,6 +6,12 @@ rule changes.
 
 ## Unreleased
 
+wspr.transmission_evidence built (D5). **Patch:** the table is built from 2020, the first WsprDaemon
+year, since only wspr.opportunity reads it and trials exist only where WsprDaemon noise does; by
+`build_production.sh txevidence`, a month at a time, each month reconciled (every decode's pair on its
+side, no key twice) before its months replace. solar.silver: a row's key is named (an SFI reading's is
+observed_at with julian and carrington; the storage order_by is not a key).
+
 solar.silver RULE-3 and the NCEI repeats. **Patch:** RULE-3 falls back from the primary GOES satellite
 when its record that minute has a NULL flux as well as when it has none (a missing measurement either
 way: 21,695 minutes a series on 2026-12-26; 46,939 stay NULL, no satellite having a flux), each

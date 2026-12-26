@@ -23,6 +23,11 @@
 #                                        wspr.wsprdaemon_silver, a partition at a time, for silver built
 #                                        before the mapping: nothing else changes (tx_code and rx_code
 #                                        stay)
+#   build_production.sh txevidence [Y..] wspr.transmission_evidence (D5), each year from 2020 (the
+#                                        WsprDaemon years: only the opportunity trials read it) whose
+#                                        silver was published after its last build, or the years given;
+#                                        a month at a time in a staging database, then its months
+#                                        replace (about 2 h for every year)
 #   build_production.sh solar            solar.silver (D9), in full from the nine solar versions and
 #                                        bronze tables, in a staging database, exchanged into place once it
 #                                        reconciles (about 10 s); the first run renames the old 3-hourly
@@ -109,7 +114,7 @@ setup() {
        ENGINE = MergeTree ORDER BY (step, year, at)"
     # the tables, from the same ddl.sql src/'s copies are made from (make test checks they agree)
     sqlf "$here/data_mgmt.gap_register/ddl.sql" --param_db=$DM
-    for f in wspr.balloon_list wspr.wsprdaemon_silver wspr.wsprdaemon_noise_silver wspr.silver wspr.wsprdaemon_link wspr.path_geometry; do
+    for f in wspr.balloon_list wspr.wsprdaemon_silver wspr.wsprdaemon_noise_silver wspr.silver wspr.wsprdaemon_link wspr.path_geometry wspr.transmission_evidence; do
         sqlf "$here/$f/ddl.sql" --param_db=$W
     done
     sqlf "$here/station.site/ddl.sql" --param_db=$ST
@@ -582,6 +587,70 @@ decoder_year() {
     echo "$y decoder: published (${note%; })"
 }
 
+# ── transmission evidence ─────────────────────────────────────────────────────────────────────────────
+# A year's evidence is current when it was built after the year's latest silver publication; it takes the
+# year's lock, so it never reads a year's silver while that year is being rebuilt. Each month reconciles
+# before anything is published (the spec's reconciliation): every WsprDaemon decode's (transmission,
+# receiver) pair is a WsprDaemon or both name of its row, and every WSPR decode's (cycle, transmitter,
+# receiver) a WSPR or both name, counted as distinct pairs on each side; no key is twice; receivers are
+# sorted, each once, with a source each. MHz-precision WSPR rows on 80 m and 60 m are counted apart.
+txevidence_year() {
+    local y=$1; local t0=$SECONDS S=silver_build_${W}_txevidence_$1 m from to last rows=0 c bad apart=0 a
+    lock "$y"
+    fail() { log txevidence "$y" failed 0 $((SECONDS - t0)) "$1" || true; echo "$y txevidence: FAILED: $1" >&2; exit 255; }
+    if [ "${REBUILD:-0}" != 1 ]; then
+        c=$(n "SELECT count() FROM $DM.silver_build_log WHERE step = 'txevidence' AND year = $y AND status = 'published'
+               AND at - toIntervalSecond(seconds) >= (SELECT max(at) FROM $DM.silver_build_log
+                                                      WHERE step = 'year' AND year = $y AND status = 'published')") || exit 255
+        [ "$c" = 0 ] || { echo "$y txevidence: current"; return 0; }
+    fi
+    latest_ok year "$y" || fail "the year's silver is not published"
+    last=$(silver_last); [[ $last =~ ^20[0-9]{2}-[0-9]{2}-[0-9]{2}$ ]] || fail "no last silver day: '$last'"
+    dropdb "$S"; q "CREATE DATABASE $S"
+    sqlf "$here/wspr.transmission_evidence/ddl.sql" --param_db=$S || fail "staging table"
+    for m in $(seq -w 1 12); do
+        from=$y-$m-01; [[ "$from" > "$last" ]] && break
+        to=$(q "SELECT toString(toLastDayOfMonth(toDate('$from')))") || fail "month end"; [[ "$to" > "$last" ]] && to=$last
+        sqlf "$here/wspr.transmission_evidence/build.sql" --param_db=$S --param_silver_db=$W --param_wd_db=$W \
+            --param_link_db=$W --param_day_from="$from" --param_day_to="$to" || fail "build $y-$m"
+        bad=$(q "SELECT arrayStringConcat(arrayFilter(x -> x != '', [
+              if(wd_in != wd_out, concat('WsprDaemon pairs ', toString(wd_out), ' of ', toString(wd_in)), ''),
+              if(ws_in != ws_out, concat('WSPR pairs ', toString(ws_out), ' of ', toString(ws_in)), ''),
+              if(dup != 0, concat(toString(dup), ' keys twice'), ''),
+              if(shape != 0, concat(toString(shape), ' rows with receivers malformed'), '')]), '; ') FROM (SELECT
+            (SELECT uniqExact(time, tx_call, band, toString(segment), toString(mode), rx_sign) FROM $W.wsprdaemon_silver
+             WHERE toDate(time) BETWEEN '$from' AND '$to') AS wd_in,
+            (SELECT countIf(src IN ('wsprdaemon', 'both')) FROM (SELECT arrayJoin(receiver_sources) AS src
+             FROM $S.transmission_evidence WHERE toYYYYMM(cycle) = $y$m)) AS wd_out,
+            (SELECT uniqExact(cycle, tx_call, rx_call) FROM $W.silver WHERE toDate(timestamp) BETWEEN '$from' AND '$to'
+             AND in_reporting_view AND NOT placeholder_receiver AND NOT receiver_multi_field
+             AND NOT (frequency_precision = 'MHz' AND band IN (103, 104))) AS ws_in,
+            (SELECT uniqExact(cycle, tx_call, p.1) FROM (SELECT cycle, tx_call, arrayJoin(arrayZip(receivers, receiver_sources)) AS p
+             FROM $S.transmission_evidence WHERE toYYYYMM(cycle) = $y$m) WHERE p.2 IN ('wspr', 'both')) AS ws_out,
+            (SELECT count() FROM (SELECT time, cycle, tx_call, band, segment, mode FROM $S.transmission_evidence
+             WHERE toYYYYMM(cycle) = $y$m GROUP BY ALL HAVING count() > 1)) AS dup,
+            (SELECT countIf(n_receivers != length(receivers) OR length(receiver_sources) != n_receivers OR n_receivers = 0
+             OR receivers != arraySort(arrayDistinct(receivers))) FROM $S.transmission_evidence WHERE toYYYYMM(cycle) = $y$m) AS shape)") \
+            || fail "check query $y-$m"
+        [ -z "$bad" ] || fail "$y-$m: $bad"
+        a=$(n "SELECT count() FROM $W.silver WHERE toDate(timestamp) BETWEEN '$from' AND '$to' AND in_reporting_view
+               AND frequency_precision = 'MHz' AND band IN (103, 104)") || fail "MHz count"
+        apart=$((apart + a))
+    done
+    rows=$(n "SELECT count() FROM $S.transmission_evidence") || fail "row count"
+    publish transmission_evidence "$S" "$y" || fail "publish"
+    dropdb "$S"
+    log txevidence "$y" published "$rows" $((SECONDS - t0)) "through $last; MHz-precision 80 m and 60 m WSPR rows apart: $apart"
+    echo "$y txevidence: published ($rows rows, $((SECONDS - t0)) s)"
+}
+txevidence() {  # the years given, or every year from the first WsprDaemon year
+    local rc=0 y last; last=$(silver_last)
+    [ $# -gt 0 ] || set -- $(seq "$WD_FIRST_YEAR" "${last:0:4}")
+    for y in "$@"; do [[ $y =~ ^20[0-9]{2}$ ]] && [ "$y" -ge "$WD_FIRST_YEAR" ] || { echo "not a WsprDaemon year: $y" >&2; exit 1; }; done
+    for y in "$@"; do "$0" _txevidence "$y" || rc=1; done
+    return $rc
+}
+
 # ── solar ─────────────────────────────────────────────────────────────────────────────────────────────
 # Each check is a reconciliation of the spec's: silver holds each version row once, and one row per series
 # and minute where an input has one. An input changed during the build (the hourly solar-versions and
@@ -709,6 +778,8 @@ case "${1:-}" in
     codes) codes "${2:-4}" ;;
     decoder) setup; decoder ;;
     solar) setup; solar ;;
+    txevidence) shift; setup; txevidence "$@" ;;
+    _txevidence) txevidence_year "$2" ;;
     _decoder) decoder_year "$2" ;;
     _evidence) evidence_year "$2" ;;
     _codes) codes_year "$2" ;;
