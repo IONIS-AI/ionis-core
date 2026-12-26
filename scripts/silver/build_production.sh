@@ -588,59 +588,80 @@ decoder_year() {
 }
 
 # ── transmission evidence ─────────────────────────────────────────────────────────────────────────────
-# A year's evidence is current when it was built after the year's latest silver publication; it takes the
-# year's lock, so it never reads a year's silver while that year is being rebuilt. Each month reconciles
-# before anything is published (the spec's reconciliation): every WsprDaemon decode's (transmission,
-# receiver) pair is a WsprDaemon or both name of its row, and every WSPR decode's (cycle, transmitter,
-# receiver) a WSPR or both name, counted as distinct pairs on each side; no key is twice; receivers are
-# sorted, each once, with a source each. MHz-precision WSPR rows on 80 m and 60 m are counted apart.
+# A year's evidence is current when it was built after the year's latest silver publication, and the year's
+# silver must be published since the last migration with its last build good; it takes the year's lock, so
+# it never reads a year's silver while that year is being rebuilt, and starts only in the build window. Each
+# month reconciles before anything is published (the spec's reconciliation): the decodes (build.sql's
+# transmission_decodes, staging only) are every WsprDaemon row less the names that are no station, and every
+# reporting-view WSPR row less placeholder, multi-field and unlinked MHz-precision 80 m and 60 m rows; the
+# evidence rows' (key, receiver, source) set is exactly the decodes' (count and hash); no key is twice;
+# receivers are sorted, each once, with a source each. The rows left out are counted in the log.
 txevidence_year() {
-    local y=$1; local t0=$SECONDS S=silver_build_${W}_txevidence_$1 m from to last rows=0 c bad apart=0 a
+    local y=$1; local t0=$SECONDS S=silver_build_${W}_txevidence_$1 m from to last rows=0 c bad apart a
     lock "$y"
     fail() { log txevidence "$y" failed 0 $((SECONDS - t0)) "$1" || true; echo "$y txevidence: FAILED: $1" >&2; exit 255; }
+    done_already year "$y" && latest_ok year "$y" || fail "the year's silver is not published since the migration, or its last build failed"
     if [ "${REBUILD:-0}" != 1 ]; then
         c=$(n "SELECT count() FROM $DM.silver_build_log WHERE step = 'txevidence' AND year = $y AND status = 'published'
                AND at - toIntervalSecond(seconds) >= (SELECT max(at) FROM $DM.silver_build_log
                                                       WHERE step = 'year' AND year = $y AND status = 'published')") || exit 255
         [ "$c" = 0 ] || { echo "$y txevidence: current"; return 0; }
     fi
-    latest_ok year "$y" || fail "the year's silver is not published"
-    last=$(silver_last); [[ $last =~ ^20[0-9]{2}-[0-9]{2}-[0-9]{2}$ ]] || fail "no last silver day: '$last'"
+    window || { log txevidence "$y" skipped 0 0 "outside the build window"; echo "$y txevidence: outside 16:00-06:00 UTC, not started"; return 0; }
+    last=$(q "SELECT toString(greatest((SELECT max(toDate(timestamp)) FROM $W.silver), (SELECT max(toDate(time)) FROM $W.wsprdaemon_silver)))")
+    [[ $last =~ ^20[0-9]{2}-[0-9]{2}-[0-9]{2}$ ]] || fail "no last silver day: '$last'"
     dropdb "$S"; q "CREATE DATABASE $S"
     sqlf "$here/wspr.transmission_evidence/ddl.sql" --param_db=$S || fail "staging table"
+    apart="0 0"
     for m in $(seq -w 1 12); do
         from=$y-$m-01; [[ "$from" > "$last" ]] && break
         to=$(q "SELECT toString(toLastDayOfMonth(toDate('$from')))") || fail "month end"; [[ "$to" > "$last" ]] && to=$last
         sqlf "$here/wspr.transmission_evidence/build.sql" --param_db=$S --param_silver_db=$W --param_wd_db=$W \
             --param_link_db=$W --param_day_from="$from" --param_day_to="$to" || fail "build $y-$m"
-        bad=$(q "SELECT arrayStringConcat(arrayFilter(x -> x != '', [
-              if(wd_in != wd_out, concat('WsprDaemon pairs ', toString(wd_out), ' of ', toString(wd_in)), ''),
-              if(ws_in != ws_out, concat('WSPR pairs ', toString(ws_out), ' of ', toString(ws_in)), ''),
+        bad=$(q "WITH (SELECT groupUniqArray((toString(rx_call), toStartOfHour(timestamp))) FROM $W.silver
+                       WHERE receiver_multi_field AND toDate(timestamp) BETWEEN '$from' AND '$to') AS multi
+            SELECT arrayStringConcat(arrayFilter(x -> x != '', [
+              if(wd_in != wd_dec, concat('WsprDaemon decodes ', toString(wd_dec), ' of ', toString(wd_in)), ''),
+              if(ws_in != ws_dec, concat('WSPR decodes ', toString(ws_dec), ' of ', toString(ws_in)), ''),
+              if(pairs_dec != pairs_out, concat('receivers ', toString(pairs_out.1), ' of ', toString(pairs_dec.1),
+                                                ' (or a receiver on the wrong row)'), ''),
               if(dup != 0, concat(toString(dup), ' keys twice'), ''),
               if(shape != 0, concat(toString(shape), ' rows with receivers malformed'), '')]), '; ') FROM (SELECT
-            (SELECT uniqExact(time, tx_call, band, toString(segment), toString(mode), rx_sign) FROM $W.wsprdaemon_silver
-             WHERE toDate(time) BETWEEN '$from' AND '$to') AS wd_in,
-            (SELECT countIf(src IN ('wsprdaemon', 'both')) FROM (SELECT arrayJoin(receiver_sources) AS src
-             FROM $S.transmission_evidence WHERE toYYYYMM(cycle) = $y$m)) AS wd_out,
-            (SELECT uniqExact(cycle, tx_call, rx_call) FROM $W.silver WHERE toDate(timestamp) BETWEEN '$from' AND '$to'
+            (SELECT count() FROM $W.wsprdaemon_silver WHERE toDate(time) BETWEEN '$from' AND '$to'
+             AND upper(replaceRegexpOne(rx_sign, '[-_].*\$', '')) NOT IN ('N0CALL', 'NOCALL', 'AB1CDE', 'SWL', 'TEST', 'AUTO',
+                 'KIWISDR', 'SDRNXZ', 'SWLNXZ', 'NA00SDR', 'NA001SWL', 'NA001SDR', 'NA02SDR')
+             AND NOT has(multi, (toString(rx_sign), toStartOfHour(time)))) AS wd_in,
+            (SELECT countIf(side = 'wsprdaemon') FROM $S.transmission_decodes WHERE toDate(time) BETWEEN '$from' AND '$to') AS wd_dec,
+            (SELECT count() FROM $W.silver WHERE toDate(timestamp) BETWEEN '$from' AND '$to'
              AND in_reporting_view AND NOT placeholder_receiver AND NOT receiver_multi_field
-             AND NOT (frequency_precision = 'MHz' AND band IN (103, 104))) AS ws_in,
-            (SELECT uniqExact(cycle, tx_call, p.1) FROM (SELECT cycle, tx_call, arrayJoin(arrayZip(receivers, receiver_sources)) AS p
-             FROM $S.transmission_evidence WHERE toYYYYMM(cycle) = $y$m) WHERE p.2 IN ('wspr', 'both')) AS ws_out,
+             AND NOT (frequency_precision = 'MHz' AND band IN (103, 104) AND spot_id NOT IN
+                 (SELECT spot_id FROM $W.wsprdaemon_link WHERE link = 'selected' AND toDate(time) BETWEEN '$from' AND '$to'))) AS ws_in,
+            (SELECT countIf(side = 'wspr') FROM $S.transmission_decodes WHERE toDate(time) BETWEEN '$from' AND '$to') AS ws_dec,
+            (SELECT (count(), sum(cityHash64(time, cycle, tx_call, band, segment, mode, name, src))) FROM
+             (SELECT time, cycle, tx_call, band, segment, mode, name, if(uniqExact(side) = 2, 'both', any(side)) AS src
+              FROM $S.transmission_decodes WHERE toDate(time) BETWEEN '$from' AND '$to'
+              GROUP BY time, cycle, tx_call, band, segment, mode, name)) AS pairs_dec,
+            (SELECT (count(), sum(cityHash64(time, cycle, tx_call, band, toString(segment), toString(mode), p.1, toString(p.2)))) FROM
+             (SELECT time, cycle, tx_call, band, segment, mode, arrayJoin(arrayZip(receivers, receiver_sources)) AS p
+              FROM $S.transmission_evidence WHERE toDate(time) BETWEEN '$from' AND '$to')) AS pairs_out,
             (SELECT count() FROM (SELECT time, cycle, tx_call, band, segment, mode FROM $S.transmission_evidence
-             WHERE toYYYYMM(cycle) = $y$m GROUP BY ALL HAVING count() > 1)) AS dup,
+             WHERE toDate(time) BETWEEN '$from' AND '$to' GROUP BY ALL HAVING count() > 1)) AS dup,
             (SELECT countIf(n_receivers != length(receivers) OR length(receiver_sources) != n_receivers OR n_receivers = 0
-             OR receivers != arraySort(arrayDistinct(receivers))) FROM $S.transmission_evidence WHERE toYYYYMM(cycle) = $y$m) AS shape)") \
+             OR receivers != arraySort(arrayDistinct(receivers))) FROM $S.transmission_evidence
+             WHERE toDate(time) BETWEEN '$from' AND '$to') AS shape)") \
             || fail "check query $y-$m"
         [ -z "$bad" ] || fail "$y-$m: $bad"
-        a=$(n "SELECT count() FROM $W.silver WHERE toDate(timestamp) BETWEEN '$from' AND '$to' AND in_reporting_view
-               AND frequency_precision = 'MHz' AND band IN (103, 104)") || fail "MHz count"
-        apart=$((apart + a))
+        a=$(q "SELECT concat(toString((SELECT count() FROM $W.wsprdaemon_silver WHERE toDate(time) BETWEEN '$from' AND '$to')
+                                      - (SELECT countIf(side = 'wsprdaemon') FROM $S.transmission_decodes WHERE toDate(time) BETWEEN '$from' AND '$to')),
+                        ' ', toString((SELECT count() FROM $W.silver WHERE toDate(timestamp) BETWEEN '$from' AND '$to' AND in_reporting_view)
+                                      - (SELECT countIf(side = 'wspr') FROM $S.transmission_decodes WHERE toDate(time) BETWEEN '$from' AND '$to')))") \
+            || fail "apart count $y-$m"
+        apart="$(( ${apart% *} + ${a% *} )) $(( ${apart#* } + ${a#* } ))"
     done
     rows=$(n "SELECT count() FROM $S.transmission_evidence") || fail "row count"
     publish transmission_evidence "$S" "$y" || fail "publish"
     dropdb "$S"
-    log txevidence "$y" published "$rows" $((SECONDS - t0)) "through $last; MHz-precision 80 m and 60 m WSPR rows apart: $apart"
+    log txevidence "$y" published "$rows" $((SECONDS - t0)) "through $last; rows that are no evidence: WsprDaemon ${apart% *}, WSPR reporting view ${apart#* }"
     echo "$y txevidence: published ($rows rows, $((SECONDS - t0)) s)"
 }
 txevidence() {  # the years given, or every year from the first WsprDaemon year
