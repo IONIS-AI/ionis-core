@@ -80,6 +80,7 @@ DDL                               Creates
 56-geometry_functions.sql         (functions): ionis_geo_* — the silver path geometry and solar features (docs/spec/GEOMETRY.md)
 57-decoder_generation.sql         (functions): ionis_decoder_* — the silver decoder-generation mapping (wspr.silver RULE-21)
 68-silver_solar.sql               solar: silver (generated from scripts/silver/solar.silver/ddl.sql)
+69-silver_transmission_evidence.sql wspr: transmission_evidence (generated from scripts/silver/wspr.transmission_evidence/ddl.sql)
 ```
 
 The table above lists `src/*.sql`. `scripts/verify_schema_complete.sh` checks the DDL against the

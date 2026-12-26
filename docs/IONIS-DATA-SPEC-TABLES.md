@@ -2839,6 +2839,7 @@ Every solar and geomagnetic observation at its native resolution, one row per se
 The fix package builds to this:
 
 - one row per observation and version; aggregation happens only in a reader or gold
+- a row's key is (series, observed_at, source, julian, carrington) and its version copy_order; the storage order_by is not a key. An SFI reading's key is observed_at with julian and carrington, never observed_at alone: two readings DRAO publishes in one hour share observed_at (RULE-2)
 - the as-of join (RULE-1) can run here or in the extract (E2): the rule fixes its result, not its place
 - a missing value is NULL, never 0; a minute or interval with no row is no observation
 - the primary GOES X-ray satellite by date (RULE-3): g16 to 2025-04-07, its last day in the archive and the day NCEI dates GOES-19's takeover of GOES-East; g18 from 2025-04-08, SWPC's primary in services.swpc.noaa.gov/json/goes/instrument-sources.json (read 2026-12-22). NOAA publishes no dated history; a dated one replaces this list
@@ -4934,13 +4935,14 @@ Not published itself; ham-stats.com's WSPR figures move here from bronze.
 
 **Layer:** silver · **Status:** planned · **Changed in:** 6.0.0
 
-Which receivers decoded each transmission: one row per transmitter, start time, band, segment and mode that any receiver decoded, WSPRnet's or WsprDaemon's, with the receivers named. It is the on-air evidence the opportunity view reads: a transmission decoded by a receiver other than the target was on the air in that cycle. Evidence, not qualification: a decode can be false and a transmitter heard by no one makes no row, so which transmitters a run trusts is M2's (DC5), never this table's. Not built yet.
+Which receivers decoded each transmission: one row per transmitter, start time, band, segment and mode that any receiver decoded, WSPRnet's or WsprDaemon's, with the receivers named. It is the on-air evidence the opportunity view reads: a transmission decoded by a receiver other than the target was on the air in that cycle. Evidence, not qualification: a decode can be false and a transmitter heard by no one makes no row, so which transmitters a run trusts is M2's (DC5), never this table's. Built from 2020, the first WsprDaemon year: only the opportunity view reads it, and its trials exist only where WsprDaemon noise does.
 
 ### Planned (not built yet)
 
 The fix package builds to this:
 
-- one row per decoded transmission; about 272,000 a day on 2025-06-01
+- one row per decoded transmission; 271,360 on 2025-06-01 (a day builds in under a second, a month in about 100 s)
+- from 2020 on (the WsprDaemon years); a year is rebuilt whenever its silver is published again
 - a receiver is a name, never a device: a WsprDaemon site's receivers are one receiver here, since they share an antenna site
 
 ### Derived from
@@ -4952,6 +4954,10 @@ The fix package builds to this:
 ### Writer
 
 the curation program that builds wspr.silver and wspr.wsprdaemon_silver, after both and wspr.wsprdaemon_link (RULE-1)
+
+| Today | Repo | Input | Scheduled |
+|---|---|---|---|
+| `scripts/silver/build_production.sh txevidence (build SQL scripts/silver/wspr.transmission_evidence/)` | IONIS-AI/ionis-core | wspr.silver, wspr.wsprdaemon_silver and wspr.wsprdaemon_link, a year at a time, a month per build | no |
 
 ### Consumers
 

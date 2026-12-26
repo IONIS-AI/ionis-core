@@ -23,6 +23,7 @@ TABLES = [
     ("wspr.path_geometry", "wspr", "67-silver_path_geometry.sql"),
     ("station.site", "station", "66-silver_station.sql"),
     ("solar.silver", "solar", "68-silver_solar.sql"),
+    ("wspr.transmission_evidence", "wspr", "69-silver_transmission_evidence.sql"),
 ]
 
 

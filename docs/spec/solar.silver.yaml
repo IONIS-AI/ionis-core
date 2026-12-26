@@ -31,6 +31,7 @@ consumers:
 
 planned:
   - "one row per observation and version; aggregation happens only in a reader or gold"
+  - "a row's key is (series, observed_at, source, julian, carrington) and its version copy_order; the storage order_by is not a key. An SFI reading's key is observed_at with julian and carrington, never observed_at alone: two readings DRAO publishes in one hour share observed_at (RULE-2)"
   - "the as-of join (RULE-1) can run here or in the extract (E2): the rule fixes its result, not its place"
   - "a missing value is NULL, never 0; a minute or interval with no row is no observation"
   - "the primary GOES X-ray satellite by date (RULE-3): g16 to 2025-04-07, its last day in the archive and the day NCEI dates GOES-19's takeover of GOES-East; g18 from 2025-04-08, SWPC's primary in services.swpc.noaa.gov/json/goes/instrument-sources.json (read 2026-12-22). NOAA publishes no dated history; a dated one replaces this list"
