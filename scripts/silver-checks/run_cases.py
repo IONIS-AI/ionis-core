@@ -1155,6 +1155,7 @@ class Opportunity:
             if k == "noise":
                 t = str(r.get("time", r["cycle"])); times.append(t)
                 out.append(insert(db, "wsprdaemon_noise_silver", {"time": t, "cycle": self.cycle(t), "rx_sign": r["rx_sign"],
+                    "rx_grid": r.get("rx_grid"),
                     "rx_id": r["rx_id"], "band": r["band"], "segment": r["segment"], "off_grid": datetime.fromisoformat(t).minute % 2 == 1}))
             elif k == "evidence":
                 times.append(str(r["cycle"]))
@@ -1177,8 +1178,10 @@ class Opportunity:
                     "tx_call": r["tx_call"], "rx_call": r["rx_call"], "band": r["band"], "tx_code": r["tx_code"],
                     "in_reporting_view": True}))
             elif k == "device":
-                out.append(insert(db, "device", {"registry_version": 1, "device_id": r["device_id"], "site_id": 1,
+                out.append(insert(db, "device", {"registry_version": 1, "device_id": r["device_id"], "site_id": r["device_id"],
                     "rx_sign": r["rx_sign"], "rx_id": r["rx_id"], "status": "active"}))
+                out.append(insert(db, "site", {"registry_version": 1, "site_id": r["device_id"], "callsign": r["rx_sign"],
+                    "square": r["square"], "locator": r["square"], "status": "verified"}))
             else:
                 out.append(insert(db, "gap_register", {"build_id": 1, "feed": r["feed"], "substream": "", "start": str(r["start"]),
                     "end": str(r["end"]), "state": r["state"], "precision": "minute", "time_basis": "spot time",
@@ -1202,8 +1205,15 @@ class Opportunity:
         bad, rows = [], self.rows(doc, c)
         for e in c["expect"]:
             n = rows[e["id"]]
+            ev = [x for x in rows.values() if x["kind"] == "evidence" and x["tx_call"] == e["tx_call"]]
+            want = {(str(e.get("cycle", x["cycle"])), x["mode"]) for x in ev}
             hits = [g for g in got if g["rx_sign"] == n["rx_sign"] and g["rx_id"] == n["rx_id"] and g["band"] == n["band"]
                     and g["segment"] == n["segment"] and g["tx_call"] == e["tx_call"]]
+            if e.get("trial", True) is not False:
+                wrong = [g for g in hits if (g["cycle"], g["mode"]) not in want]
+                if wrong:
+                    bad.append(f"id {e['id']}: trials at {[(g['cycle'], g['mode']) for g in wrong]}, not a transmission's")
+                hits = [g for g in hits if (g["cycle"], g["mode"]) in want]
             if e.get("trial", True) is False:
                 if hits:
                     bad.append(f"id {e['id']}: {len(hits)} trials, expected none")

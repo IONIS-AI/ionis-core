@@ -37,7 +37,7 @@ columns:
   cycle: {type: DateTime, unit: UTC, meaning: "the 2-minute cycle", values: an even minute}
   rx_sign: {type: String, meaning: "the WsprDaemon site, as wspr.wsprdaemon_noise_silver", values: present}
   rx_id: {type: String, meaning: "the receiver at the site, as wspr.wsprdaemon_noise_silver", values: present}
-  rx_device: {type: "Nullable(UInt32)", meaning: "the receiver's station.device device_id, by rx_sign and rx_id (RULE-5)", values: a code, empty_means: "the device is not in the registry"}
+  rx_device: {type: "Nullable(UInt32)", meaning: "the receiver's station.device device_id, by rx_sign, rx_id and its square (RULE-5)", values: a code, empty_means: "the device is not in the registry, or the noise rows give no one square"}
   band: {type: Int32, meaning: "IONIS band code", values: "an amateur-band code, 100 and up"}
   segment: {type: "Enum: main, eu", meaning: "the receive segment, as wspr.wsprdaemon_noise_silver", values: main or eu}
   tx_call: {type: String, meaning: "the transmitter, as wspr.transmission_evidence", values: present}
@@ -46,7 +46,7 @@ columns:
   state: {type: "Enum: decoded, not_decoded, unknown", meaning: "whether this receiver decoded the transmission (RULE-2)", values: one of the three}
   unknown_reason: {type: LowCardinality(String), meaning: "why the state is unknown (RULE-2)", values: "'feed partial', 'rejected spot' or 'ambiguous mode'", empty_means: "the state is not unknown"}
   snr: {type: "Nullable(Int8)", unit: dB in 2500 Hz, meaning: "the receiver's SNR for the decode (RULE-2)", values: -50 to +50, empty_means: "not decoded, or unknown"}
-  evidence_receivers: {type: UInt16, meaning: "receivers other than the target that decoded the transmission (RULE-1)", values: "1 and up"}
+  evidence_receivers: {type: UInt16, meaning: "callsigns other than the target's that decoded the transmission, each once (RULE-1's names, upper-cased and cut)", values: "1 and up"}
   crowding: {type: UInt16, meaning: "accepted decodes at this receiver, band, segment and cycle (DC2's p_crowd input, RULE-4)", values: "0 and up"}
   rx_generation: {type: LowCardinality(String), meaning: "the target receiver's decoder generation in the cycle's UTC hour, for the trial mode's decoder side (RULE-5)", values: "wd-M.m/wspr or wd-M.m/fst4w, as wspr.wsprdaemon_silver decoder_generation, or unknown"}
 
@@ -124,7 +124,9 @@ rules:
     output: column
     sets: [rx_device, tx_code, rx_generation]
     detail: >-
-      rx_device is the station.device device_id of (rx_sign, rx_id), from its latest registry version.
+      rx_device is the station.device device_id of (rx_sign, rx_id) at the site whose square is the
+      receiver's in the trial's noise rows, from the latest registry version (a receiver that moved
+      squares is two devices); NULL where the noise rows give no one square or no device matches.
       tx_code is the one tx_code (station.site site_id, D17) of the transmission's reporting-view
       wspr.silver decodes (tx_call, timestamp, band), NULL where none has one or they have two:
       WsprDaemon decodes carry no code. rx_generation is the decoder_generation of the target's

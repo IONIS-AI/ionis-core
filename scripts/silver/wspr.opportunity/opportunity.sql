@@ -10,10 +10,11 @@
 -- first '/', '-' or '_'), in a cycle the register build covers with both WsprDaemon feeds observed or
 -- partial and neither a gap. RULE-2: the state, read in order: another receiver's ambiguous decode;
 -- an accepted unambiguous spot of the target (decoded, snr the lowest by frequency_hz, tx_sign,
--- wd_band); a partial feed; a reject of the target that can belong to the trial (no mode, an
--- ambiguous mode, an off-grid start, or the trial's mode); an accepted ambiguous spot of the target
+-- wd_band); a partial feed; a reject of the target that can belong to the trial (by the source's
+-- reject contract, each mode on its own grid); an accepted ambiguous spot of the target
 -- starting at the trial's time; otherwise not decoded. RULE-3: nothing reads WSPRnet's minutes 0-9.
--- RULE-4: evidence_receivers and crowding are counted, nothing is qualified.
+-- RULE-4: evidence_receivers (other callsigns, each once) and crowding are counted, nothing is
+-- qualified. RULE-5: rx_device by the receiver's names and its square, tx_code, rx_generation.
 WITH
     {day_from:Date} AS d0, {day_to:Date} AS d1,
     toDateTime(d0, 'UTC') AS t0, toDateTime(d1, 'UTC') + INTERVAL 1 DAY AS t1,
@@ -36,15 +37,17 @@ WITH
     ),
     listening AS
     (   -- the receiver-segments with a noise row overlapping each cycle
-        SELECT DISTINCT rx_sign, rx_id, band, segment, c AS cycle
+        SELECT rx_sign, rx_id, band, segment, c AS cycle,
+               if(uniqExact(sq) = 1, any(sq), '') AS square   -- the receiver's one square there, else none
         FROM
         (
-            SELECT toString(rx_sign) AS rx_sign, toString(rx_id) AS rx_id, band, segment,
+            SELECT toString(rx_sign) AS rx_sign, toString(rx_id) AS rx_id, band, segment, toString(ifNull(rx_grid, '')) AS sq,
                    arrayJoin(if(toMinute(time) % 2 = 0, [time], [time - 60, time + 60])) AS c
             FROM {wd_db:Identifier}.wsprdaemon_noise_silver
             WHERE time >= t0 - 60 AND time < t1 + 60
         )
         WHERE c >= t0 AND c < t1
+        GROUP BY rx_sign, rx_id, band, segment, c
     ),
     spots AS
     (   -- the target's accepted spots, per transmission
@@ -63,14 +66,26 @@ WITH
         FROM {wd_db:Identifier}.wsprdaemon_silver
         WHERE time >= t0 AND time < t1 AND mode_ambiguous
     ),
+    (m, x) -> multiIf(x IN ('WSPR-2', 'FST4W-120'), m % 2 = 0, x = 'FST4W-300', m % 5 = 0,
+                      x IN ('WSPR-15', 'FST4W-900'), m % 15 = 0, m % 30 = 0) AS on_grid,
     rejects AS
-    (
-        SELECT toString(rx_sign) AS rx_sign, toString(rx_id) AS rx_id, toString(tx_call) AS tx_call, band, segment, cycle,
-               max(mode IS NULL OR mode_ambiguous OR toMinute(time) % 2 = 1) AS any_mode,
-               groupUniqArrayIf(toString(assumeNotNull(mode)), mode IS NOT NULL) AS modes
-        FROM {wd_db:Identifier}.wsprdaemon_silver_rejects
-        WHERE cycle >= t0 AND cycle < t1
-        GROUP BY ALL
+    (   -- wspr.wsprdaemon_silver's reject contract: an ambiguous reject is every mode that can start at its
+        -- minute; one with no mode, or off its mode's grid, or ambiguous where no mode starts at its minute,
+        -- every mode of the cycle holding the minute (whole); otherwise its own mode at its time
+        SELECT rx_sign, rx_id, tx_call, band, segment, cycle,
+               max(length(at_modes) = 0) AS whole, groupUniqArrayArray(arrayMap(x -> (time, x), at_modes)) AS timed
+        FROM
+        (
+            SELECT toString(rx_sign) AS rx_sign, toString(rx_id) AS rx_id, toString(tx_call) AS tx_call, band,
+                   toString(segment) AS segment, cycle, time,
+                   multiIf(mode IS NULL, [],
+                           mode_ambiguous, arrayFilter(x -> on_grid(toMinute(time), x),
+                                                       ['WSPR-2', 'WSPR-15', 'FST4W-120', 'FST4W-300', 'FST4W-900', 'FST4W-1800']),
+                           on_grid(toMinute(time), toString(assumeNotNull(mode))), [toString(assumeNotNull(mode))], []) AS at_modes
+            FROM {wd_db:Identifier}.wsprdaemon_silver_rejects
+            WHERE cycle >= t0 AND cycle < t1
+        )
+        GROUP BY rx_sign, rx_id, tx_call, band, segment, cycle
     ),
     crowd AS
     (
@@ -96,25 +111,28 @@ WITH
         GROUP BY ALL
     ),
     devices AS
-    (
-        SELECT rx_sign, rx_id, argMax(device_id, registry_version) AS device_id
-        FROM {station_db:Identifier}.device
-        GROUP BY rx_sign, rx_id
+    (   -- station.device's latest version, by the device's names and its site's square
+        SELECT d.rx_sign AS rx_sign, d.rx_id AS rx_id, toString(s.square) AS square,
+               if(uniqExact(d.device_id) = 1, any(d.device_id), 0) AS device_id
+        FROM {station_db:Identifier}.device AS d
+        INNER JOIN {station_db:Identifier}.site AS s ON s.site_id = d.site_id AND s.registry_version = d.registry_version
+        WHERE d.registry_version = (SELECT max(registry_version) FROM {station_db:Identifier}.device)
+        GROUP BY d.rx_sign, d.rx_id, s.square
     )
 SELECT t.cycle AS cycle, t.rx_sign AS rx_sign, t.rx_id AS rx_id, nullIf(d.device_id, 0) AS rx_device, t.band AS band,
        t.segment AS segment, t.tx_call AS tx_call, k.code AS tx_code, t.mode AS mode,
-       CAST(multiIf(t.other_ambiguous, 'unknown', s.clean, 'decoded', t.partial OR r.any_mode OR has(r.modes, t.mode) OR a.any,
+       CAST(multiIf(t.other_ambiguous, 'unknown', s.clean, 'decoded', t.partial OR r.whole OR has(r.timed, (t.time, t.mode)) OR a.any,
                     'unknown', 'not_decoded'), 'Enum8(\'decoded\' = 1, \'not_decoded\' = 2, \'unknown\' = 3)') AS state,
        multiIf(t.other_ambiguous, 'ambiguous mode', s.clean, '', t.partial, 'feed partial',
-               r.any_mode OR has(r.modes, t.mode), 'rejected spot', a.any, 'ambiguous mode', '') AS unknown_reason,
+               r.whole OR has(r.timed, (t.time, t.mode)), 'rejected spot', a.any, 'ambiguous mode', '') AS unknown_reason,
        if(NOT t.other_ambiguous AND s.clean, toNullable(s.best_snr), NULL) AS snr,
        t.evidence_receivers AS evidence_receivers, toUInt16(c.n) AS crowding,
        if(g.gen = '', 'unknown', g.gen) AS rx_generation
 FROM
 (
-    SELECT l.cycle AS cycle, l.rx_sign AS rx_sign, l.rx_id AS rx_id, l.band AS band, toString(l.segment) AS segment,
+    SELECT l.cycle AS cycle, l.rx_sign AS rx_sign, l.rx_id AS rx_id, l.square AS square, l.band AS band, toString(l.segment) AS segment,
            toString(e.tx_call) AS tx_call, e.time AS time, toString(e.mode) AS mode,
-           toUInt16(length(arrayFilter(x -> base(x) != base(l.rx_sign), e.receivers))) AS evidence_receivers,
+           toUInt16(length(arrayDistinct(arrayFilter(x -> x != base(l.rx_sign), arrayMap(x -> base(x), e.receivers))))) AS evidence_receivers,
            length(arrayFilter(x -> base(x) != base(l.rx_sign), e.ambiguous_receivers)) > 0 AS other_ambiguous,
            v.spots = 2 OR v.noise = 2 AS partial
     FROM listening AS l
@@ -132,12 +150,12 @@ LEFT JOIN ambiguous AS a
    AND a.segment = t.segment
 LEFT JOIN rejects AS r
     ON r.rx_sign = t.rx_sign AND r.rx_id = t.rx_id AND r.tx_call = t.tx_call AND r.band = t.band
-   AND toString(r.segment) = t.segment AND r.cycle = t.cycle
+   AND r.segment = t.segment AND r.cycle = t.cycle
 LEFT JOIN crowd AS c
     ON c.rx_sign = t.rx_sign AND c.rx_id = t.rx_id AND c.band = t.band AND toString(c.segment) = t.segment AND c.cycle = t.cycle
 LEFT JOIN generation AS g
     ON g.rx_sign = t.rx_sign AND g.rx_id = t.rx_id AND g.hour = toStartOfHour(t.cycle)
    AND g.side = if(t.mode = 'WSPR-2', 'wspr', 'fst4w')
 LEFT JOIN codes AS k ON k.tx_call = t.tx_call AND k.time = t.time AND k.band = t.band
-LEFT JOIN devices AS d ON d.rx_sign = t.rx_sign AND d.rx_id = t.rx_id
+LEFT JOIN devices AS d ON d.rx_sign = t.rx_sign AND d.rx_id = t.rx_id AND d.square = t.square
 SETTINGS join_use_nulls = 0
