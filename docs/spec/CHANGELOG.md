@@ -6,6 +6,11 @@ rule changes.
 
 ## Unreleased
 
+wspr.opportunity's query written (D5): `scripts/silver/wspr.opportunity/opportunity.sql`, for a day
+range and a register build, which the extract (E2) runs. **Minor:** RULE-5 adds rx_device (station.device),
+tx_code (the transmission's WSPRnet decodes' one station code) and rx_generation (the target's decoder
+generation in the hour, for the trial mode's side), with six cases.
+
 wspr.transmission_evidence built (D5). **Patch:** the table is built from 2020, the first WsprDaemon
 year, since only wspr.opportunity reads it and trials exist only where WsprDaemon noise does; by
 `build_production.sh txevidence`, a month at a time, each month reconciled (every decode's pair on its
