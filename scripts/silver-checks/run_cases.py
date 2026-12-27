@@ -949,7 +949,7 @@ class GapRegister:
 
     def check(self, doc, c, got):
         if not self.built(doc, c):
-            skip(f"gap register {c['rule']}: rbn, pskr, dscovr and RULE-8's windows are not built")
+            skip(f"gap register {c['rule']}: rbn, pskr, dscovr and RULE-8's windows are not built", len(c["expect"]))
             return []
         bad = []
         by = {}
@@ -1011,6 +1011,9 @@ class SolarSilver:
               "dscovr_f1m_bronze": {"proton_speed": "speed", "proton_density": "density",
                                     "proton_temperature": "temperature"}}
     AS_OF = ("value", "burst")
+    # the series each versioned input becomes (the minute inputs': SERIES)
+    VERSION_SERIES = {"kp_versions": {"kp", "ap"}, "kp_noaa_versions": {"kp_noaa"}, "hp30_versions": {"hp30", "ap30"},
+                      "sfi_versions": {"sfi_observed", "sfi_adjusted"}, "ssn_versions": {"ssn"}}
 
     def __init__(self):
         self._cols = {}
@@ -1107,7 +1110,10 @@ class SolarSilver:
                         bad.append(f"id {e['id']} {g['series']}: {k} = {h!r}, expected {want!r}")
         # The complete key set: every silver row is one of the case's input rows' (a version history keeps
         # rows no expectation names); a row of no input row is a difference
-        claimed = {id(g) for t, row in rows.values() for g in self.mine(t, row, got)}
+        made = lambda t: self.VERSION_SERIES.get(t) or set(self.SERIES[t].values())
+        claimed = {id(g) for t, row in rows.values() for g in self.mine(t, row, got) if g["series"] in made(t)}
+        k = lambda g: (g["series"], g["observed_at"], g["source"], g.get("julian"), g.get("carrington"), g.get("copy_order"))
+        bad += [f"key {x}: {n} rows" for x, n in Counter(k(g) for g in got).items() if n > 1]
         bad += [f"a row of no input row: {g['series']} {g['observed_at']} {g['source']} {g['value']!r}"
                 for g in got if id(g) not in claimed]
         return bad
@@ -1176,7 +1182,7 @@ class TransmissionEvidence:
 
     def check(self, doc, c, got):
         bad, rows = [], self.rows(doc, c)
-        key = lambda g: (g["tx_call"], g["cycle"], g["band"], g["segment"], g["mode"])
+        key = lambda g: (g["time"], g["tx_call"], g["cycle"], g["band"], g["segment"], g["mode"])
         claimed = set()
         for e in c["expect"]:
             r = rows[e["id"]]
@@ -1187,7 +1193,7 @@ class TransmissionEvidence:
                 if hits:
                     bad.append(f"id {e['id']}: {len(hits)} evidence rows, expected none")
                 continue
-            claimed |= {key(g) for g in hits if e.get("n_receivers", 0) is None or name in g["receivers"]}
+            claimed |= {id(g) for g in hits if name in g["receivers"]}
             held = [g for g in hits if name in g["receivers"]]
             hits = [g for g in held if "mode" not in e or g["mode"] == e["mode"]]
             if "mode" in e and len(held) != len(hits):
@@ -1198,8 +1204,9 @@ class TransmissionEvidence:
             for k, w in e.items():
                 if k != "id" and hits[0].get(k) != w:
                     bad.append(f"id {e['id']}: {k} = {hits[0].get(k)!r}, expected {w!r}")
-        # The complete key set: every evidence row is one an expectation names
-        bad += [f"an evidence row no expectation names: {key(g)} {g['receivers']}" for g in got if key(g) not in claimed]
+        # The complete key set: every evidence row is one an expectation names, and no key twice
+        bad += [f"an evidence row no expectation names: {key(g)} {g['receivers']}" for g in got if id(g) not in claimed]
+        bad += [f"key {k}: {n} evidence rows" for k, n in Counter(key(g) for g in got).items() if n > 1]
         return bad
 
 
@@ -1319,6 +1326,12 @@ class Opportunity:
                     and g["segment"] == n["segment"] and g["tx_call"] == e["tx_call"] and g["cycle"] in heard
                     and ("mode" not in e or g["mode"] == e["mode"])]
             claimed |= {key(g) for g in hits}
+            # a trial is at a transmission's cycle and mode: one of the case's evidence rows for the tx_call
+            want = {(str(x["cycle"]), x["mode"]) for x in rows.values() if x["kind"] == "evidence"
+                    and x["tx_call"] == e["tx_call"] and str(x["cycle"]) in heard}
+            for g in hits:
+                if (g["cycle"], g["mode"]) not in want:
+                    bad.append(f"id {e['id']}: a trial at {(g['cycle'], g['mode'])}, no transmission's cycle and mode")
             if e.get("trial", True) is False:
                 if hits:
                     bad.append(f"id {e['id']}: {len(hits)} trials, expected none")

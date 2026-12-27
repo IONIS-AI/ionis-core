@@ -18,7 +18,8 @@
 # day), wspr.transmission_evidence on SAMPLE_DAY and 2022-07-13 (where code 1's ambiguity is), the rest
 # on SAMPLE_DAY (default 2025-06-01). All are training-period days. Connection: CH_HOST (localhost), CH_PORT (9000), CH_USER
 # (default); a password from clickhouse-client's own configuration. Every query runs with readonly=2
-# (no writes; the trials query sets its own join settings).
+# (no writes; the trials query sets its own join settings). A check run on several days runs its lines
+# from "-- per sample day" on for each, the lines before it once.
 #
 # A line "-- include: <file> [section]" in a check is replaced by that file of scripts/silver/ (its
 # lines between "-- <section>: begin" and "-- <section>: end" (indented or not) when a section is named), so a check runs
@@ -31,9 +32,11 @@ all=(build_log wspr.silver wspr.wsprdaemon_silver wspr.path_geometry solar.silve
 tables=("$@")
 [ ${#tables[@]} -eq 0 ] && tables=("${all[@]}")
 day=${SAMPLE_DAY:-2025-06-01}
-opp_days=${OPP_DAYS:-2022-07-13 2023-01-15 2023-01-16 2024-12-02 2025-06-01}
-for d in $day $opp_days; do
-  [[ $d =~ ^20[0-9]{2}-[0-9]{2}-[0-9]{2}$ ]] || { echo "not a date: $d (SAMPLE_DAY, OPP_DAYS)" >&2; exit 2; }
+[[ $day =~ ^20[0-9]{2}-[0-9]{2}-[0-9]{2}$ ]] || { echo "SAMPLE_DAY is not a date: '$day'" >&2; exit 2; }
+read -ra opp_days <<< "${OPP_DAYS:-2022-07-13 2023-01-15 2023-01-16 2024-12-02 2025-06-01}"
+[ ${#opp_days[@]} -gt 0 ] || { echo "OPP_DAYS names no day" >&2; exit 2; }
+for d in "${opp_days[@]}"; do
+  [[ $d =~ ^20[0-9]{2}-[0-9]{2}-[0-9]{2}$ ]] || { echo "OPP_DAYS: not a date: '$d'" >&2; exit 2; }
 done
 ch=(clickhouse-client --host "${CH_HOST:-localhost}" --port "${CH_PORT:-9000}" --user "${CH_USER:-default}")
 out=$(mktemp); cnt=$(mktemp); sql=$(mktemp)
@@ -65,9 +68,12 @@ for t in "${tables[@]}"; do
   [ -f "$f" ] || { echo "no checks for $t" >&2; exit 2; }
   echo "== $t"
   render "$f" > "$sql" || { echo "$t: an include failed" >&2; exit 2; }
-  days=$day; [ "$t" = wspr.opportunity ] && days=$opp_days; [ "$t" = wspr.transmission_evidence ] && days="$day 2022-07-13"
+  days=("$day"); [ "$t" = wspr.opportunity ] && days=("${opp_days[@]}")
+  [ "$t" = wspr.transmission_evidence ] && [ "$day" != 2022-07-13 ] && days=("$day" 2022-07-13)
   : > "$out"
-  for d in $days; do
+  for d in "${days[@]}"; do
+    # after the first day, only the per-day part (from a line "-- per sample day"), never the whole-table checks again
+    [ "$d" = "${days[0]}" ] || { sed -n '/^-- per sample day/,$p' "$sql" > "$sql.day"; mv "$sql.day" "$sql"; }
     "${ch[@]}" --readonly 2 --max_threads 8 --max_bytes_before_external_group_by 2000000000 --max_bytes_before_external_sort 2000000000 --join_use_nulls 0 \
       --multiquery --format TSV --param_sample_day "$d" --param_build_id "$build" \
       --param_day_from "$d" --param_day_to "$d" --param_wd_db wspr --param_ev_db wspr --param_silver_db wspr \

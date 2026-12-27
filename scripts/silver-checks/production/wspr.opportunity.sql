@@ -10,6 +10,7 @@
 -- per-state counts show where. The day must have noise, spots and evidence rows and a register that
 -- covers it (checked first); which states and reasons it holds is shown.
 
+-- per sample day
 -- Preflight: the inputs are there, and the register build covers the whole day for both feeds.
 WITH toDateTime({sample_day:Date}, 'UTC') AS d0, d0 + INTERVAL 1 DAY AS d1,
      r AS (SELECT feed, state, greatest(start, d0) AS a, least(end, d1) AS b FROM data_mgmt.gap_register

@@ -17,7 +17,7 @@ FROM (SELECT DISTINCT toDate(time) AS d FROM wspr.wsprdaemon_silver
       UNION DISTINCT SELECT DISTINCT toDate(timestamp) FROM wspr.silver WHERE timestamp >= '2020-01-01 00:00:00' AND in_reporting_view)
 WHERE NOT has(have, d);
 
--- The sample day.
+-- per sample day
 SELECT 'wspr.transmission_evidence', concat({sample_day:String}, ': evidence rows; WsprDaemon silver rows; WSPR silver rows'), format('{} {} {}',
          if((SELECT count() FROM wspr.transmission_evidence WHERE toDate(time) = {sample_day:Date}) > 0, 'some', 'none'),
          if((SELECT count() FROM wspr.wsprdaemon_silver WHERE toDate(time) = {sample_day:Date}) > 0, 'some', 'none'),
