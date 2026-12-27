@@ -1297,8 +1297,10 @@ class ReceiverHealth:
         if cols != self.TYPES:
             bad.append(f"columns {cols}, expected the spec's {self.TYPES}")
         keys = ("rx_sign", "rx_id", "band", "segment")
+        named = {r["id"]: {**doc["base_noise"], **r} for r in c["rows"]}
         for e in c["expect"]:
-            k = {x: e.get(x, doc["base_noise"][x]) for x in keys}
+            n = named.get(e["id"], doc["base_noise"])
+            k = {x: e.get(x, n[x]) for x in keys}
             hits = [g for g in got if g["cycle"] == str(e["cycle"]) and all(g[x] == k[x] for x in keys)]
             if e.get("row", True) is False:
                 if hits:
