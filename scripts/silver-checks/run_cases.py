@@ -1246,8 +1246,79 @@ class Opportunity:
         return bad
 
 
+# --- wspr.receiver_health ------------------------------------------------------------------------------
+class ReceiverHealth:
+    """wspr.receiver_health's query over noise and spot rows. An expectation names a row by its
+    receiver-segment (base_noise's unless given) and cycle: `row: false` means none, otherwise exactly
+    one, with the columns given; floats within 1e-6, since dt is stored as Float32."""
+    table = "wspr.receiver_health"
+    TYPES = [("cycle", "DateTime('UTC')"), ("rx_sign", "String"), ("rx_id", "String"), ("band", "Int32"),
+             ("segment", "Enum8('main' = 1, 'eu' = 2)"), ("noise_rows", "UInt8"), ("rms_level", "Nullable(Float64)"),
+             ("c2_level", "Nullable(Float64)"), ("ov", "Nullable(UInt32)"), ("decodes_24h", "UInt32"),
+             ("dt_recent_n", "UInt32"), ("dt_recent_median", "Nullable(Float64)")]
+
+    @staticmethod
+    def cycle(t):
+        d = datetime.fromisoformat(str(t))
+        return (d - timedelta(minutes=d.minute % 2, seconds=d.second)).strftime("%Y-%m-%d %H:%M:%S")
+
+    def sql(self, tag, db, doc, c):
+        out = silver_functions() + [f"CREATE DATABASE {db};"] + params(db=db)
+        out += build_file("wspr.wsprdaemon_noise_silver", "ddl.sql") + build_file("wspr.wsprdaemon_silver", "ddl.sql")
+        for i, r in enumerate(c["rows"]):
+            kind = r.get("kind") or {"n": "noise", "s": "spot"}[str(r["id"])[0]]
+            r = {**doc["base_noise" if kind == "noise" else "base_spot"], **r}
+            t = str(r["time"])
+            if kind == "noise":
+                out.append(insert(db, "wsprdaemon_noise_silver", {"time": t, "cycle": self.cycle(t), "rx_sign": r["rx_sign"],
+                    "rx_id": r["rx_id"], "band": r["band"], "segment": r["segment"], "rms_level": r["rms_level"],
+                    "c2_level": r["c2_level"], "ov": r["ov"], "off_grid": datetime.fromisoformat(t).minute % 2 == 1}))
+            else:
+                out.append(insert(db, "wsprdaemon_silver", {"spot_id": i + 1, "time": t, "cycle": self.cycle(t), "rx_sign": r["rx_sign"],
+                    "rx_id": r["rx_id"], "tx_sign": r["tx_call"], "tx_call": r["tx_call"], "wd_band": 0, "band": r["band"],
+                    "segment": r["segment"], "mode": r["mode"], "frequency_hz": r["frequency_hz"], "snr": r["snr"], "dt": r["dt"]}))
+        days = sorted({str(e["cycle"])[:10] for e in c["expect"]})
+        out += params(wd_db=db, day_from=days[0], day_to=days[-1])
+        q = build_file(self.table, "receiver_health.sql")
+        assert len(q) == 1
+        out.append(f"CREATE TABLE {db}.receiver_health ENGINE = Memory AS {q[0].rstrip(';')};")
+        out.append(f"SELECT {lit(tag)} AS case_tag, * FROM {db}.receiver_health FORMAT JSONEachRow;")
+        out.append(f"SELECT {lit(tag)} AS case_tag, 'schema' AS marker, groupArray((name, type)) AS columns FROM "
+                   f"(SELECT name, type FROM system.columns WHERE database = {lit(db)} AND table = 'receiver_health' ORDER BY position) "
+                   f"FORMAT JSONEachRow;")
+        out.append(f"SELECT {lit(tag)} AS case_tag, 'done' AS marker FORMAT JSONEachRow;")
+        return out
+
+    def check(self, doc, c, got):
+        bad = []
+        schema = [g for g in got if g.get("marker") == "schema"]
+        got = [g for g in got if "marker" not in g]
+        cols = [tuple(x) for x in schema[0]["columns"]] if schema else []
+        if cols != self.TYPES:
+            bad.append(f"columns {cols}, expected the spec's {self.TYPES}")
+        keys = ("rx_sign", "rx_id", "band", "segment")
+        for e in c["expect"]:
+            k = {x: e.get(x, doc["base_noise"][x]) for x in keys}
+            hits = [g for g in got if g["cycle"] == str(e["cycle"]) and all(g[x] == k[x] for x in keys)]
+            if e.get("row", True) is False:
+                if hits:
+                    bad.append(f"{e['cycle']}: {len(hits)} rows, expected none")
+                continue
+            if len(hits) != 1:
+                bad.append(f"{e['cycle']}: {len(hits)} rows, expected 1")
+                continue
+            for x, w in e.items():
+                if x in ("id", "cycle", "row") + keys:
+                    continue
+                v = hits[0].get(x)
+                same = (abs(v - w) <= 1e-6 * max(1, abs(w))) if isinstance(w, float) and isinstance(v, (int, float)) else v == w
+                if not same:
+                    bad.append(f"{e['cycle']}: {x} = {v!r}, expected {w!r}")
+        return bad
+
+
 ADAPTERS = [BalloonList(), WsprDaemonSilver(), WsprDaemonNoiseSilver(), WsprSilver(), PathGeometry(), WsprDaemonLink(),
-            StationSite(), StationDevice(), GapRegister(), SolarSilver(), TransmissionEvidence(), Opportunity()]
+            StationSite(), StationDevice(), GapRegister(), SolarSilver(), TransmissionEvidence(), Opportunity(), ReceiverHealth()]
 
 
 def all_cases():
