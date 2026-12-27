@@ -15,6 +15,10 @@ SELECT 'wspr.transmission_evidence', 'months with WsprDaemon silver and no evide
 FROM (SELECT DISTINCT toYYYYMM(time) AS m FROM wspr.wsprdaemon_silver) WHERE NOT has(have, m);
 
 -- The sample day.
+SELECT 'wspr.transmission_evidence', 'sample day: evidence rows; WsprDaemon silver rows; WSPR silver rows', format('{} {} {}',
+         if((SELECT count() FROM wspr.transmission_evidence WHERE toDate(time) = {sample_day:Date}) > 0, 'some', 'none'),
+         if((SELECT count() FROM wspr.wsprdaemon_silver WHERE toDate(time) = {sample_day:Date}) > 0, 'some', 'none'),
+         if((SELECT count() FROM wspr.silver WHERE toDate(timestamp) = {sample_day:Date}) > 0, 'some', 'none')), 'some some some';
 WITH dec AS (
 -- include: wspr.transmission_evidence/build.sql decodes
     ),

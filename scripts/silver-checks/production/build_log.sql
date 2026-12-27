@@ -7,16 +7,18 @@ SELECT 'build_log', 'step-years whose latest build is not published',
        if(count() = 0, 'none', arrayStringConcat(groupArray(concat(step, ' ', toString(year), ' ', toString(s))), ', ')), 'none'
 FROM (SELECT step, year, argMax(status, at) AS s FROM data_mgmt.silver_build_log GROUP BY step, year) WHERE s != 'published';
 
--- 2. Every year from 2008 to the newest silver year is published, and its codes; and transmission
---    evidence for every WsprDaemon year (2020 on).
+-- 2. Every year from 2008 to the newest silver year is published, and its codes; transmission
+--    evidence for every WsprDaemon year (2020 on); and the steps built once (gap register, balloon
+--    list, path_geometry, registry, solar).
 WITH (SELECT toYear(max(timestamp)) FROM wspr.silver) AS last,
      (SELECT groupUniqArray((step, year)) FROM data_mgmt.silver_build_log WHERE status = 'published') AS done
-SELECT 'build_log', 'years with no published year, codes or txevidence build',
+SELECT 'build_log', 'steps and years never published',
        if(empty(m), 'none', arrayStringConcat(m, ', ')), 'none'
 FROM (SELECT arrayFlatten([
         arrayMap(y -> concat('year ', toString(y)), arrayFilter(y -> NOT has(done, ('year', y)), range(2008, last + 1))),
         arrayMap(y -> concat('codes ', toString(y)), arrayFilter(y -> NOT has(done, ('codes', y)), range(2008, last + 1))),
-        arrayMap(y -> concat('txevidence ', toString(y)), arrayFilter(y -> NOT has(done, ('txevidence', y)), range(2020, last + 1)))]) AS m);
+        arrayMap(y -> concat('txevidence ', toString(y)), arrayFilter(y -> NOT has(done, ('txevidence', y)), range(2020, last + 1))),
+        arrayMap(x -> x, arrayFilter(x -> NOT has(done, (x, 0)), ['gap', 'balloon', 'paths', 'registry', 'solar']))]) AS m);
 
 -- 3. A step that reads a year's silver started after that year was last published: codes (a rebuilt
 --    year has none until the registry's next version) and transmission evidence; and paths after

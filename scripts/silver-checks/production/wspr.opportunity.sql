@@ -1,9 +1,18 @@
 -- wspr.opportunity, the trials query (its spec's reconciliation), on the sample day against the latest
 -- gap register build. Format: see run.sh. The eligible-spot count is the spec's sentence read
--- directly: it reads no gap, so the day must have no register interval but observed (checked first).
-SELECT 'wspr.opportunity', 'sample day: register intervals of the WsprDaemon feeds not observed', toString(count()), '0'
-FROM data_mgmt.gap_register WHERE build_id = {build_id:UInt32} AND feed IN ('wsprdaemon_spots', 'wsprdaemon_noise')
-  AND state != 'observed' AND start < toDateTime({sample_day:Date}, 'UTC') + INTERVAL 1 DAY AND end > toDateTime({sample_day:Date}, 'UTC');
+-- directly: it reads no gap, so the day must be observed whole by both feeds and hold rows (checked first).
+WITH toDateTime({sample_day:Date}, 'UTC') AS d0, d0 + INTERVAL 1 DAY AS d1,
+     r AS (SELECT feed, state, greatest(start, d0) AS a, least(end, d1) AS b FROM data_mgmt.gap_register
+           WHERE build_id = {build_id:UInt32} AND feed IN ('wsprdaemon_spots', 'wsprdaemon_noise') AND substream = ''
+             AND start < d1 AND end > d0)
+SELECT 'wspr.opportunity', 'sample day: register seconds observed (spots, noise); intervals not observed; noise rows; spots',
+       format('{} {}; {}; {} {}',
+         toString((SELECT sumIf(dateDiff('second', a, b), feed = 'wsprdaemon_spots' AND state = 'observed') FROM r)),
+         toString((SELECT sumIf(dateDiff('second', a, b), feed = 'wsprdaemon_noise' AND state = 'observed') FROM r)),
+         toString((SELECT countIf(state != 'observed') FROM r)),
+         if((SELECT count() FROM wspr.wsprdaemon_noise_silver WHERE toDate(time) = {sample_day:Date}) > 0, 'some', 'none'),
+         if((SELECT count() FROM wspr.wsprdaemon_silver WHERE toDate(time) = {sample_day:Date}) > 0, 'some', 'none')),
+       '86400 86400; 0; some some';
 
 WITH t AS (
 -- include: wspr.opportunity/opportunity.sql

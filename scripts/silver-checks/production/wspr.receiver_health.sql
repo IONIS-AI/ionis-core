@@ -15,14 +15,17 @@ SELECT 'wspr.receiver_health', 'sample day: rows; noise keys; keys twice; rows o
          toString((SELECT count() FROM (SELECT rx_sign, rx_id, band, segment, cycle FROM h GROUP BY ALL HAVING count() > 1))),
          toString((SELECT count() FROM h WHERE (rx_sign, rx_id, band, CAST(segment, 'String'), cycle) NOT IN (SELECT * FROM k)))),
        format('{} {} 0 0', toString((SELECT count() FROM k)), toString((SELECT count() FROM k)));
+SELECT 'wspr.receiver_health', 'sample day: noise rows; spots', format('{} {}',
+         if((SELECT count() FROM wspr.wsprdaemon_noise_silver WHERE toDate(time) = {sample_day:Date}) > 0, 'some', 'none'),
+         if((SELECT count() FROM wspr.wsprdaemon_silver WHERE toDate(time) = {sample_day:Date}) > 0, 'some', 'none')), 'some some';
 
 WITH h AS (
 -- include: wspr.receiver_health/receiver_health.sql
     ),
     sample AS (SELECT * FROM h WHERE square != '' ORDER BY cityHash64(rx_sign, rx_id, band, segment, cycle) LIMIT 200)
-SELECT 'wspr.receiver_health', 'sample day, 200 rows: decodes_24h, dt_recent_n, dt_recent_median differing from a direct count',
-       format('{} {} {}', toString(countIf(d24 != decodes_24h)), toString(countIf(n1h != dt_recent_n)),
-              toString(countIf(NOT (dt_recent_median IS NULL AND med IS NULL) AND abs(ifNull(med, 999) - ifNull(dt_recent_median, 999)) > 1e-9))), '0 0 0'
+SELECT 'wspr.receiver_health', 'sample day, 200 rows (fewer is a difference): decodes_24h, dt_recent_n, dt_recent_median differing from a direct count',
+       format('{} rows; {} {} {}', toString(count()), toString(countIf(d24 != decodes_24h)), toString(countIf(n1h != dt_recent_n)),
+              toString(countIf(NOT (dt_recent_median IS NULL AND med IS NULL) AND abs(ifNull(med, 999) - ifNull(dt_recent_median, 999)) > 1e-9))), '200 rows; 0 0 0'
 FROM
 (
     SELECT s.decodes_24h, s.dt_recent_n, s.dt_recent_median,

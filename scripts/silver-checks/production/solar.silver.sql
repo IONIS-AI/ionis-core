@@ -1,7 +1,9 @@
 -- solar.silver against its inputs (its spec's reconciliation): each version row of each versions
 -- table once, and one row per series and minute where an input has a record; each key once, with
 -- exactly one latest version; every series' newest row within 2 days of its input's (freshness).
--- Format: see run.sh. The inputs gain rows every hour, so a DIFF in the counts right after a build is
+-- The real-time solar wind (solar.dscovr, a ReplacingMergeTree: a newer report replaces a minute
+-- without changing a count) is compared row by row: the build's own query over the winning rows
+-- against silver's rtsw rows. Format: see run.sh. The inputs gain rows every hour, so a DIFF in the counts right after a build is
 -- an input that changed since: rebuild solar (about 10 s) and run again.
 SELECT 'solar.silver', 'series whose rows differ from their input (silver of input)',
        if(count() = 0, 'none', arrayStringConcat(groupArray(concat(series, ' ', ifNull(toString(got), 'none'), ' of ', ifNull(toString(want), 'none'))), ', ')), 'none'
@@ -38,3 +40,9 @@ FROM (
         UNION ALL SELECT arrayJoin(['bt', 'bx_gsm', 'by_gsm', 'bz_gsm', 'speed', 'density', 'temperature']), (SELECT toDateTime(max(time)) FROM solar.dscovr FINAL)
     ) AS w USING series WHERE s < i - INTERVAL 2 DAY
 );
+SELECT 'solar.silver', 'real-time solar wind rows, count and fingerprint: silver = the winning solar.dscovr rows',
+       toString((SELECT (count(), sum(cityHash64(formatRow('TSV', series, observed_at, interval_s, source, value, is_latest))))
+                 FROM solar.silver WHERE startsWith(source, 'rtsw-'))),
+       toString((SELECT (count(), sum(cityHash64(formatRow('TSV', *)))) FROM (
+-- include: solar.silver/build.sql dscovr
+       )));

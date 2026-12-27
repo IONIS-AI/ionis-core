@@ -11,7 +11,8 @@
 # Exit status 1 when any check is DIFF, 2 when a check fails to run.
 #
 # The queries (wspr.opportunity, wspr.receiver_health) and transmission_evidence's whole set are
-# checked on one sample day, SAMPLE_DAY (default 2025-06-01, a training-period day); the stored tables'
+# checked on one sample day, SAMPLE_DAY (default 2025-06-01, a training-period day), which must hold the
+# inputs they read (a day with none is a DIFF, never a pass); the stored tables'
 # counts and keys on every day built. Connection: CH_HOST (localhost), CH_PORT (9000), CH_USER
 # (default); a password from clickhouse-client's own configuration. Every query runs with readonly=2
 # (no writes; the trials query sets its own join settings).
@@ -31,8 +32,12 @@ day=${SAMPLE_DAY:-2025-06-01}
 ch=(clickhouse-client --host "${CH_HOST:-localhost}" --port "${CH_PORT:-9000}" --user "${CH_USER:-default}")
 out=$(mktemp); cnt=$(mktemp); sql=$(mktemp)
 trap 'rm -f "$out" "$cnt" "$sql"' EXIT
-build=$("${ch[@]}" --readonly 2 -q "SELECT max(build_id) FROM data_mgmt.gap_register" < /dev/null)
-[[ $build =~ ^[0-9]+$ ]] && [ "$build" -gt 0 ] || { echo "the gap register is not built: '$build'" >&2; exit 2; }
+build=0   # the latest gap register build, for the trials query only
+if [[ " ${tables[*]} " == *" wspr.opportunity "* ]]; then
+  build=$("${ch[@]}" --readonly 2 -q "SELECT max(build_id) FROM data_mgmt.gap_register" < /dev/null) \
+    || { echo "the gap register could not be read" >&2; exit 2; }
+  [[ $build =~ ^[0-9]+$ ]] && [ "$build" -gt 0 ] || { echo "the gap register is not built: '$build'" >&2; exit 2; }
+fi
 render() {  # the check with its includes in place
   awk -v dir="$silver" '
     /^-- include: / {
@@ -57,7 +62,7 @@ for t in "${tables[@]}"; do
   "${ch[@]}" --readonly 2 --max_bytes_before_external_group_by 4000000000 --max_bytes_before_external_sort 4000000000 --join_use_nulls 0 \
     --multiquery --format TSV --param_sample_day "$day" --param_build_id "$build" \
     --param_day_from "$day" --param_day_to "$day" --param_wd_db wspr --param_ev_db wspr --param_silver_db wspr \
-    --param_link_db wspr --param_station_db station --param_dm_db data_mgmt \
+    --param_link_db wspr --param_station_db station --param_dm_db data_mgmt --param_src solar \
     --queries-file "$sql" > "$out" \
     || { echo "$t: a check failed to run; nothing above is complete" >&2; exit 2; }
   awk -F'\t' 'NF != 4 { print "malformed result line " NR ": " $0 > "/dev/stderr"; bad = 1 } END { exit bad }' "$out" \

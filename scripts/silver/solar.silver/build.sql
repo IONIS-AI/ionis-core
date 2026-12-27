@@ -92,6 +92,7 @@ SETTINGS max_partitions_per_insert_block = 0;
 -- RULE-4: the real-time solar wind read with FINAL, every field as sent (a NULL stays NULL, Bt never
 -- computed), its source the feed and spacecraft.
 INSERT INTO {db:Identifier}.silver (series, observed_at, interval_s, source, value, is_latest)
+-- dscovr: begin (the check suite runs this query: scripts/silver-checks/production/)
 SELECT s.1, toDateTime64(time, 3, 'UTC'), 60,
        if(source_file = 'dscovr-7day', 'rtsw-7day', concat('rtsw-', extract(source_file, '^rtsw-1m/(.+)$'))), s.2, true
 FROM {src:Identifier}.dscovr FINAL
@@ -99,6 +100,7 @@ ARRAY JOIN [('bt', toFloat64OrNull(toString(bt))), ('bx_gsm', toFloat64OrNull(to
             ('by_gsm', toFloat64OrNull(toString(by_gsm))), ('bz_gsm', toFloat64OrNull(toString(bz_gsm))),
             ('speed', toFloat64OrNull(toString(speed))), ('density', toFloat64OrNull(toString(density))),
             ('temperature', toFloat64OrNull(toString(temperature)))] AS s
+-- dscovr: end
 SETTINGS max_partitions_per_insert_block = 0;
 
 -- RULE-5: the NCEI archive, the latest file of each day by its production date; a minute whose
