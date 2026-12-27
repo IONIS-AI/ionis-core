@@ -1,0 +1,73 @@
+#!/usr/bin/env bash
+# The silver check suite (D14): each built silver table's reconciliation, re-proved on production,
+# read-only, one SQL file per table, in the bronze checks' format (scripts/bronze-checks/run.sh).
+#
+#   scripts/silver-checks/production/run.sh [table ...]     all of them when none is named
+#
+# Each check prints PASS, DIFF, or REGISTER (no single figure to compare: read it). A DIFF is a table
+# that doesn't hold what its spec's reconciliation says, or one that is stale: an input changed, or a
+# step not published, since the table was built (M10: skipped, empty or stale inputs fail). Rebuild
+# the stale step (scripts/silver/build_production.sh) and run again before reading a DIFF as a defect.
+# Exit status 1 when any check is DIFF, 2 when a check fails to run.
+#
+# The queries (wspr.opportunity, wspr.receiver_health) and transmission_evidence's whole set are
+# checked on one sample day, SAMPLE_DAY (default 2025-06-01, a training-period day); the stored tables'
+# counts and keys on every day built. Connection: CH_HOST (localhost), CH_PORT (9000), CH_USER
+# (default); a password from clickhouse-client's own configuration. Every query runs with readonly=2
+# (no writes; the trials query sets its own join settings).
+#
+# A line "-- include: <file> [section]" in a check is replaced by that file of scripts/silver/ (its
+# lines between "-- <section>: begin" and "-- <section>: end" (indented or not) when a section is named), so a check runs
+# the build's own query rather than a copy of it.
+set -euo pipefail
+here=$(cd "$(dirname "$0")" && pwd)
+silver=$(cd "$here/../../silver" && pwd)
+all=(build_log wspr.silver wspr.wsprdaemon_silver wspr.path_geometry solar.silver wspr.transmission_evidence
+     wspr.opportunity wspr.receiver_health rejects)
+tables=("$@")
+[ ${#tables[@]} -eq 0 ] && tables=("${all[@]}")
+day=${SAMPLE_DAY:-2025-06-01}
+[[ $day =~ ^20[0-9]{2}-[0-9]{2}-[0-9]{2}$ ]] || { echo "SAMPLE_DAY is not a date: $day" >&2; exit 2; }
+ch=(clickhouse-client --host "${CH_HOST:-localhost}" --port "${CH_PORT:-9000}" --user "${CH_USER:-default}")
+out=$(mktemp); cnt=$(mktemp); sql=$(mktemp)
+trap 'rm -f "$out" "$cnt" "$sql"' EXIT
+build=$("${ch[@]}" --readonly 2 -q "SELECT max(build_id) FROM data_mgmt.gap_register" < /dev/null)
+[[ $build =~ ^[0-9]+$ ]] && [ "$build" -gt 0 ] || { echo "the gap register is not built: '$build'" >&2; exit 2; }
+render() {  # the check with its includes in place
+  awk -v dir="$silver" '
+    /^-- include: / {
+      f = dir "/" $3; sec = $4; on = (sec == ""); n = 0
+      while ((getline line < f) > 0) {
+        if (sec != "" && line ~ ("^ *-- " sec ": begin")) { on = 1; continue }
+        if (sec != "" && line ~ ("^ *-- " sec ": end")) { on = 0; continue }
+        if (on && line !~ /^ *--/) { print line; n++ }
+      }
+      close(f)
+      if (n == 0) { print "include gave nothing: " f " " sec > "/dev/stderr"; exit 1 }
+      next
+    }
+    { print }' "$1"
+}
+diffs=0
+for t in "${tables[@]}"; do
+  f="$here/$t.sql"
+  [ -f "$f" ] || { echo "no checks for $t" >&2; exit 2; }
+  echo "== $t"
+  render "$f" > "$sql" || { echo "$t: an include failed" >&2; exit 2; }
+  "${ch[@]}" --readonly 2 --max_bytes_before_external_group_by 4000000000 --max_bytes_before_external_sort 4000000000 --join_use_nulls 0 \
+    --multiquery --format TSV --param_sample_day "$day" --param_build_id "$build" \
+    --param_day_from "$day" --param_day_to "$day" --param_wd_db wspr --param_ev_db wspr --param_silver_db wspr \
+    --param_link_db wspr --param_station_db station --param_dm_db data_mgmt \
+    --queries-file "$sql" > "$out" \
+    || { echo "$t: a check failed to run; nothing above is complete" >&2; exit 2; }
+  awk -F'\t' 'NF != 4 { print "malformed result line " NR ": " $0 > "/dev/stderr"; bad = 1 } END { exit bad }' "$out" \
+    || { echo "$t: a check returned a malformed line; nothing above is complete" >&2; exit 2; }
+  awk -F'\t' -v cnt="$cnt" '{
+        v = ($4 == "") ? "REGISTER" : (($3 == $4) ? "PASS" : "DIFF")
+        if (v == "DIFF") d++
+        printf "%-8s %-28s %s\n         value:    %s\n         expected: %s\n", v, $1, $2, $3, $4
+      } END { print d + 0 > cnt }' "$out"
+  diffs=$((diffs + $(cat "$cnt")))
+done
+echo "$diffs DIFF"
+[ "$diffs" -eq 0 ]

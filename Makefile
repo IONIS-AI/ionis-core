@@ -10,7 +10,7 @@
 #   make distclean    # Remove all build artifacts
 
 SHELL := /bin/bash
-.PHONY: help build install uninstall test test-adif-upgrade distclean
+.PHONY: help build install uninstall test test-adif-upgrade silver-check distclean
 
 # Package metadata
 NAME     := ionis-core
@@ -44,6 +44,7 @@ help:
 	@printf "  uninstall  Remove installed files (requires sudo)\n"
 	@printf "  test       Run verification tests (requires ClickHouse)\n"
 	@printf "  test-adif-upgrade  Prove the ADIF DDL upgrades an existing database (docker or podman)\n"
+	@printf "  silver-check  The silver check suite on production, read-only (D14; TABLES=... for some)\n"
 	@printf "  distclean  Remove all build artifacts\n"
 	@printf "\n"
 	@printf "Variables:\n"
@@ -104,6 +105,9 @@ uninstall:
 
 # Prove the generated ADIF DDL upgrades an existing database (needs docker or podman; downloads ADIF's
 # pinned zips once). See the script's header.
+silver-check:
+	@bash scripts/silver-checks/production/run.sh $(TABLES)
+
 test-adif-upgrade:
 	@python3 scripts/test-adif-tier-upgrade.py
 

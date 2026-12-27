@@ -25,6 +25,7 @@ INSERT INTO {db:Identifier}.transmission_decodes
 SELECT toDateTime(time, 'UTC'), toDateTime(cycle, 'UTC'), tx_call, band, segment, mode, name, side, ambiguous
 FROM
 (
+    -- decodes: begin (the check suite runs this query: scripts/silver-checks/production/)
     SELECT d.time AS time, d.cycle AS cycle, toString(d.tx_call) AS tx_call, d.band AS band, toString(d.segment) AS segment,
            toString(d.mode) AS mode, toString(d.rx_sign) AS name, 'wsprdaemon' AS side, d.mode_ambiguous AS ambiguous
     FROM {wd_db:Identifier}.wsprdaemon_silver AS d
@@ -58,6 +59,7 @@ FROM
     ) AS l ON s.spot_id = l.spot_id
     WHERE l.linked OR NOT (s.frequency_precision = 'MHz' AND s.band IN (103, 104))
     SETTINGS join_use_nulls = 0
+    -- decodes: end
 );
 
 INSERT INTO {db:Identifier}.transmission_evidence

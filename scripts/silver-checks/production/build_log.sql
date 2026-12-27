@@ -1,0 +1,56 @@
+-- The silver builds themselves (data_mgmt.silver_build_log): every step published, each after what it
+-- reads, and every production table holding rows. Format: see run.sh. M10: a skipped, empty or stale
+-- input fails, so a DIFF here is a step to run again before the tables' own checks mean anything.
+
+-- 1. Each step and year's latest build is published (a later failure or skip means not).
+SELECT 'build_log', 'step-years whose latest build is not published',
+       if(count() = 0, 'none', arrayStringConcat(groupArray(concat(step, ' ', toString(year), ' ', toString(s))), ', ')), 'none'
+FROM (SELECT step, year, argMax(status, at) AS s FROM data_mgmt.silver_build_log GROUP BY step, year) WHERE s != 'published';
+
+-- 2. Every year from 2008 to the newest silver year is published, and its codes; and transmission
+--    evidence for every WsprDaemon year (2020 on).
+WITH (SELECT toYear(max(timestamp)) FROM wspr.silver) AS last,
+     (SELECT groupUniqArray((step, year)) FROM data_mgmt.silver_build_log WHERE status = 'published') AS done
+SELECT 'build_log', 'years with no published year, codes or txevidence build',
+       if(empty(m), 'none', arrayStringConcat(m, ', ')), 'none'
+FROM (SELECT arrayFlatten([
+        arrayMap(y -> concat('year ', toString(y)), arrayFilter(y -> NOT has(done, ('year', y)), range(2008, last + 1))),
+        arrayMap(y -> concat('codes ', toString(y)), arrayFilter(y -> NOT has(done, ('codes', y)), range(2008, last + 1))),
+        arrayMap(y -> concat('txevidence ', toString(y)), arrayFilter(y -> NOT has(done, ('txevidence', y)), range(2020, last + 1)))]) AS m);
+
+-- 3. A step that reads a year's silver started after that year was last published: codes (a rebuilt
+--    year has none until the registry's next version) and transmission evidence; and paths after
+--    every year.
+WITH y AS (SELECT year, max(at) AS built FROM data_mgmt.silver_build_log WHERE step = 'year' AND status = 'published' GROUP BY year)
+SELECT 'build_log', 'codes or txevidence built before the year silver it reads (stale)',
+       if(count() = 0, 'none', arrayStringConcat(groupArray(concat(l.step, ' ', toString(l.year))), ', ')), 'none'
+FROM (SELECT step, year, max(at - toIntervalSecond(seconds)) AS started FROM data_mgmt.silver_build_log
+      WHERE step IN ('codes', 'txevidence') AND status = 'published' GROUP BY step, year) AS l
+ALL INNER JOIN y ON y.year = l.year
+WHERE l.started < y.built;
+SELECT 'build_log', 'path_geometry built before the newest year (stale)',
+       if((SELECT max(at - toIntervalSecond(seconds)) FROM data_mgmt.silver_build_log WHERE step = 'paths' AND status = 'published')
+          >= (SELECT max(at) FROM data_mgmt.silver_build_log WHERE step = 'year' AND status = 'published'), 'no', 'yes'), 'no';
+
+-- 4. Every production silver table holds rows.
+SELECT 'build_log', 'silver tables with no rows',
+       if(empty(e), 'none', arrayStringConcat(e, ', ')), 'none'
+FROM (SELECT arrayFilter(x -> x != '', [
+        if((SELECT count() FROM wspr.silver) = 0, 'wspr.silver', ''),
+        if((SELECT count() FROM wspr.silver_rejects) = 0, 'wspr.silver_rejects', ''),
+        if((SELECT count() FROM wspr.wsprdaemon_silver) = 0, 'wspr.wsprdaemon_silver', ''),
+        if((SELECT count() FROM wspr.wsprdaemon_noise_silver) = 0, 'wspr.wsprdaemon_noise_silver', ''),
+        if((SELECT count() FROM wspr.wsprdaemon_link) = 0, 'wspr.wsprdaemon_link', ''),
+        if((SELECT count() FROM wspr.path_geometry) = 0, 'wspr.path_geometry', ''),
+        if((SELECT count() FROM wspr.balloon_list) = 0, 'wspr.balloon_list', ''),
+        if((SELECT count() FROM wspr.transmission_evidence) = 0, 'wspr.transmission_evidence', ''),
+        if((SELECT count() FROM station.site) = 0, 'station.site', ''),
+        if((SELECT count() FROM station.device) = 0, 'station.device', ''),
+        if((SELECT count() FROM data_mgmt.gap_register) = 0, 'data_mgmt.gap_register', ''),
+        if((SELECT count() FROM solar.silver) = 0, 'solar.silver', '')]) AS e);
+
+-- 5. Freshness (wspr.silver's spec): silver's newest spot within a day of bronze's.
+SELECT 'build_log', 'wspr.silver newest day; wspr.bronze newest day (within a day)',
+       format('{} {}', toString(s), if(dateDiff('day', s, b) <= 1, 'within a day', toString(b))),
+       format('{} within a day', toString(s))
+FROM (SELECT (SELECT toDate(max(timestamp)) FROM wspr.silver) AS s, (SELECT toDate(max(timestamp)) FROM wspr.bronze) AS b);
