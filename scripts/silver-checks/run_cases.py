@@ -7,7 +7,9 @@ Two steps, run by run_cases.sh around clickhouse-local (no server, no network):
                                   own build SQL (scripts/silver/<table>/) with the case's parameters, and
                                   a query of what it built, tagged with the case
   run_cases.py compare IN.json    compare what was built with each case's expectations; exit 1 on any
-                                  difference or missing answer
+                                  difference or missing answer. Every assertion it cannot run is listed
+                                  as skipped; with --accept (the acceptance run) a mandatory skip, any
+                                  not owned by E2, also exits 1
 
 The build SQL is the same file the pilot and production builds run: a case changes only the database
 names and parameters it is given.
@@ -224,11 +226,19 @@ class BalloonList:
         return bad
 
 
+# --- skipped assertions ----------------------------------------------------------------------------
+# An expectation the runner cannot execute is never passed: it is counted here under what it needs, and
+# the summary lists every one. A skip whose owner is "E2" is E2's to run (its as-of reader); every other
+# skip is mandatory: `compare --accept`, the acceptance run, fails while any remains.
+SKIPPED = Counter()
+OWNER = {"as_of (E2's as-of reader)": "E2"}
+
+
+def skip(what, n=1):
+    SKIPPED[what] += n
+
+
 # --- WsprDaemon: wspr.wsprdaemon_silver and wspr.wsprdaemon_noise_silver ------------------------------
-# What a case expects of tables this build doesn't make: the gap register (D16), incremental runs and the
-# opportunity table. Counted and named in the summary as not checked, never silently passed.
-NOT_BUILT = {"gap", "refused", "rebuilt", "unknown_modes", "not_unknown", "decoded_modes"}
-NOT_CHECKED = Counter()
 REJECT_FIELDS = {"rejected_by", "tx_call", "rx_sign", "rx_id", "band", "segment", "mode", "cycle", "code", "mode_ambiguous"}
 
 
@@ -264,10 +274,11 @@ def close(a, b):
 class WsprDaemon:
     """A WsprDaemon bronze table, one file a day, each with its latest load record."""
 
-    def final_rows(self, doc, c):
+    def final_rows(self, doc, c, prior=False):
+        """Bronze at the build: `rows_after` where the case has it; `prior` gives bronze at the run before."""
         base = doc.get("base") or {}
         out = []
-        for r in expand(c["rows_after"] if "rows_after" in c else c["rows"]):
+        for r in expand(c["rows_after"] if "rows_after" in c and not prior else c["rows"]):
             r = {**base, **r}
             day = str(r["time"])[:10]
             r.setdefault("ingested_at", f"{day} 23:59:00")
@@ -293,8 +304,8 @@ class WsprDaemon:
         n = len(rows) + (0 if c.get("load_reconciled", True) else 1)
         return {"row_count": n, "rows_read": n, "loaded_at": max(str(r["ingested_at"]) for r in rows)}
 
-    def setup(self, db, doc, c):
-        rows = self.final_rows(doc, c)
+    def setup(self, db, doc, c, prior=False):
+        rows = self.final_rows(doc, c, prior)
         out = [f"CREATE DATABASE {db};"] + source_ddl(self.bronze, db) + source_ddl("wsprdaemon_ingest_log", db)
         for path, rs in self.files(rows).items():
             day = path.split("/")[1][:10]
@@ -304,19 +315,50 @@ class WsprDaemon:
             out.append(f"INSERT INTO {db}.wsprdaemon_ingest_log (file_path, file_size, rows_read, row_count, rejects, "
                        f"loaded_at, elapsed_ms, hostname) VALUES ({lit(path)}, 0, {lit(log['rows_read'])}, "
                        f"{lit(log['row_count'])}, {map_literal(log.get('rejects'))}, {lit(log['loaded_at'])}, 0, 'case');")
-        # the gap register build the builder names (build 1): each case day observed, unless the case's
-        # `register` says partial, or none (the register doesn't cover the day)
+        days = sorted(str(r["time"])[:10] for r in rows)
+        # the gap register build the builder names (build 1): the register's own build over the case's
+        # files and load records (data_mgmt.gap_register), unless the case gives the register's state for
+        # its days in `register` (observed, partial, gap, or none: the register doesn't cover them)
         out += params(db=db) + build_file("data_mgmt.gap_register", "ddl.sql")
-        state = c.get("register", "observed")
-        if state != "none":
+        state = c.get("register")
+        if state is None:
+            other = "wsprdaemon_noise" if self.bronze == "wsprdaemon_raw" else "wsprdaemon_raw"
+            out += source_ddl("bronze", db) + source_ddl("ingest_log", db) + source_ddl(other, db)
+            feed = "wsprdaemon_spots" if self.bronze == "wsprdaemon_raw" else "wsprdaemon_noise"
+            for path, rs in self.files(rows).items():
+                log = self.load_record(c, path, rs)
+                out.append(insert(db, "wd_kept_files", {"feed": feed, "day": path.split("/")[1][:10], "file_path": path,
+                                                        "file_size": 0, "footer_rows": log["rows_read"]}))
+            cut = (datetime.fromisoformat(days[-1]) + timedelta(days=2)).strftime("%Y-%m-%d 00:00:00")
+            p = dict(db=db, src=db, cutoff=cut, day_from=days[0], day_to=days[-1])
+            out += params(**p) + build_file("data_mgmt.gap_register", "day_status.sql")
+            out += params(**p, build_id=1) + build_file("data_mgmt.gap_register", "build.sql")
+        elif state != "none":
             feed = "wsprdaemon_spots" if self.bronze == "wsprdaemon_raw" else "wsprdaemon_noise"
             for path in self.files(rows):
                 day = path.split("/")[1][:10]
                 out.append(f"INSERT INTO {db}.gap_register (build_id, feed, substream, start, end, state, precision, "
                            f"time_basis, reason, evidence) VALUES (1, {lit(feed)}, '', {lit(day + ' 00:00:00')}, "
                            f"toDateTime({lit(day)}, 'UTC') + INTERVAL 1 DAY, {lit(state)}, 'day', 'file day', 'case', '');")
-        days = sorted(str(r["time"])[:10] for r in rows)
         return rows, out, days[0], days[-1]
+
+    def sql(self, tag, db, doc, c):
+        out = self.build(tag, db, doc, c)
+        # an incremental case: the run before, from bronze as it stood then, so `rebuilt: false` compares
+        # the row the build makes with the one the run before made
+        if "rows_after" in c:
+            out += self.build(tag, f"{db}_p", doc, c, prior=True)
+        out.append(f"SELECT {lit(tag)} AS case_tag, 'done' AS marker FORMAT JSONEachRow;")
+        return out
+
+    def register_select(self, tag, db, kind):
+        return f"SELECT {lit(tag)} AS case_tag, {lit(kind)} AS kind, * FROM {db}.gap_register FORMAT JSONEachRow;"
+
+    def register_state(self, got, feed, start, end):
+        """The register's state over [start, end): partial where any of it is, else observed where any
+        of it is, else gap; None where no interval covers it."""
+        held = {g["state"] for g in got if g["kind"] == "register" and g["feed"] == feed and g["start"] < end and g["end"] > start}
+        return next((x for x in ("partial", "observed", "gap") if x in held), None)
 
     def check(self, doc, c, got):
         rows = self.final_rows(doc, c)
@@ -333,8 +375,15 @@ class WsprDaemon:
             bad.append(f"row {k} built but not expected (a day left out, or a row twice)")
         for k in sorted((want - have).elements(), key=str):
             bad.append(f"row {k} of a built day is in neither silver nor the rejects")
-        if c.get("gaps"):
-            NOT_CHECKED["gaps"] += len(c["gaps"])
+        feed = "wsprdaemon_spots" if self.bronze == "wsprdaemon_raw" else "wsprdaemon_noise"
+        # `gaps`: each hour is one interval of the register's, a gap (the opportunity table's half, no
+        # trial in a gap, is wspr.opportunity's case "a cycle in a WsprDaemon gap is no trial")
+        for h in c.get("gaps") or []:
+            t = datetime.fromisoformat(str(h))
+            st = self.register_state(got, feed, str(t), str(t + timedelta(hours=1)))
+            if st != "gap":
+                bad.append(f"hour {h}: the register holds {st!r}, expected 'gap'")
+        prior = {self.silver_key(g): g for g in got if g["kind"] == "prior_silver"}
         ids = {r.get("id", 1): r for r in rows}
         for e in c["expect"]:
             row = ids[e["id"]]
@@ -348,10 +397,18 @@ class WsprDaemon:
             for k, w in e.items():
                 if k == "id":
                     continue
-                if k in NOT_BUILT:
-                    NOT_CHECKED[k] += 1
+                if k == "refused":
+                    skip("refused: a new balloon-list version refusing an incremental run (the runner has none)")
                     continue
-                if k == "in_silver":
+                if k == "gap":
+                    day = str(row["time"])[:10]
+                    h = self.register_state(got, feed, f"{day} 00:00:00", str(datetime.fromisoformat(day) + timedelta(days=1)))
+                elif k == "rebuilt":
+                    # not rebuilt: the row is the run before's, by key and value
+                    p = prior.get(self.key(row))
+                    h = (p is None or s == [] or {x: v for x, v in s[0].items() if x != "kind"}
+                         != {x: v for x, v in p.items() if x != "kind"})
+                elif k == "in_silver":
                     h = bool(s)
                 elif k == "rejected_by":
                     h = j[0]["rule"] if j else None
@@ -381,20 +438,21 @@ class WsprDaemonSilver(WsprDaemon):
 
     reject_key = silver_key
 
-    def sql(self, tag, db, doc, c):
-        rows, out, first, last = self.setup(db, doc, c)
+    def build(self, tag, db, doc, c, prior=False):
+        pre = "prior_" if prior else ""
+        rows, out, first, last = self.setup(db, doc, c, prior)
         out = silver_functions() + out
         out += params(db=db) + build_file("wspr.balloon_list", "ddl.sql")
-        balloons = c.get("balloons_after", c.get("balloons")) or []
+        balloons = (c.get("balloons") if prior else c.get("balloons_after", c.get("balloons"))) or []
         out += [insert(db, "balloon_list", {"list_version": 1, "bronze_through": last, "callsign": b["callsign"],
                                             "flag_reason": b["flag_reason"], "flag_date": b["flag_date"],
                                             "daily_squares": 0, "total_spots": 0}) for b in balloons]
         out += params(db=db, src=db, list_db=db, list_version=1, day_from=first, day_to=last, gap_db=db, gap_build=1)
         out += build_file(self.table, "ddl.sql") + build_file(self.table, "build.sql")
         out += params(db=db) + build_file("wspr.silver", "ddl.sql") + path_build(db)
-        out.append(path_select(tag, db, f"{db}.wsprdaemon_silver"))
-        out.append(f"SELECT {lit(tag)} AS case_tag, 'reject' AS kind, * FROM {db}.wsprdaemon_silver_rejects FORMAT JSONEachRow;")
-        out.append(f"SELECT {lit(tag)} AS case_tag, 'done' AS marker FORMAT JSONEachRow;")
+        out.append(path_select(tag, db, f"{db}.wsprdaemon_silver", pre + "silver"))
+        out.append(f"SELECT {lit(tag)} AS case_tag, '{pre}reject' AS kind, * FROM {db}.wsprdaemon_silver_rejects FORMAT JSONEachRow;")
+        out.append(self.register_select(tag, db, pre + "register"))
         return out
 
 
@@ -417,14 +475,15 @@ class WsprDaemonNoiseSilver(WsprDaemon):
     def reject_key(self, g):
         return (g["time"], g["site"], g["receiver"], g["label"])
 
-    def sql(self, tag, db, doc, c):
-        rows, out, first, last = self.setup(db, doc, c)
+    def build(self, tag, db, doc, c, prior=False):
+        pre = "prior_" if prior else ""
+        rows, out, first, last = self.setup(db, doc, c, prior)
         out = silver_functions() + out
         out += params(db=db, src=db, day_from=first, day_to=last, gap_db=db, gap_build=1)
         out += build_file(self.table, "ddl.sql") + build_file(self.table, "build.sql")
         for kind, t in (("silver", "wsprdaemon_noise_silver"), ("reject", "wsprdaemon_noise_silver_rejects")):
-            out.append(f"SELECT {lit(tag)} AS case_tag, {lit(kind)} AS kind, * FROM {db}.{t} FORMAT JSONEachRow;")
-        out.append(f"SELECT {lit(tag)} AS case_tag, 'done' AS marker FORMAT JSONEachRow;")
+            out.append(f"SELECT {lit(tag)} AS case_tag, {lit(pre + kind)} AS kind, * FROM {db}.{t} FORMAT JSONEachRow;")
+        out.append(self.register_select(tag, db, pre + "register"))
         return out
 
 
@@ -433,18 +492,27 @@ class WsprSilver:
     """wspr.silver, then wspr.wsprdaemon_link and RULE-19 on it, from the case's WsprDaemon silver rows (none
     unless it gives `wsprdaemon`): every column, is_singleton included, is read after RULE-19."""
     table = "wspr.silver"
-    NOT_HERE = {"rebuilt"}
     WD_BASE = {"tx_sign": None, "wd_band": 0, "code": 0, "mode_ambiguous": False}
     REJECT_FIELDS = {"rejected_by", "rx_call", "tx_call", "band", "code", "mode", "mode_ambiguous", "cycle"}
 
-    def final_rows(self, doc, c):
+    def final_rows(self, doc, c, prior=False):
         base = doc.get("base") or {}
-        return [{**base, **r} for r in expand(c["rows_after"] if "rows_after" in c else c["rows"])]
+        return [{**base, **r} for r in expand(c["rows_after"] if "rows_after" in c and not prior else c["rows"])]
 
     def sql(self, tag, db, doc, c):
-        rows = self.final_rows(doc, c)
+        out = self.build(tag, db, doc, c)
+        # an incremental case: the run before (bronze as `rows`, at `build`), so `rebuilt: false`
+        # compares the row the build makes with the one the run before made
+        if "rows_after" in c or "then_build" in c:
+            out += self.build(tag, f"{db}_p", doc, c, prior=True)
+        out.append(f"SELECT {lit(tag)} AS case_tag, 'done' AS marker FORMAT JSONEachRow;")
+        return out
+
+    def build(self, tag, db, doc, c, prior=False):
+        pre = "prior_" if prior else ""
+        rows = self.final_rows(doc, c, prior)
         days = sorted(str(r["timestamp"])[:10] for r in rows)
-        build = c.get("then_build") or c.get("build") or "2030-01-01 00:00:00"
+        build = (c.get("build") if prior else c.get("then_build") or c.get("build")) or "2030-01-01 00:00:00"
         out = silver_functions() + [f"CREATE DATABASE {db};"] + source_ddl("bronze", db)
         out += inserts(db, "bronze", rows)
         out += params(db=db) + build_file("wspr.balloon_list", "ddl.sql")
@@ -465,16 +533,16 @@ class WsprSilver:
         out += [f"CREATE DATABASE {db}_s;"] + params(db=f"{db}_s", silver_db=db, wd_db=db, link_db=db, day_from=lo, day_to=hi)
         out += build_file(self.table, "ddl.sql") + build_file(self.table, "singleton.sql")
         out += path_build(db)
-        out.append(path_select(tag, db, f"{db}_s.silver"))
+        out.append(path_select(tag, db, f"{db}_s.silver", pre + "silver"))
         for kind, t in (("reject", f"{db}.silver_rejects"), ("uncertain", f"{db}.silver_reupload_uncertain")):
-            out.append(f"SELECT {lit(tag)} AS case_tag, {lit(kind)} AS kind, * FROM {t} FORMAT JSONEachRow;")
-        out.append(f"SELECT {lit(tag)} AS case_tag, 'done' AS marker FORMAT JSONEachRow;")
+            out.append(f"SELECT {lit(tag)} AS case_tag, {lit(pre + kind)} AS kind, * FROM {t} FORMAT JSONEachRow;")
         return out
 
     def check(self, doc, c, got):
         rows = self.final_rows(doc, c)
         silver = {g["spot_id"]: g for g in got if g["kind"] == "silver"}
         rejects = {g["spot_id"]: g for g in got if g["kind"] == "reject"}
+        prior = {g["spot_id"]: g for g in got if g["kind"] == "prior_silver"}
         bad = []
         # The reconciliation: each bronze row in silver or one rule's rejects, once.
         want = Counter(r["id"] for r in rows)
@@ -490,10 +558,12 @@ class WsprSilver:
             for k, w in e.items():
                 if k == "id":
                     continue
-                if k in self.NOT_HERE:
-                    NOT_CHECKED[k] += 1
-                    continue
-                if k == "in_silver":
+                if k == "rebuilt":
+                    # not rebuilt: the row is the run before's, by key and value
+                    p = prior.get(e["id"])
+                    h = (p is None or s is None or {x: v for x, v in s.items() if x != "kind"}
+                         != {x: v for x, v in p.items() if x != "kind"})
+                elif k == "in_silver":
                     h = s is not None
                 elif k == "rejected_by":
                     h = j["rule"] if j else None
@@ -540,6 +610,11 @@ class PathGeometry:
     def check(self, doc, c, got):
         bad = []
         pairs = {r["id"]: (r["tx_grid"], r["rx_grid"]) for r in c["rows"]}
+        # The complete key set: each pair of the case's rows or the table's held rows once, no other
+        want = set(pairs.values()) | {(r["tx_grid"], r["rx_grid"]) for r in c.get("held") or []}
+        have = Counter((strip(g["tx_grid"]), strip(g["rx_grid"])) for g in got)
+        bad += [f"pair {k}: {n} rows" for k, n in sorted(have.items()) if n > 1 or k not in want]
+        bad += [f"pair {k}: no row" for k in sorted(want - set(have))]
         for e in c["expect"]:
             key = pairs[e["id"]]
             rs = [g for g in got if (strip(g["tx_grid"]), strip(g["rx_grid"])) == key]
@@ -874,7 +949,7 @@ class GapRegister:
 
     def check(self, doc, c, got):
         if not self.built(doc, c):
-            NOT_CHECKED["gap register: rbn, pskr, dscovr (RULE-4 to -8)"] += 1
+            skip(f"gap register {c['rule']}: rbn, pskr, dscovr and RULE-8's windows are not built")
             return []
         bad = []
         by = {}
@@ -1002,6 +1077,7 @@ class SolarSilver:
 
     def check(self, doc, c, got):
         bad, rows = [], self.rows(doc, c)
+        claimed = set()
         for e in c["expect"]:
             t, row = rows[e["id"]]
             if e.get("in_silver") is False:
@@ -1021,7 +1097,7 @@ class SolarSilver:
                 if k in ("id", "series", "as_of"):
                     continue
                 if "as_of" in e and k in self.AS_OF:
-                    NOT_CHECKED["as_of (E2's as-of reader)"] += 1
+                    skip("as_of (E2's as-of reader)")
                     continue
                 for g in hits:
                     h, want = g.get(k, f"<no column {k}>"), w
@@ -1029,6 +1105,11 @@ class SolarSilver:
                         h, want = self.when(h), self.when(w)
                     if not self.same(h, want):
                         bad.append(f"id {e['id']} {g['series']}: {k} = {h!r}, expected {want!r}")
+        # The complete key set: every silver row is one of the case's input rows' (a version history keeps
+        # rows no expectation names); a row of no input row is a difference
+        claimed = {id(g) for t, row in rows.values() for g in self.mine(t, row, got)}
+        bad += [f"a row of no input row: {g['series']} {g['observed_at']} {g['source']} {g['value']!r}"
+                for g in got if id(g) not in claimed]
         return bad
 
 
@@ -1095,6 +1176,8 @@ class TransmissionEvidence:
 
     def check(self, doc, c, got):
         bad, rows = [], self.rows(doc, c)
+        key = lambda g: (g["tx_call"], g["cycle"], g["band"], g["segment"], g["mode"])
+        claimed = set()
         for e in c["expect"]:
             r = rows[e["id"]]
             t = str(r["timestamp"] if r["side"] == "wspr" else r["time"])
@@ -1104,6 +1187,7 @@ class TransmissionEvidence:
                 if hits:
                     bad.append(f"id {e['id']}: {len(hits)} evidence rows, expected none")
                 continue
+            claimed |= {key(g) for g in hits if e.get("n_receivers", 0) is None or name in g["receivers"]}
             held = [g for g in hits if name in g["receivers"]]
             hits = [g for g in held if "mode" not in e or g["mode"] == e["mode"]]
             if "mode" in e and len(held) != len(hits):
@@ -1114,6 +1198,8 @@ class TransmissionEvidence:
             for k, w in e.items():
                 if k != "id" and hits[0].get(k) != w:
                     bad.append(f"id {e['id']}: {k} = {hits[0].get(k)!r}, expected {w!r}")
+        # The complete key set: every evidence row is one an expectation names
+        bad += [f"an evidence row no expectation names: {key(g)} {g['receivers']}" for g in got if key(g) not in claimed]
         return bad
 
 
@@ -1219,30 +1305,33 @@ class Opportunity:
         cols = [tuple(x) for x in schema[0]["columns"]] if schema else []
         if cols != self.TYPES:
             bad.append(f"columns {cols}, expected the spec's {self.TYPES}")
+        # The complete key set: every trial the query made is one an expectation names, and each named
+        # trial is exactly one row. A trial no expectation names is a difference, never filtered away.
+        key = lambda g: (g["rx_sign"], g["rx_id"], g["band"], g["segment"], g["tx_call"], g["cycle"], g["mode"])
+        claimed = set()
         for e in c["expect"]:
             n = rows[e["id"]]
             t = datetime.fromisoformat(str(n.get("time", n["cycle"])))
             heard = {(t + timedelta(minutes=k)).strftime("%Y-%m-%d %H:%M:%S") for k in ((0,) if t.minute % 2 == 0 else (-1, 1))}
-            ev = [x for x in rows.values() if x["kind"] == "evidence" and x["tx_call"] == e["tx_call"]
-                  and str(e.get("cycle", x["cycle"])) in heard]
-            want = {(str(e.get("cycle", x["cycle"])), x["mode"]) for x in ev}
+            if "cycle" in e:
+                heard &= {str(e["cycle"])}
             hits = [g for g in got if g["rx_sign"] == n["rx_sign"] and g["rx_id"] == n["rx_id"] and g["band"] == n["band"]
-                    and g["segment"] == n["segment"] and g["tx_call"] == e["tx_call"] and g["cycle"] in heard]
-            if e.get("trial", True) is not False:
-                wrong = [g for g in hits if (g["cycle"], g["mode"]) not in want]
-                if wrong:
-                    bad.append(f"id {e['id']}: trials at {[(g['cycle'], g['mode']) for g in wrong]}, not a transmission's")
-                hits = [g for g in hits if (g["cycle"], g["mode"]) in want]
+                    and g["segment"] == n["segment"] and g["tx_call"] == e["tx_call"] and g["cycle"] in heard
+                    and ("mode" not in e or g["mode"] == e["mode"])]
+            claimed |= {key(g) for g in hits}
             if e.get("trial", True) is False:
                 if hits:
                     bad.append(f"id {e['id']}: {len(hits)} trials, expected none")
                 continue
             if len(hits) != 1:
-                bad.append(f"id {e['id']}: {len(hits)} trials, expected 1")
+                bad.append(f"id {e['id']}: {len(hits)} trials {[(g['cycle'], g['mode']) for g in hits]}, expected 1")
                 continue
             for k, w in e.items():
                 if k not in ("id", "tx_call", "trial") and hits[0].get(k) != w:
                     bad.append(f"id {e['id']}: {k} = {hits[0].get(k)!r}, expected {w!r}")
+        for g in got:
+            if key(g) not in claimed:
+                bad.append(f"a trial no expectation names: {key(g)} {g['state']}")
         return bad
 
 
@@ -1298,6 +1387,22 @@ class ReceiverHealth:
             bad.append(f"columns {cols}, expected the spec's {self.TYPES}")
         keys = ("rx_sign", "rx_id", "band", "segment")
         named = {r["id"]: {**doc["base_noise"], **r} for r in c["rows"]}
+        # The complete key set: one row per noise key (cycle, receiver-segment) of the days built, no other
+        # (an even-minute row is its cycle's; an odd-minute row overlaps the cycles either side)
+        days = {str(e["cycle"])[:10] for e in c["expect"]}
+        want = set()
+        for r in c["rows"]:
+            if (r.get("kind") or {"n": "noise", "s": "spot"}[str(r["id"])[0]]) == "noise":
+                r = {**doc["base_noise"], **r}
+                t = datetime.fromisoformat(str(r["time"]))
+                for m in ((0,) if t.minute % 2 == 0 else (-1, 1)):
+                    cy = (t + timedelta(minutes=m)).strftime("%Y-%m-%d %H:%M:%S")
+                    if cy[:10] in days:
+                        want.add((cy,) + tuple(r[x] for x in keys))
+        want = Counter(want)
+        have = Counter((g["cycle"],) + tuple(g[x] for x in keys) for g in got)
+        bad += [f"a row no noise key gives: {k}" for k in sorted((have - want).elements())]
+        bad += [f"no row for the noise key {k}" for k in sorted((want - have).elements())]
         for e in c["expect"]:
             n = named.get(e["id"], doc["base_noise"])
             k = {x: e.get(x, n[x]) for x in keys}
@@ -1337,7 +1442,7 @@ def write_sql(path):
     Path(path).write_text("\n".join(out) + "\n")
 
 
-def compare(path):
+def compare(path, accept=False):
     got, done = {}, set()
     for line in Path(path).read_text().splitlines():
         r = json.loads(line)
@@ -1355,14 +1460,19 @@ def compare(path):
         bad += [f"{tag}: {m}" for m in a.check(doc, c, got.get(tag, []))]
     for m in bad:
         print(m)
-    if NOT_CHECKED:
-        print("not checked (what they read is not built: gap register, incremental runs, opportunity table, the as-of reader): "
-              + ", ".join(f"{k} {v}" for k, v in sorted(NOT_CHECKED.items())))
-    print(f"silver cases: {n} cases, {len(bad)} differences:", "FAIL" if bad else "PASS")
+    mandatory = {k: v for k, v in SKIPPED.items() if k not in OWNER}
+    for k, v in sorted(SKIPPED.items()):
+        print(f"skipped, {'owned by ' + OWNER[k] if k in OWNER else 'mandatory'}: {v} x {k}")
+    print(f"silver cases: {n} cases, {len(bad)} differences, {sum(SKIPPED.values())} assertions skipped "
+          f"({sum(mandatory.values())} mandatory):", "FAIL" if bad else "PASS")
+    if accept:
+        print("acceptance:", "FAIL (mandatory skips remain)" if mandatory or bad else "PASS")
+        return 1 if mandatory or bad else 0
     return 1 if bad else 0
 
 
 if __name__ == "__main__":
-    if len(sys.argv) != 3 or sys.argv[1] not in ("sql", "compare"):
+    accept = sys.argv[3:] == ["--accept"]
+    if not (len(sys.argv) == 3 or (accept and sys.argv[1] == "compare")) or sys.argv[1] not in ("sql", "compare"):
         sys.exit(__doc__)
-    sys.exit(write_sql(sys.argv[2]) if sys.argv[1] == "sql" else compare(sys.argv[2]))
+    sys.exit(write_sql(sys.argv[2]) if sys.argv[1] == "sql" else compare(sys.argv[2], accept))

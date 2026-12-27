@@ -134,8 +134,10 @@ table's reconciliation from its spec on production, read-only, in the bronze che
 bronze row in silver or one rule's rejects, by id or key, on every day a build names (wspr.silver and
 the WsprDaemon tables); the link one row per WsprDaemon row; every pair of squares once in
 path_geometry; solar.silver against its versions tables; transmission_evidence's keys every month and
-its whole (key, receiver, source) set on a sample day; the trials and receiver-health queries on a
-sample day. A skipped, empty or stale input is a `DIFF` too: every step published, each after what it
+its whole (key, receiver, source, ambiguity) set on two sample days; the trials query against a second,
+independent enumeration of the trials from the spec (every key, state, reason, snr and evidence count,
+both directions) on five days holding gaps and both sides of 2023-01-16; receiver health on a sample
+day. A skipped, empty or stale input is a `DIFF` too: every step published, each after what it
 reads, and silver within a day of bronze. Rebuild a stale step (`scripts/silver/build_production.sh`)
 and run again before reading a `DIFF` as a defect. Rejects per rule per day over five times their
 28-day median, in the newest 90 days, are a `REGISTER`: a new source defect to look at, not a silver one.
@@ -144,6 +146,16 @@ and run again before reading a `DIFF` as a defect. Rejects per rule per day over
 make silver-check                                            # all of them (about 10 min)
 make silver-check TABLES="wspr.silver solar.silver"          # named ones
 SAMPLE_DAY=2025-06-01 scripts/silver-checks/production/run.sh   # the sample day (the default)
+OPP_DAYS="2024-12-02" scripts/silver-checks/production/run.sh wspr.opportunity   # the trials' days
+```
+
+The known-answer cases (`make test`, `scripts/silver-checks/run_cases.sh`) compare every output row,
+so a row no expectation names is a difference. An assertion the runner can't execute is listed as
+skipped, never passed. Acceptance runs them with `--accept`, which also fails on a mandatory skip (any
+not owned by E2):
+
+```bash
+bash scripts/silver-checks/run_cases.sh --accept
 ```
 
 ## Installation

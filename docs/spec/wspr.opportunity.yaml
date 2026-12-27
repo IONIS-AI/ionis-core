@@ -140,6 +140,6 @@ rules:
 freshness: {expected_lag: "a view: as current as its inputs and the register build it names", check: "none: E2 records the register build and the silver builds it read"}
 reconciliation:
   - {against: wspr.wsprdaemon_noise_silver, how: "every trial's receiver-segment has a noise row overlapping its window; per receiver-segment and cycle, trials = decoded + not_decoded + unknown"}
-  - {against: wspr.wsprdaemon_silver, how: "every accepted WsprDaemon spot with mode_ambiguous false, of a 2-minute mode starting on an even minute, whose transmission another receiver decoded, in a cycle with an overlapping noise row and both feeds covered and not a gap, is exactly one decoded trial"}
+  - {against: wspr.wsprdaemon_silver, how: "every accepted WsprDaemon spot with mode_ambiguous false, of a 2-minute mode starting on an even minute, whose transmission another receiver decoded, in a cycle with an overlapping noise row and both feeds covered and not a gap, is exactly one trial: decoded, unless another receiver's decode of the transmission is ambiguous, when RULE-2 makes it unknown"}
 published:
   none_directly: "Not published."

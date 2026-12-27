@@ -2,7 +2,7 @@
 # Each case gives wspr.wsprdaemon_noise rows as the differences from `base`, and what silver must do
 # with them, as wspr.silver.cases.yaml does: `fires` says whether the case's rule acts, and every
 # reject, flag and column rule has a case each way (docs/spec/cases.py checks that). Optional per case:
-# `run`, `rows_after`, `load_reconciled` and `gaps`, as there. A row without an id is id 1; ids name bronze rows here only.
+# `run`, `rows_after`, `load_reconciled`, `register` and `gaps`, as there. A row without an id is id 1; ids name bronze rows here only.
 table: wspr.wsprdaemon_noise_silver
 base: {id: 1, time: "2024-06-01 12:00:00", site: K1ABC, receiver: K1ABC, rx_loc: FN42ab, band: "20", rms_level: -148.2, c2_level: -150.1, ov: 0}
 cases:

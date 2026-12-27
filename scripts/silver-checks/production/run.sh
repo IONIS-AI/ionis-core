@@ -11,9 +11,12 @@
 # Exit status 1 when any check is DIFF, 2 when a check fails to run.
 #
 # The queries (wspr.opportunity, wspr.receiver_health) and transmission_evidence's whole set are
-# checked on one sample day, SAMPLE_DAY (default 2025-06-01, a training-period day), which must hold the
-# inputs they read (a day with none is a DIFF, never a pass); the stored tables'
-# counts and keys on every day built. Connection: CH_HOST (localhost), CH_PORT (9000), CH_USER
+# checked on sample days, which must hold the inputs they read (a day with none is a DIFF, never a
+# pass); the stored tables' counts and keys on every day built. wspr.opportunity runs once for each of
+# OPP_DAYS (default: 2022-07-13, gaps in both feeds before 2023-01-16, when code 1 is ambiguous;
+# 2023-01-15 and 2023-01-16, either side of that change; 2024-12-02, a spots gap; 2025-06-01, a whole
+# day), wspr.transmission_evidence on SAMPLE_DAY and 2022-07-13 (where code 1's ambiguity is), the rest
+# on SAMPLE_DAY (default 2025-06-01). All are training-period days. Connection: CH_HOST (localhost), CH_PORT (9000), CH_USER
 # (default); a password from clickhouse-client's own configuration. Every query runs with readonly=2
 # (no writes; the trials query sets its own join settings).
 #
@@ -28,7 +31,10 @@ all=(build_log wspr.silver wspr.wsprdaemon_silver wspr.path_geometry solar.silve
 tables=("$@")
 [ ${#tables[@]} -eq 0 ] && tables=("${all[@]}")
 day=${SAMPLE_DAY:-2025-06-01}
-[[ $day =~ ^20[0-9]{2}-[0-9]{2}-[0-9]{2}$ ]] || { echo "SAMPLE_DAY is not a date: $day" >&2; exit 2; }
+opp_days=${OPP_DAYS:-2022-07-13 2023-01-15 2023-01-16 2024-12-02 2025-06-01}
+for d in $day $opp_days; do
+  [[ $d =~ ^20[0-9]{2}-[0-9]{2}-[0-9]{2}$ ]] || { echo "not a date: $d (SAMPLE_DAY, OPP_DAYS)" >&2; exit 2; }
+done
 ch=(clickhouse-client --host "${CH_HOST:-localhost}" --port "${CH_PORT:-9000}" --user "${CH_USER:-default}")
 out=$(mktemp); cnt=$(mktemp); sql=$(mktemp)
 trap 'rm -f "$out" "$cnt" "$sql"' EXIT
@@ -59,12 +65,16 @@ for t in "${tables[@]}"; do
   [ -f "$f" ] || { echo "no checks for $t" >&2; exit 2; }
   echo "== $t"
   render "$f" > "$sql" || { echo "$t: an include failed" >&2; exit 2; }
-  "${ch[@]}" --readonly 2 --max_bytes_before_external_group_by 4000000000 --max_bytes_before_external_sort 4000000000 --join_use_nulls 0 \
-    --multiquery --format TSV --param_sample_day "$day" --param_build_id "$build" \
-    --param_day_from "$day" --param_day_to "$day" --param_wd_db wspr --param_ev_db wspr --param_silver_db wspr \
-    --param_link_db wspr --param_station_db station --param_dm_db data_mgmt --param_src solar \
-    --queries-file "$sql" > "$out" \
-    || { echo "$t: a check failed to run; nothing above is complete" >&2; exit 2; }
+  days=$day; [ "$t" = wspr.opportunity ] && days=$opp_days; [ "$t" = wspr.transmission_evidence ] && days="$day 2022-07-13"
+  : > "$out"
+  for d in $days; do
+    "${ch[@]}" --readonly 2 --max_threads 8 --max_bytes_before_external_group_by 2000000000 --max_bytes_before_external_sort 2000000000 --join_use_nulls 0 \
+      --multiquery --format TSV --param_sample_day "$d" --param_build_id "$build" \
+      --param_day_from "$d" --param_day_to "$d" --param_wd_db wspr --param_ev_db wspr --param_silver_db wspr \
+      --param_link_db wspr --param_station_db station --param_dm_db data_mgmt --param_src solar \
+      --queries-file "$sql" >> "$out" \
+      || { echo "$t: a check failed to run; nothing above is complete" >&2; exit 2; }
+  done
   awk -F'\t' 'NF != 4 { print "malformed result line " NR ": " $0 > "/dev/stderr"; bad = 1 } END { exit bad }' "$out" \
     || { echo "$t: a check returned a malformed line; nothing above is complete" >&2; exit 2; }
   awk -F'\t' -v cnt="$cnt" '{

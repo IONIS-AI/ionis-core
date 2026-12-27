@@ -6,6 +6,14 @@ rule changes.
 
 ## Unreleased
 
+wspr.opportunity's reconciliation with wspr.wsprdaemon_silver. **Patch:** an eligible spot is exactly
+one trial, decoded unless another receiver's decode of the transmission is ambiguous, when RULE-2 makes
+it unknown (the sentence left the exception out). The known-answer cases now compare every output row,
+and say what they skip: the WsprDaemon cases' ambiguity expectations about trials moved to
+wspr.opportunity's cases (three new: an accepted ambiguous FST4W-120 spot, a code 1 at minute 45 in
+2022, two spots of one transmission), and their gap-register expectations are checked against the
+register's own build.
+
 wspr.receiver_health specified and written (D6). **Minor:** a new planned view, the DC4 receiver-health
 inputs per WsprDaemon receiver-segment and cycle: both noise measures and the overload count from the
 noise rows overlapping the cycle (RULE-1), and the receiver's valid decodes on any band within 24 h

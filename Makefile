@@ -164,7 +164,8 @@ test: build
 	@bash scripts/silver-checks/geometry_check.sh >/dev/null && printf "PASS\n" || { printf "FAIL\n"; exit 1; }
 	@# Test 12: the silver build SQL on its known-answer cases, in clickhouse-local (scripts/silver-checks/run_cases.py)
 	@printf "[TEST] Silver build SQL on its cases... "
-	@bash scripts/silver-checks/run_cases.sh >/dev/null && printf "PASS\n" || { printf "FAIL\n"; exit 1; }
+	@out=$$(bash scripts/silver-checks/run_cases.sh 2>&1) && printf "PASS\n" || { printf "FAIL\n%s\n" "$$out"; exit 1; }; \
+	  printf "%s\n" "$$out" | grep -E '^(skipped|silver cases)' | sed 's/^/       /'
 	@# Test 13: src/'s silver DDL is its scripts/silver/<table>/ddl.sql with the production database written in
 	@printf "[TEST] Silver DDL in src/ matches its build SQL... "
 	@python3 scripts/silver/gen_src_ddl.py --check >/dev/null && printf "PASS\n" || { printf "FAIL\n"; exit 1; }
