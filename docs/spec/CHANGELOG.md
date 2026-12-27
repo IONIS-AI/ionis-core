@@ -6,6 +6,13 @@ rule changes.
 
 ## Unreleased
 
+wspr.receiver_health specified and written (D6). **Minor:** a new planned view, the DC4 receiver-health
+inputs per WsprDaemon receiver-segment and cycle: both noise measures and the overload count from the
+noise rows overlapping the cycle (RULE-1), and the receiver's valid decodes on any band within 24 h
+either side and in the hour before, with their median dt (RULE-2). Raw inputs only: the floor, the
+censoring near it, DC4's limits and the flat-floor detector are fitted in the folds (M2), never silver's
+(G3ZIL's noise rules). The query is `scripts/silver/wspr.receiver_health/receiver_health.sql`; 14 cases.
+
 wspr.opportunity's query written (D5): `scripts/silver/wspr.opportunity/opportunity.sql`, for a day
 range and a register build, which the extract (E2) runs. **Minor:** RULE-5 adds rx_device (station.device),
 tx_code (the transmission's WSPRnet decodes' one station code) and rx_generation (the target's decoder

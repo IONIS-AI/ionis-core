@@ -76,6 +76,7 @@ they hold no observations.
 | [`wspr.callsign_square`](#wsprcallsign_square) | silver | planned |
 | [`wspr.opportunity`](#wspropportunity) | silver | planned |
 | [`wspr.path_geometry`](#wsprpath_geometry) | silver | planned |
+| [`wspr.receiver_health`](#wsprreceiver_health) | silver | planned |
 | [`wspr.silver`](#wsprsilver) | silver | planned |
 | [`wspr.transmission_evidence`](#wsprtransmission_evidence) | silver | planned |
 | [`wspr.wsprdaemon_link`](#wsprwsprdaemon_link) | silver | planned |
@@ -4818,6 +4819,83 @@ MergeTree, partitioned by ``, ordered by `(tx_grid, rx_grid)`. DDL: scripts/silv
 ### Published
 
 Not published itself.
+
+## `wspr.receiver_health`
+
+**Layer:** silver · **Status:** planned · **Changed in:** 6.0.0
+
+The DC4 receiver-health inputs: one row per WsprDaemon receiver-segment (rx_sign, rx_id, band, segment) and 2-minute cycle that a noise row overlaps, with both noise measures, the ADC overload count, the receiver's decodes on any band within a day either side, and the clock offset of its decodes in the hour before. Raw inputs only: DC4's limits, the noise floor, the censoring near it and the flat-floor detector are fitted by the run inside its folds (M2), never here, and noise is never added to an SNR. A stated, deterministic query over tested silver inputs, never a stored table: E2 runs scripts/silver/wspr.receiver_health/receiver_health.sql for a day range and joins it to the trials by receiver, band, segment and cycle.
+
+### Planned (not built yet)
+
+The fix package builds to this:
+
+- the receiver is the device (rx_sign, rx_id), as in wspr.opportunity
+- no censoring flag, floor or threshold: G3ZIL's noise rules are relative noise per receiver and band, censoring near the floor fitted in the folds (M2), never SNR plus noise
+- no flat-floor column: the detector (a sudden step to a steady, very quiet floor) is fitted over the rms_level and c2_level series by M2
+
+### Derived from
+
+- Tables: `wspr.wsprdaemon_noise_silver`, `wspr.wsprdaemon_silver`
+
+**Reproducible:** yes; a query, the same rows from the same inputs
+
+### Writer
+
+none: a query, materialised by the extract (E2) for the receivers a run selects
+
+| Today | Repo | Input | Scheduled |
+|---|---|---|---|
+| `scripts/silver/wspr.receiver_health/receiver_health.sql, a query of its day range (day_from, day_to) that E2 runs` | IONIS-AI/ionis-core | the inputs' database as a parameter | no |
+
+### Consumers
+
+| Consumer | Use |
+|---|---|
+| IONIS model training (V28) | Tier A receiver health (DC4, E2): overload, cross-band decodes, clock offset, the flat-floor series and the two noise measures, joined to wspr.opportunity's trials; the limits fitted in M2 |
+
+### Storage
+
+View (E2 materialises it per extract), partitioned by `none`, ordered by `(cycle, rx_sign, rx_id, band, segment)`. 
+
+### Columns
+
+| Column | Type | Unit | Meaning | Values | Empty / zero means | Checked against source |
+|---|---|---|---|---|---|---|
+| `cycle` | DateTime | UTC | the 2-minute cycle | an even minute |  |  |
+| `rx_sign` | String |  | the WsprDaemon site, as wspr.wsprdaemon_noise_silver | present |  |  |
+| `rx_id` | String |  | the receiver at the site, as wspr.wsprdaemon_noise_silver | present |  |  |
+| `band` | Int32 |  | IONIS band code | an amateur-band code, 100 and up |  |  |
+| `segment` | Enum: main, eu |  | the receive segment, as wspr.wsprdaemon_noise_silver | main or eu |  |  |
+| `square` | String |  | the receiver's 4-character square in the overlapping noise rows (RULE-1) | a Maidenhead square | the rows give no one square: the decode columns are NULL |  |
+| `noise_rows` | UInt8 |  | the noise rows overlapping the cycle (RULE-1) | 1 to 3 (an even-minute row and the off-grid rows either side) |  |  |
+| `rms_level` | Nullable(Float64) | dB | the receiver's RMS noise level, the mean of the overlapping rows' (RULE-1) | as wspr.wsprdaemon_noise_silver | no overlapping row measured it |  |
+| `c2_level` | Nullable(Float64) | dB | the receiver's C2 (FFT) noise level, the mean of the overlapping rows' (RULE-1) | as wspr.wsprdaemon_noise_silver | no overlapping row measured it |  |
+| `ov` | Nullable(UInt32) |  | the ADC overload count, the largest of the overlapping rows' (RULE-1) | 0 and up | not reported, or unknown (wspr.wsprdaemon_noise_silver RULE-6) |  |
+| `decodes_24h` | Nullable(UInt32) |  | the device's accepted spots on any band and segment from 24 h before the cycle to 24 h after (RULE-2) | 0 and up | no square, so no device (explicit missing) |  |
+| `dt_recent_n` | Nullable(UInt32) |  | the device's accepted spots on any band in the hour before the cycle (RULE-2) | 0 and up | no square, so no device (explicit missing) |  |
+| `dt_recent_median` | Nullable(Float64) | s | the median dt of those spots (RULE-2) | as wspr.wsprdaemon_silver dt | no spot in the hour before, or no square |  |
+
+### Silver rules
+
+| Id | Rule | Covers | Output | Test | Credit | Status |
+|---|---|---|---|---|---|---|
+| RULE-1 | **one row per receiver-segment and cycle a noise row overlaps.** A noise row's two-minute interval overlaps the cycles it touches: an even-minute row its own, an off-grid row (SOURCE-5, wspr.wsprdaemon_noise_silver RULE-7) the cycle before and the cycle after, as wspr.opportunity RULE-1 matches it. Each receiver-segment and cycle with an overlapping row is one row, with the receiver's square where the rows give one. rms_level and c2_level are the mean of the overlapping rows' non-NULL values; ov is the largest non-NULL count, NULL where every row's is (not reported, or too large for two minutes, SOURCE-9). A level is never added to an SNR | wspr.wsprdaemon_noise SOURCE-5, wspr.wsprdaemon_noise SOURCE-9 | keep | fixtures: an even-minute row is one row; an off-grid row at 12:03 makes rows at 12:02 and 12:04; rows at 12:02 and 12:03 average in 12:02, with noise_rows 2; three rows at 12:01, 12:02 and 12:03 make 12:02 with noise_rows 3; a missing level is the other row's; a missing ov is NULL, beside a reported one the reported one, and of two the larger; no noise row, no row | noise relative per receiver and band, censored near the floor in the folds, never SNR plus noise: Gwyn Griffiths G3ZIL | settled |
+| RULE-2 | **the receiver's valid decodes, a day either side and the hour before.** A decode is an accepted wspr.wsprdaemon_silver spot of the device, any band, segment or mode: the receiver (rx_sign, rx_id) at the cycle's square, its rx_grid, since a receiver that moved squares is two devices (station.device RULE-1, as wspr.opportunity RULE-5 resolves it); where the noise rows give no one square the decode columns are NULL, an explicit missing. Each decode is valid, since silver rejects a time offset beyond ±10 s or drift beyond ±4 Hz a minute (SOURCE-13). decodes_24h counts those with time in [cycle - 24 h, cycle + 24 h): DC4 asks for one on any band within ±24 h, so a band closed for days doesn't make a dead receiver. dt_recent_n counts those in [cycle - 1 h, cycle), and dt_recent_median is the exact median of their dt, NULL where there are none. The counts are raw; DC4's tests and its ±1 s limit are the run's (M2) | wspr.wsprdaemon_raw SOURCE-13 | column | fixtures: a spot 24 h before the cycle counts; one 24 h after does not; a spot on another band counts; another rx_id at the site does not; the same receiver at another square does not; no one square gives NULL counts; two spots in the hour, dt 0.2 and 0.6, give n 2 and median 0.4; a spot at the cycle itself is not recent and one 1 h before is; none gives 0, 0 and NULL |  | settled |
+
+### Freshness
+
+- **Expected lag:** a query: as current as its inputs
+- **Check:** none: E2 records the silver builds it read
+
+### Reconciliation
+
+- Against **wspr.wsprdaemon_noise_silver:** every receiver-segment and cycle a noise row overlaps is exactly one row, and no row has none
+- Against **wspr.wsprdaemon_silver:** decodes_24h and dt_recent_n equal a direct count over the spots on sampled keys
+
+### Published
+
+Not published.
 
 ## `wspr.silver`
 
