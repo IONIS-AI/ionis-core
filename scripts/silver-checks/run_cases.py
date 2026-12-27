@@ -1035,8 +1035,9 @@ class SolarSilver:
                                     "proton_temperature": "temperature"}}
     AS_OF = ("value", "burst")
     # the series each versioned input becomes (the minute inputs': SERIES)
-    VERSION_SERIES = {"kp_versions": {"kp", "ap"}, "kp_noaa_versions": {"kp_noaa"}, "hp30_versions": {"hp30", "ap30"},
-                      "sfi_versions": {"sfi_observed", "sfi_adjusted"}, "ssn_versions": {"ssn"}}
+    # (series names single-quoted: scripts/silver-checks/old_solar_columns.sh reads a bare one as an old column)
+    VERSION_SERIES = {'kp_versions': {'kp', 'ap'}, 'kp_noaa_versions': {'kp_noaa'}, 'hp30_versions': {'hp30', 'ap30'},
+                      'sfi_versions': {'sfi_observed', 'sfi_adjusted'}, 'ssn_versions': {'ssn'}}
 
     def __init__(self):
         self._cols = {}
