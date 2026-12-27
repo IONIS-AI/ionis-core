@@ -1,25 +1,31 @@
 -- solar.silver against its inputs (its spec's reconciliation): each version row of each versions
--- table once, and one row per series and minute where an input has a record; each key once, with
+-- table once, and one row per series and minute where an input has a record, by key (count and a sum
+-- of the keys' hashes: time, copy_order, julian and carrington); each key once, with
 -- exactly one latest version; every series' newest row within 2 days of its input's (freshness).
 -- The real-time solar wind (solar.dscovr, a ReplacingMergeTree: a newer report replaces a minute
 -- without changing a count) is compared row by row: the build's own query over the winning rows
 -- against silver's rtsw rows. Format: see run.sh. The inputs gain rows every hour, so a DIFF in the counts right after a build is
 -- an input that changed since: rebuild solar (about 10 s) and run again.
-SELECT 'solar.silver', 'series whose rows differ from their input (silver of input)',
-       if(count() = 0, 'none', arrayStringConcat(groupArray(concat(series, ' ', ifNull(toString(got), 'none'), ' of ', ifNull(toString(want), 'none'))), ', ')), 'none'
+WITH (t, o, j, c) -> cityHash64(toUInt32(toDateTime(t)), toUInt64(ifNull(o, 0)), ifNull(toString(j), ''), ifNull(toString(c), '')) AS kh
+SELECT 'solar.silver', 'series whose rows differ from their input, by key (silver of input rows)',
+       if(count() = 0, 'none', arrayStringConcat(groupArray(concat(series, ' ', ifNull(toString(got.1), 'none'), ' of ', ifNull(toString(want.1), 'none'))), ', ')), 'none'
 FROM (
-    SELECT series, got, want FROM (SELECT CAST(series, 'String') AS series, count() AS got FROM solar.silver GROUP BY series) AS g
+    SELECT series, got, want FROM (SELECT CAST(series, 'String') AS series, (count(), sum(kh(observed_at, copy_order, julian, carrington))) AS got
+                                   FROM solar.silver GROUP BY series) AS g
     FULL JOIN (
-        SELECT arrayJoin(['kp', 'ap']) AS series, (SELECT count() FROM solar.kp_versions) AS want
-        UNION ALL SELECT 'kp_noaa', (SELECT count() FROM solar.kp_noaa_versions)
-        UNION ALL SELECT arrayJoin(['hp30', 'ap30']), (SELECT count() FROM solar.hp30_versions)
-        UNION ALL SELECT arrayJoin(['sfi_observed', 'sfi_adjusted']), (SELECT count() FROM solar.sfi_versions)
-        UNION ALL SELECT 'ssn', (SELECT count() FROM solar.ssn_versions)
-        UNION ALL SELECT arrayJoin(['xrs_long', 'xrs_short']), (SELECT uniqExact(observed_at) FROM solar.goes_xrs_1m_bronze WHERE observed_at IS NOT NULL)
+        SELECT arrayJoin(['kp', 'ap']) AS series, (SELECT (count(), sum(kh(observed_at, copy_order, NULL, NULL))) FROM solar.kp_versions) AS want
+        UNION ALL SELECT 'kp_noaa', (SELECT (count(), sum(kh(observed_at, copy_order, NULL, NULL))) FROM solar.kp_noaa_versions)
+        UNION ALL SELECT arrayJoin(['hp30', 'ap30']), (SELECT (count(), sum(kh(observed_at, copy_order, NULL, NULL))) FROM solar.hp30_versions)
+        UNION ALL SELECT arrayJoin(['sfi_observed', 'sfi_adjusted']), (SELECT (count(), sum(kh(observed_at, copy_order, julian, carrington))) FROM solar.sfi_versions)
+        UNION ALL SELECT 'ssn', (SELECT (count(), sum(kh(observed_on, copy_order, NULL, NULL))) FROM solar.ssn_versions)
+        UNION ALL SELECT arrayJoin(['xrs_long', 'xrs_short']),
+                         (SELECT (count(), sum(kh(m, NULL, NULL, NULL))) FROM (SELECT DISTINCT observed_at AS m FROM solar.goes_xrs_1m_bronze WHERE observed_at IS NOT NULL))
         UNION ALL SELECT arrayJoin(['bt', 'bx_gsm', 'by_gsm', 'bz_gsm']),
-                         (SELECT count() FROM solar.dscovr FINAL) + (SELECT uniqExact(observed_at) FROM solar.dscovr_m1m_bronze)
+                         (SELECT (count(), sum(kh(m, NULL, NULL, NULL))) FROM (SELECT time AS m FROM solar.dscovr FINAL
+                                                                         UNION ALL SELECT DISTINCT observed_at FROM solar.dscovr_m1m_bronze))
         UNION ALL SELECT arrayJoin(['speed', 'density', 'temperature']),
-                         (SELECT count() FROM solar.dscovr FINAL) + (SELECT uniqExact(observed_at) FROM solar.dscovr_f1m_bronze)
+                         (SELECT (count(), sum(kh(m, NULL, NULL, NULL))) FROM (SELECT time AS m FROM solar.dscovr FINAL
+                                                                         UNION ALL SELECT DISTINCT observed_at FROM solar.dscovr_f1m_bronze))
     ) AS w USING series WHERE got IS NULL OR want IS NULL OR got != want
 ) SETTINGS join_use_nulls = 1;
 SELECT 'solar.silver', 'keys twice', toString(count()), '0'

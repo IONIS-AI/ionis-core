@@ -5,14 +5,15 @@ WITH toDateTime({sample_day:Date}, 'UTC') AS d0, d0 + INTERVAL 1 DAY AS d1,
      r AS (SELECT feed, state, greatest(start, d0) AS a, least(end, d1) AS b FROM data_mgmt.gap_register
            WHERE build_id = {build_id:UInt32} AND feed IN ('wsprdaemon_spots', 'wsprdaemon_noise') AND substream = ''
              AND start < d1 AND end > d0)
-SELECT 'wspr.opportunity', 'sample day: register seconds observed (spots, noise); intervals not observed; noise rows; spots',
-       format('{} {}; {}; {} {}',
+SELECT 'wspr.opportunity', 'sample day: register seconds observed (spots, noise); intervals not observed; noise rows; spots; evidence rows',
+       format('{} {}; {}; {} {} {}',
          toString((SELECT sumIf(dateDiff('second', a, b), feed = 'wsprdaemon_spots' AND state = 'observed') FROM r)),
          toString((SELECT sumIf(dateDiff('second', a, b), feed = 'wsprdaemon_noise' AND state = 'observed') FROM r)),
          toString((SELECT countIf(state != 'observed') FROM r)),
          if((SELECT count() FROM wspr.wsprdaemon_noise_silver WHERE toDate(time) = {sample_day:Date}) > 0, 'some', 'none'),
-         if((SELECT count() FROM wspr.wsprdaemon_silver WHERE toDate(time) = {sample_day:Date}) > 0, 'some', 'none')),
-       '86400 86400; 0; some some';
+         if((SELECT count() FROM wspr.wsprdaemon_silver WHERE toDate(time) = {sample_day:Date}) > 0, 'some', 'none'),
+         if((SELECT count() FROM wspr.transmission_evidence WHERE toDate(cycle) = {sample_day:Date}) > 0, 'some', 'none')),
+       '86400 86400; 0; some some some';
 
 WITH t AS (
 -- include: wspr.opportunity/opportunity.sql

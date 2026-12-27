@@ -11,7 +11,10 @@ FROM (SELECT step, year, argMax(status, at) AS s FROM data_mgmt.silver_build_log
 --    evidence for every WsprDaemon year (2020 on); and the steps built once (gap register, balloon
 --    list, path_geometry, registry, solar).
 WITH (SELECT toYear(max(timestamp)) FROM wspr.silver) AS last,
-     (SELECT groupUniqArray((step, year)) FROM data_mgmt.silver_build_log WHERE status = 'published') AS done
+     (SELECT max(at) FROM data_mgmt.silver_build_log WHERE step = 'migrate') AS migrated,
+     -- a year published before the last structure change went into the old tables (done_already)
+     (SELECT groupUniqArray((step, year)) FROM data_mgmt.silver_build_log WHERE status = 'published'
+      AND (step != 'year' OR at >= migrated)) AS done
 SELECT 'build_log', 'steps and years never published',
        if(empty(m), 'none', arrayStringConcat(m, ', ')), 'none'
 FROM (SELECT arrayFlatten([

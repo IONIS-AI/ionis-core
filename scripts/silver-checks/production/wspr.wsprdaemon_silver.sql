@@ -2,9 +2,10 @@
 -- and each other (their specs' reconciliations), on the days each year's latest build names. Format:
 -- see run.sh. Each is compared by bronze's key, as count and a sum of the keys' hashes per day, both ways.
 
--- 1. Spots: every day a build names, a day either side holds is the same on both, by key, unless it
---    is a day left out: bronze rows, none in silver or its rejects, and the latest gap register build
---    doesn't clear it (partial, or not observed). A silver day with no bronze is a difference.
+-- 1. Spots: every day a build names, a day either side holds is the same on both, by key, and one the
+--    latest gap register build clears (observed, never partial), unless it is a day left out: bronze
+--    rows, none in silver or its rejects, and the register doesn't clear it. A silver day with no
+--    bronze, or on a day the register no longer clears, is a difference (RULE-1: rebuild the year).
 WITH built AS
     (SELECT toDate(extract(n, 'days ([0-9-]+)\\.\\.')) AS f, toDate(extract(n, '\\.\\.([0-9-]+)')) AS t
      FROM (SELECT year, argMax(note, at) AS n FROM data_mgmt.silver_build_log WHERE step = 'year' AND status = 'published' GROUP BY year)),
@@ -20,9 +21,9 @@ WITH built AS
     b AS (SELECT fetched_day AS d, count() AS c, sum(kh((time, rx_sign, rx_id, tx_sign, band))) AS h FROM wspr.wsprdaemon_raw GROUP BY d),
     j AS (SELECT d, s.c AS sc, s.h AS sh, b.c AS bc, b.h AS bh FROM b FULL JOIN s USING d
           WHERE arrayExists(r -> d BETWEEN r.1 AND r.2, ranges) SETTINGS join_use_nulls = 1)
-SELECT 'wspr.wsprdaemon_silver', 'built days whose silver + rejects differ from bronze, by key, or left out though the register clears them (first 20)',
+SELECT 'wspr.wsprdaemon_silver', 'built days whose silver + rejects differ from bronze by key, or disagree with the register (first 20)',
        if(count() = 0, 'none', concat(toString(count()), ': ', arrayStringConcat(arraySlice(arraySort(groupArray(toString(d))), 1, 20), ','))), 'none'
-FROM j WHERE if(sc IS NULL, d IN (SELECT d FROM cleared), bc IS NULL OR sc != bc OR sh != bh)
+FROM j WHERE if(sc IS NULL, d IN (SELECT d FROM cleared), bc IS NULL OR sc != bc OR sh != bh OR d NOT IN (SELECT d FROM cleared))
 SETTINGS join_use_nulls = 1;
 
 -- 2. Noise: the same, by bronze's key (time, site, receiver, band label); an accepted row's label is
@@ -45,9 +46,9 @@ WITH built AS
     b AS (SELECT fetched_day AS d, count() AS c, sum(kh((time, site, receiver, band))) AS h FROM wspr.wsprdaemon_noise GROUP BY d),
     j AS (SELECT d, s.c AS sc, s.h AS sh, b.c AS bc, b.h AS bh FROM b FULL JOIN s USING d
           WHERE arrayExists(r -> d BETWEEN r.1 AND r.2, ranges) SETTINGS join_use_nulls = 1)
-SELECT 'wspr.wsprdaemon_noise_silver', 'built days whose silver + rejects differ from bronze, by key, or left out though the register clears them (first 20)',
+SELECT 'wspr.wsprdaemon_noise_silver', 'built days whose silver + rejects differ from bronze by key, or disagree with the register (first 20)',
        if(count() = 0, 'none', concat(toString(count()), ': ', arrayStringConcat(arraySlice(arraySort(groupArray(toString(d))), 1, 20), ','))), 'none'
-FROM j WHERE if(sc IS NULL, d IN (SELECT d FROM cleared), bc IS NULL OR sc != bc OR sh != bh)
+FROM j WHERE if(sc IS NULL, d IN (SELECT d FROM cleared), bc IS NULL OR sc != bc OR sh != bh OR d NOT IN (SELECT d FROM cleared))
 SETTINGS join_use_nulls = 1;
 
 -- 3. The link: one row per WsprDaemon silver row, by its key, per day (selected + other_linked +

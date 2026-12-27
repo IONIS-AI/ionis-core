@@ -24,7 +24,7 @@ WITH h AS (
     ),
     sample AS (SELECT * FROM h WHERE square != '' ORDER BY cityHash64(rx_sign, rx_id, band, segment, cycle) LIMIT 200)
 SELECT 'wspr.receiver_health', 'sample day, 200 rows (fewer is a difference): decodes_24h, dt_recent_n, dt_recent_median differing from a direct count',
-       format('{} rows; {} {} {}', toString(count()), toString(countIf(d24 != decodes_24h)), toString(countIf(n1h != dt_recent_n)),
+       format('{} rows; {} {} {}', toString(count()), toString(countIf(decodes_24h IS NULL OR d24 != decodes_24h)), toString(countIf(dt_recent_n IS NULL OR n1h != dt_recent_n)),
               toString(countIf(NOT (dt_recent_median IS NULL AND med IS NULL) AND abs(ifNull(med, 999) - ifNull(dt_recent_median, 999)) > 1e-9))), '200 rows; 0 0 0'
 FROM
 (

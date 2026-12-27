@@ -1,6 +1,6 @@
 -- wspr.transmission_evidence against wspr.silver and wspr.wsprdaemon_silver (its spec's
--- reconciliation, the build's own). Every month: no key twice, receivers well formed, every month
--- with silver built. The sample day: the build's decodes query over the current silver, and the
+-- reconciliation, the build's own). The whole table: no key twice, receivers well formed, every day
+-- from 2020 with input rows built. The sample day: the build's decodes query over the current silver, and the
 -- evidence's (key, receiver, source) set exactly the decodes' (count and hash), and the decodes every
 -- input row that is evidence. Format: see run.sh.
 SELECT 'wspr.transmission_evidence', 'keys twice', toString(count()), '0'
@@ -9,10 +9,12 @@ SELECT 'wspr.transmission_evidence', 'rows with receivers malformed (counts, ord
        toString(countIf(n_receivers != length(receivers) OR length(receiver_sources) != n_receivers OR n_receivers = 0
                         OR receivers != arraySort(arrayDistinct(receivers)))), '0'
 FROM wspr.transmission_evidence;
-WITH (SELECT groupUniqArray(toYYYYMM(cycle)) FROM wspr.transmission_evidence) AS have
-SELECT 'wspr.transmission_evidence', 'months with WsprDaemon silver and no evidence',
-       if(count() = 0, 'none', arrayStringConcat(groupArray(toString(m)), ',')), 'none'
-FROM (SELECT DISTINCT toYYYYMM(time) AS m FROM wspr.wsprdaemon_silver) WHERE NOT has(have, m);
+WITH (SELECT groupUniqArray(toDate(time)) FROM wspr.transmission_evidence) AS have
+SELECT 'wspr.transmission_evidence', 'days from 2020 with input rows (WsprDaemon, or WSPR in the reporting view) and no evidence (first 20)',
+       if(count() = 0, 'none', concat(toString(count()), ': ', arrayStringConcat(arraySlice(arraySort(groupArray(toString(d))), 1, 20), ','))), 'none'
+FROM (SELECT DISTINCT toDate(time) AS d FROM wspr.wsprdaemon_silver
+      UNION DISTINCT SELECT DISTINCT toDate(timestamp) FROM wspr.silver WHERE timestamp >= '2020-01-01 00:00:00' AND in_reporting_view)
+WHERE NOT has(have, d);
 
 -- The sample day.
 SELECT 'wspr.transmission_evidence', 'sample day: evidence rows; WsprDaemon silver rows; WSPR silver rows', format('{} {} {}',
