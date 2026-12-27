@@ -32,11 +32,12 @@ all=(build_log wspr.silver wspr.wsprdaemon_silver wspr.path_geometry solar.silve
 tables=("$@")
 [ ${#tables[@]} -eq 0 ] && tables=("${all[@]}")
 day=${SAMPLE_DAY:-2025-06-01}
-[[ $day =~ ^20[0-9]{2}-[0-9]{2}-[0-9]{2}$ ]] || { echo "SAMPLE_DAY is not a date: '$day'" >&2; exit 2; }
+isday() { [[ $1 =~ ^20[0-9]{2}-[0-9]{2}-[0-9]{2}$ ]] && [ "$(date -u -d "$1" +%F 2>/dev/null)" = "$1" ]; }   # a calendar day
+isday "$day" || { echo "SAMPLE_DAY is not a date: '$day'" >&2; exit 2; }
 read -ra opp_days <<< "${OPP_DAYS:-2022-07-13 2023-01-15 2023-01-16 2024-12-02 2025-06-01}"
 [ ${#opp_days[@]} -gt 0 ] || { echo "OPP_DAYS names no day" >&2; exit 2; }
 for d in "${opp_days[@]}"; do
-  [[ $d =~ ^20[0-9]{2}-[0-9]{2}-[0-9]{2}$ ]] || { echo "OPP_DAYS: not a date: '$d'" >&2; exit 2; }
+  isday "$d" || { echo "OPP_DAYS: not a date: '$d'" >&2; exit 2; }
 done
 ch=(clickhouse-client --host "${CH_HOST:-localhost}" --port "${CH_PORT:-9000}" --user "${CH_USER:-default}")
 out=$(mktemp); cnt=$(mktemp); sql=$(mktemp)

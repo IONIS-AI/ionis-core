@@ -11,19 +11,22 @@
 -- covers it (checked first); which states and reasons it holds is shown.
 
 -- per sample day
--- Preflight: the inputs are there, and the register build covers the whole day for both feeds.
+-- Preflight: the inputs are there, and the register build's intervals tile the whole day for each feed
+-- (start at its start, end at its end, each beginning where the one before ends: no hole, no overlap).
 WITH toDateTime({sample_day:Date}, 'UTC') AS d0, d0 + INTERVAL 1 DAY AS d1,
-     r AS (SELECT feed, state, greatest(start, d0) AS a, least(end, d1) AS b FROM data_mgmt.gap_register
+     r AS (SELECT toString(feed) AS feed, greatest(start, d0) AS a, least(end, d1) AS b FROM data_mgmt.gap_register
            WHERE build_id = {build_id:UInt32} AND feed IN ('wsprdaemon_spots', 'wsprdaemon_noise') AND substream = ''
-             AND start < d1 AND end > d0)
-SELECT 'wspr.opportunity', concat({sample_day:String}, ': register seconds covered (spots, noise); noise rows; spots; evidence rows'),
+             AND start < d1 AND end > d0),
+     f -> (SELECT if(length(x) > 0 AND x[1].1 = d0 AND x[-1].2 = d1
+                     AND arrayAll((p, q) -> p.2 = q.1, arrayPopBack(x), arrayPopFront(x)), 'tiled', 'not tiled')
+           FROM (SELECT arraySort(groupArray((a, b))) AS x FROM r WHERE feed = f)) AS tiled
+SELECT 'wspr.opportunity', concat({sample_day:String}, ': register over the day (spots, noise); noise rows; spots; evidence rows'),
        format('{} {}; {} {} {}',
-         toString((SELECT sumIf(dateDiff('second', a, b), feed = 'wsprdaemon_spots') FROM r)),
-         toString((SELECT sumIf(dateDiff('second', a, b), feed = 'wsprdaemon_noise') FROM r)),
+         tiled('wsprdaemon_spots'), tiled('wsprdaemon_noise'),
          if((SELECT count() FROM wspr.wsprdaemon_noise_silver WHERE toDate(time) = {sample_day:Date}) > 0, 'some', 'none'),
          if((SELECT count() FROM wspr.wsprdaemon_silver WHERE toDate(time) = {sample_day:Date}) > 0, 'some', 'none'),
          if((SELECT count() FROM wspr.transmission_evidence WHERE toDate(cycle) = {sample_day:Date}) > 0, 'some', 'none')),
-       '86400 86400; some some some';
+       'tiled tiled; some some some';
 
 -- What the register holds on the day: cycles with no trial (a gap, or not covered), cycles partial.
 WITH toDateTime({sample_day:Date}, 'UTC') AS d0, d0 + INTERVAL 1 DAY AS d1

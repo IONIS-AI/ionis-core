@@ -271,6 +271,10 @@ def close(a, b):
     return abs(a - b) <= 0.05
 
 
+def ids_of(rows):
+    return {r.get("id", 1): r for r in rows}
+
+
 class WsprDaemon:
     """A WsprDaemon bronze table, one file a day, each with its latest load record."""
 
@@ -348,8 +352,16 @@ class WsprDaemon:
         # the row the build makes with the one the run before made
         if "rows_after" in c:
             out += self.build(tag, f"{db}_p", doc, c, prior=True)
+        # a load that doesn't reconcile, built again against a register that calls the day observed, so
+        # silver's own half of RULE-1 is tested apart from the register's
+        if self.unreconciled(doc, c):
+            out += self.build(tag, f"{db}_o", doc, {**c, "register": "observed"}, pre="obs_")
         out.append(f"SELECT {lit(tag)} AS case_tag, 'done' AS marker FORMAT JSONEachRow;")
         return out
+
+    def unreconciled(self, doc, c):
+        oc = {**c, "register": "observed"}
+        return "register" not in c and any(not self.reconciled(oc, p, rs) for p, rs in self.files(self.final_rows(doc, c)).items())
 
     def register_select(self, tag, db, kind):
         return f"SELECT {lit(tag)} AS case_tag, {lit(kind)} AS kind, * FROM {db}.gap_register FORMAT JSONEachRow;"
@@ -357,7 +369,13 @@ class WsprDaemon:
     def register_state(self, got, feed, start, end):
         """The register's state over [start, end): partial where any of it is, else observed where any
         of it is, else gap; None where no interval covers it."""
-        held = {g["state"] for g in got if g["kind"] == "register" and g["feed"] == feed and g["start"] < end and g["end"] > start}
+        xs = sorted((g for g in got if g["kind"] == "register" and g["feed"] == feed and g["start"] < end and g["end"] > start),
+                    key=lambda g: g["start"])
+        # the intervals must cover the window whole, with no hole: otherwise the register doesn't hold it
+        if not xs or xs[0]["start"] > start or max(g["end"] for g in xs) < end \
+                or any(a["end"] < b["start"] for a, b in zip(xs, xs[1:])):
+            return None
+        held = {g["state"] for g in xs}
         return next((x for x in ("partial", "observed", "gap") if x in held), None)
 
     def check(self, doc, c, got):
@@ -384,6 +402,11 @@ class WsprDaemon:
             if st != "gap":
                 bad.append(f"hour {h}: the register holds {st!r}, expected 'gap'")
         prior = {self.silver_key(g): g for g in got if g["kind"] == "prior_silver"}
+        if self.unreconciled(doc, c):
+            obs = {self.silver_key(g) for g in got if g["kind"] == "obs_silver"}
+            for e in c["expect"]:
+                if "in_silver" in e and (self.key(ids_of(rows)[e["id"]]) in obs) != e["in_silver"]:
+                    bad.append(f"id {e['id']}: in_silver against an observed register = {not e['in_silver']}, expected {e['in_silver']}")
         ids = {r.get("id", 1): r for r in rows}
         for e in c["expect"]:
             row = ids[e["id"]]
@@ -438,8 +461,8 @@ class WsprDaemonSilver(WsprDaemon):
 
     reject_key = silver_key
 
-    def build(self, tag, db, doc, c, prior=False):
-        pre = "prior_" if prior else ""
+    def build(self, tag, db, doc, c, prior=False, pre=None):
+        pre = pre or ("prior_" if prior else "")
         rows, out, first, last = self.setup(db, doc, c, prior)
         out = silver_functions() + out
         out += params(db=db) + build_file("wspr.balloon_list", "ddl.sql")
@@ -475,8 +498,8 @@ class WsprDaemonNoiseSilver(WsprDaemon):
     def reject_key(self, g):
         return (g["time"], g["site"], g["receiver"], g["label"])
 
-    def build(self, tag, db, doc, c, prior=False):
-        pre = "prior_" if prior else ""
+    def build(self, tag, db, doc, c, prior=False, pre=None):
+        pre = pre or ("prior_" if prior else "")
         rows, out, first, last = self.setup(db, doc, c, prior)
         out = silver_functions() + out
         out += params(db=db, src=db, day_from=first, day_to=last, gap_db=db, gap_build=1)
@@ -1111,7 +1134,30 @@ class SolarSilver:
         # The complete key set: every silver row is one of the case's input rows' (a version history keeps
         # rows no expectation names); a row of no input row is a difference
         made = lambda t: self.VERSION_SERIES.get(t) or set(self.SERIES[t].values())
-        claimed = {id(g) for t, row in rows.values() for g in self.mine(t, row, got) if g["series"] in made(t)}
+
+        def source(t, row):   # the source a minute input's rows carry (RULE-3, -4, -5); None: a versioned input's
+            if t == "goes_xrs_1m_bronze":
+                return row["satellite"]
+            if t == "dscovr":
+                f = str(row.get("source_file", ""))
+                return "rtsw-7day" if f == "dscovr-7day" else "rtsw-" + f.split("rtsw-1m/", 1)[-1]
+            return "ncei-dscovr" if t in ("dscovr_m1m_bronze", "dscovr_f1m_bronze") else None
+        claimed = {id(g) for t, row in rows.values() for g in self.mine(t, row, got)
+                   if g["series"] in made(t) and source(t, row) in (None, g["source"])}
+        # Both directions for the minute inputs: each minute an input row gives holds each of its table's
+        # series once (GOES: each series once a minute, whichever satellite it chose), unless an
+        # expectation says the row is not in silver
+        out_ids = {e["id"] for e in c["expect"] if e.get("in_silver") is False}
+        need = set()
+        for rid, (t, row) in rows.items():
+            if t in self.VERSIONED or rid in out_ids:
+                continue
+            m = self.when(row.get("time", row.get("observed_at")))
+            for x in made(t):
+                need.add((x, m, None if t == "goes_xrs_1m_bronze" else source(t, row)))
+        have = Counter((g["series"], self.when(g["observed_at"]), None if g["series"].startswith("xrs") else g["source"]) for g in got)
+        bad += [f"no {x[0]} row at {x[1]} from {x[2] or 'GOES'}" for x in sorted(need, key=str) if have[x] == 0]
+        bad += [f"{x[0]} at {x[1]} from {x[2] or 'GOES'}: {have[x]} rows" for x in sorted(need, key=str) if have[x] > 1]
         k = lambda g: (g["series"], g["observed_at"], g["source"], g.get("julian"), g.get("carrington"), g.get("copy_order"))
         bad += [f"key {x}: {n} rows" for x, n in Counter(k(g) for g in got).items() if n > 1]
         bad += [f"a row of no input row: {g['series']} {g['observed_at']} {g['source']} {g['value']!r}"
@@ -1402,7 +1448,10 @@ class ReceiverHealth:
         named = {r["id"]: {**doc["base_noise"], **r} for r in c["rows"]}
         # The complete key set: one row per noise key (cycle, receiver-segment) of the days built, no other
         # (an even-minute row is its cycle's; an odd-minute row overlaps the cycles either side)
-        days = {str(e["cycle"])[:10] for e in c["expect"]}
+        # the days the query was run for: the first to the last expectation's, inclusive
+        span = sorted(str(e["cycle"])[:10] for e in c["expect"])
+        lo, hi = datetime.fromisoformat(span[0]), datetime.fromisoformat(span[-1])
+        days = {(lo + timedelta(days=i)).strftime("%Y-%m-%d") for i in range((hi - lo).days + 1)}
         want = set()
         for r in c["rows"]:
             if (r.get("kind") or {"n": "noise", "s": "spot"}[str(r["id"])[0]]) == "noise":
