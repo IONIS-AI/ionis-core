@@ -11,7 +11,7 @@ inputs per WsprDaemon receiver-segment and cycle: both noise measures and the ov
 noise rows overlapping the cycle (RULE-1), and the receiver's valid decodes on any band within 24 h
 either side and in the hour before, with their median dt (RULE-2). Raw inputs only: the floor, the
 censoring near it, DC4's limits and the flat-floor detector are fitted in the folds (M2), never silver's
-(G3ZIL's noise rules). The query is `scripts/silver/wspr.receiver_health/receiver_health.sql`; 14 cases.
+(G3ZIL's noise rules). The query is `scripts/silver/wspr.receiver_health/receiver_health.sql`; 22 cases.
 
 wspr.opportunity's query written (D5): `scripts/silver/wspr.opportunity/opportunity.sql`, for a day
 range and a register build, which the extract (E2) runs. **Minor:** RULE-5 adds rx_device (station.device),

@@ -127,6 +127,25 @@ scripts/bronze-checks/run.sh                                   # all five
 Each check prints `PASS`, `DIFF` (the table holds something the spec does not account for: a finding)
 or `REGISTER` (a figure the spec records without a single value to compare). They run from a checkout and are not packaged.
 
+## Silver checks
+
+[`scripts/silver-checks/production/`](scripts/silver-checks/production/) re-proves each built silver
+table's reconciliation from its spec on production, read-only, in the bronze checks' format: every
+bronze row in silver or one rule's rejects, by id or key, on every day a build names (wspr.silver and
+the WsprDaemon tables); the link one row per WsprDaemon row; every pair of squares once in
+path_geometry; solar.silver against its versions tables; transmission_evidence's keys every month and
+its whole (key, receiver, source) set on a sample day; the trials and receiver-health queries on a
+sample day. A skipped, empty or stale input is a `DIFF` too: every step published, each after what it
+reads, and silver within a day of bronze. Rebuild a stale step (`scripts/silver/build_production.sh`)
+and run again before reading a `DIFF` as a defect. Rejects per rule per day over five times their
+28-day median, in the newest 90 days, are a `REGISTER`: a new source defect to look at, not a silver one.
+
+```bash
+make silver-check                                            # all of them (about 10 min)
+make silver-check TABLES="wspr.silver solar.silver"          # named ones
+SAMPLE_DAY=2025-06-01 scripts/silver-checks/production/run.sh   # the sample day (the default)
+```
+
 ## Installation
 
 ### From COPR (Recommended)
