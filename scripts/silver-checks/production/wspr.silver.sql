@@ -3,20 +3,27 @@
 -- (count and a sum of the ids' hashes per day, both ways). Format: see run.sh. A day that differs is
 -- one bronze changed on after the build (the settling window: rebuild the year) or a defect.
 WITH built AS
-    (SELECT year, toDate(extract(n, 'days ([0-9-]+)\\.\\.')) AS f, toDate(extract(n, '\\.\\.([0-9-]+)')) AS t
-     FROM (SELECT year, argMax(note, at) AS n FROM data_mgmt.silver_build_log WHERE step = 'year' AND status = 'published' GROUP BY year)),
-    (SELECT groupArray((f, t)) FROM built) AS ranges,
+    (SELECT year, toDate(extract(n, 'days ([0-9-]+)\\.\\.')) AS f, toDate(extract(n, '\\.\\.([0-9-]+)')) AS t, toDate(a) AS at
+     FROM (SELECT year, argMax(note, at) AS n, max(at) AS a FROM data_mgmt.silver_build_log WHERE step = 'year' AND status = 'published' GROUP BY year)),
+    (SELECT groupArray((f, t, at)) FROM built) AS ranges,
     d -> arrayExists(r -> d BETWEEN r.1 AND r.2, ranges) AS in_built,
+    -- a day inside wspr.live's settling window (93 days, its re-count) when its year was built
+    d -> arrayExists(r -> d BETWEEN r.1 AND r.2 AND d >= r.3 - 93, ranges) AS settling,
     s AS (SELECT d, sum(c) AS c, sum(h) AS h FROM (
             SELECT toDate(timestamp) AS d, count() AS c, sum(cityHash64(spot_id)) AS h FROM wspr.silver GROUP BY d
             UNION ALL SELECT toDate(timestamp), count(), sum(cityHash64(spot_id)) FROM wspr.silver_rejects GROUP BY 1) GROUP BY d),
-    b AS (SELECT toDate(timestamp) AS d, count() AS c, sum(cityHash64(id)) AS h FROM wspr.bronze GROUP BY d)
+    b AS (SELECT toDate(timestamp) AS d, count() AS c, sum(cityHash64(id)) AS h FROM wspr.bronze GROUP BY d),
+    x AS (SELECT arraySort(groupArrayIf(d, in_built(d) AND (s.c IS NULL OR b.c IS NULL OR s.c != b.c OR s.h != b.h))) AS days
+          FROM b FULL JOIN s USING d SETTINGS join_use_nulls = 1)
+-- The DIFF names its reason when every day is one bronze settled on after the build, inside the
+-- sealed period (after 2025-11-15): expected until the year's final rebuild with a new registry
+-- version, which the sealed scoring needs anyway. It stays a DIFF (M10).
 SELECT 'wspr.silver', 'built days whose silver + rejects differ from bronze, by id (first 20)',
-       if(countIf(in_built(d) AND (s.c IS NULL OR b.c IS NULL OR s.c != b.c OR s.h != b.h)) = 0, 'none',
-          concat(toString(countIf(in_built(d) AND (s.c IS NULL OR b.c IS NULL OR s.c != b.c OR s.h != b.h))), ': ',
-                 arrayStringConcat(arraySlice(arraySort(groupArrayIf(toString(d), in_built(d) AND (s.c IS NULL OR b.c IS NULL OR s.c != b.c OR s.h != b.h))), 1, 20), ','))), 'none'
-FROM b FULL JOIN s USING d
-SETTINGS join_use_nulls = 1;
+       if(empty(days), 'none',
+          concat(toString(length(days)), ': ', arrayStringConcat(arrayMap(d -> toString(d), arraySlice(days, 1, 20)), ','),
+                 if(arrayAll(d -> d > '2025-11-15' AND settling(d), days),
+                    ' (bronze settled after the build; inside the sealed period: expected until the final rebuild and registry v2)', ''))), 'none'
+FROM x;
 
 -- Silver rows on a day no build names (a stray partition).
 WITH built AS

@@ -54,8 +54,11 @@ FROM (SELECT arrayFilter(x -> x != '', [
         if((SELECT count() FROM data_mgmt.gap_register) = 0, 'data_mgmt.gap_register', ''),
         if((SELECT count() FROM solar.silver) = 0, 'solar.silver', '')]) AS e);
 
--- 5. Freshness (wspr.silver's spec): silver's newest spot within a day of bronze's.
+-- 5. Freshness (wspr.silver's spec): silver's newest spot within a day of bronze's. A rebuild of the
+--    current year clears its codes until the registry's next version, so it is held while the year is
+--    inside the sealed period; the DIFF says so, and stays a DIFF (M10).
 SELECT 'build_log', 'wspr.silver newest day; wspr.bronze newest day (within a day)',
-       format('{} {}', toString(s), if(dateDiff('day', s, b) <= 1, 'within a day', toString(b))),
+       format('{} {}', toString(s), if(dateDiff('day', s, b) <= 1, 'within a day',
+              concat(toString(b), if(s > '2025-11-15', ' (the current year, inside the sealed period, is held: rebuilding it clears its codes until registry v2; expected until the final rebuild)', '')))),
        format('{} within a day', toString(s))
 FROM (SELECT (SELECT toDate(max(timestamp)) FROM wspr.silver) AS s, (SELECT toDate(max(timestamp)) FROM wspr.bronze) AS b);
