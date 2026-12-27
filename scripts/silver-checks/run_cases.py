@@ -1253,9 +1253,9 @@ class ReceiverHealth:
     one, with the columns given; floats within 1e-6, since dt is stored as Float32."""
     table = "wspr.receiver_health"
     TYPES = [("cycle", "DateTime('UTC')"), ("rx_sign", "String"), ("rx_id", "String"), ("band", "Int32"),
-             ("segment", "Enum8('main' = 1, 'eu' = 2)"), ("noise_rows", "UInt8"), ("rms_level", "Nullable(Float64)"),
-             ("c2_level", "Nullable(Float64)"), ("ov", "Nullable(UInt32)"), ("decodes_24h", "UInt32"),
-             ("dt_recent_n", "UInt32"), ("dt_recent_median", "Nullable(Float64)")]
+             ("segment", "Enum8('main' = 1, 'eu' = 2)"), ("square", "String"), ("noise_rows", "UInt8"),
+             ("rms_level", "Nullable(Float64)"), ("c2_level", "Nullable(Float64)"), ("ov", "Nullable(UInt32)"),
+             ("decodes_24h", "Nullable(UInt32)"), ("dt_recent_n", "Nullable(UInt32)"), ("dt_recent_median", "Nullable(Float64)")]
 
     @staticmethod
     def cycle(t):
@@ -1271,11 +1271,11 @@ class ReceiverHealth:
             t = str(r["time"])
             if kind == "noise":
                 out.append(insert(db, "wsprdaemon_noise_silver", {"time": t, "cycle": self.cycle(t), "rx_sign": r["rx_sign"],
-                    "rx_id": r["rx_id"], "band": r["band"], "segment": r["segment"], "rms_level": r["rms_level"],
+                    "rx_id": r["rx_id"], "rx_grid": r["rx_grid"], "band": r["band"], "segment": r["segment"], "rms_level": r["rms_level"],
                     "c2_level": r["c2_level"], "ov": r["ov"], "off_grid": datetime.fromisoformat(t).minute % 2 == 1}))
             else:
                 out.append(insert(db, "wsprdaemon_silver", {"spot_id": i + 1, "time": t, "cycle": self.cycle(t), "rx_sign": r["rx_sign"],
-                    "rx_id": r["rx_id"], "tx_sign": r["tx_call"], "tx_call": r["tx_call"], "wd_band": 0, "band": r["band"],
+                    "rx_id": r["rx_id"], "rx_grid": r["rx_grid"], "tx_sign": r["tx_call"], "tx_call": r["tx_call"], "wd_band": 0, "band": r["band"],
                     "segment": r["segment"], "mode": r["mode"], "frequency_hz": r["frequency_hz"], "snr": r["snr"], "dt": r["dt"]}))
         days = sorted({str(e["cycle"])[:10] for e in c["expect"]})
         out += params(wd_db=db, day_from=days[0], day_to=days[-1])
