@@ -9,9 +9,12 @@
 -- overlaps 12:02 and 12:04); the levels are the mean of the rows' non-NULL values, ov the largest.
 -- RULE-2: the device's (rx_sign, rx_id at the cycle's square) accepted spots, any band: decodes_24h in [cycle - 24 h,
 -- cycle + 24 h), dt_recent_n and dt_recent_median in [cycle - 1 h, cycle).
+-- RULE-3: nothing is read outside the split, the UTC days split_from to split_to that hold day_from to
+-- day_to: a window reaching past it is NULL, never counted from what it can see.
 WITH
     {day_from:Date} AS d0, {day_to:Date} AS d1,
     toDateTime(d0, 'UTC') AS t0, toDateTime(d1, 'UTC') + INTERVAL 1 DAY AS t1,
+    toDateTime({split_from:Date}, 'UTC') AS s0, toDateTime({split_to:Date}, 'UTC') + INTERVAL 1 DAY AS s1,
     cycles AS
     (
         SELECT rx_sign, rx_id, band, segment, c AS cycle, toUInt8(count()) AS noise_rows,
@@ -23,7 +26,9 @@ WITH
                    toString(ifNull(rx_grid, '')) AS sq, toNullable(toFloat64(rms_level)) AS rms, toNullable(toFloat64(c2_level)) AS c2, ov AS o,
                    arrayJoin(if(toMinute(time) % 2 = 0, [time], [time - 60, time + 60])) AS c
             FROM {wd_db:Identifier}.wsprdaemon_noise_silver
-            WHERE time >= t0 - 60 AND time < t1 + 60
+            WHERE time >= t0 - 60 AND time < t1 + 60 AND time >= s0 AND time < s1
+              AND throwIf({day_from:Date} < {split_from:Date} OR {day_to:Date} > {split_to:Date} OR {day_from:Date} > {day_to:Date},
+                          'day_from to day_to must lie inside the split') = 0
         )
         WHERE c >= t0 AND c < t1
         GROUP BY rx_sign, rx_id, band, segment, c
@@ -38,12 +43,13 @@ WITH
         SELECT toString(rx_sign), toString(rx_id), toString(rx_grid), 0, '', time, 0, NULL, NULL, NULL,
                toUInt32(time), toUInt8(1), toNullable(toFloat64(dt))
         FROM {wd_db:Identifier}.wsprdaemon_silver
-        WHERE time >= t0 - INTERVAL 1 DAY AND time < t1 + INTERVAL 1 DAY
+        WHERE time >= t0 - INTERVAL 1 DAY AND time < t1 + INTERVAL 1 DAY AND time >= s0 AND time < s1
     )
 SELECT cycle, CAST(rx_sign, 'String') AS rx_sign, CAST(rx_id, 'String') AS rx_id, band,
        CAST(segment, 'Enum8(\'main\' = 1, \'eu\' = 2)') AS segment, square, noise_rows, rms_level, c2_level, ov,
-       if(square = '', NULL, toUInt32(d24)) AS decodes_24h, if(square = '', NULL, toUInt32(n1h)) AS dt_recent_n,
-       if(square = '' OR n1h = 0, NULL, med) AS dt_recent_median
+       if(square = '' OR cycle - INTERVAL 1 DAY < s0 OR cycle + INTERVAL 1 DAY > s1, NULL, toUInt32(d24)) AS decodes_24h,
+       if(square = '' OR cycle - INTERVAL 1 HOUR < s0, NULL, toUInt32(n1h)) AS dt_recent_n,
+       if(square = '' OR cycle - INTERVAL 1 HOUR < s0 OR n1h = 0, NULL, med) AS dt_recent_median
 FROM
 (
     SELECT *,

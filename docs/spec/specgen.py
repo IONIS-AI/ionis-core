@@ -135,9 +135,11 @@ def problems(spec, path, version):
 
 
 def defect_ids(specs):
-    """Every defect a silver rule may cover, as 'table ID': those of active bronze and silver tables."""
-    return {f"{s['table']} {d['id']}" for s in specs if s.get("layer") in ("bronze", "silver") and s.get("status") == "active"
-            for kind in ("ours", "source") for d in (s.get("defects") or {}).get(kind) or [] if "id" in d}
+    """Every defect a silver rule may cover, as 'table ID': those of active bronze and silver tables, and a
+    planned silver table's own (OURS), which its rules are what fixes."""
+    return {f"{s['table']} {d['id']}" for s in specs if s.get("layer") in ("bronze", "silver")
+            for kind in ("ours", "source") if s.get("status") == "active" or (s.get("status") == "planned" and kind == "ours")
+            for d in (s.get("defects") or {}).get(kind) or [] if "id" in d}
 
 
 def live_rules(spec):

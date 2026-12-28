@@ -6,6 +6,16 @@ rule changes.
 
 ## Unreleased
 
+The trial queries' physics (D15). **Minor:** wspr.opportunity and wspr.receiver_health read nothing
+outside a split (split_from, split_to; opportunity RULE-7, receiver_health RULE-3): a receiver-health
+window reaching past it is NULL, and every case is run again with the rows outside its split removed,
+which must change nothing. Opportunity's crowding and rx_generation leave out the target's own decodes of
+the transmitter and are per device, the receiver at its square (RULE-4, RULE-5), so they no longer differ
+between a decoded and a missed trial. tx_code, and the new tx_grid and tx_power_dbm, come from other
+receivers' decodes on the whole transmission key (RULE-6), and the new rx_grid gives the receiver's square,
+so an unheard pair has its geometry (a known answer in geometry.cases.yaml). Three OURS defects record
+what the audit found.
+
 The silver runner and the gap register (D15). **Patch:** data_mgmt.gap_register states what it certifies:
 the three WSPR feeds, the only ones silver and the trials read; rbn, pskr and dscovr (RULE-4 to -8) are
 specified and not built, and their cases are listed as outside the certified feeds. Its build record now

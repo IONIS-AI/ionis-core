@@ -13,7 +13,7 @@ summary: >-
   decodes in the hour before. Raw inputs only: DC4's limits, the noise floor, the censoring near it
   and the flat-floor detector are fitted by the run inside its folds (M2), never here, and noise is
   never added to an SNR. A stated, deterministic query over tested silver inputs, never a stored
-  table: E2 runs scripts/silver/wspr.receiver_health/receiver_health.sql for a day range and joins
+  table: E2 runs scripts/silver/wspr.receiver_health/receiver_health.sql for a day range inside a split and joins
   it to the trials by receiver, band, segment and cycle.
 
 derived_from:
@@ -23,7 +23,7 @@ derived_from:
 writer:
   target: "none: a query, materialised by the extract (E2) for the receivers a run selects"
   today:
-    - {program: "scripts/silver/wspr.receiver_health/receiver_health.sql, a query of its day range (day_from, day_to) that E2 runs", repo: IONIS-AI/ionis-core, input: "the inputs' database as a parameter", scheduled: false}
+    - {program: "scripts/silver/wspr.receiver_health/receiver_health.sql, a query of its day range and the split holding it (day_from, day_to, split_from, split_to) that E2 runs", repo: IONIS-AI/ionis-core, input: "the inputs' database as a parameter", scheduled: false}
 
 consumers:
   - {name: IONIS model training (V28), use: "Tier A receiver health (DC4, E2): overload, cross-band decodes, clock offset, the flat-floor series and the two noise measures, joined to wspr.opportunity's trials; the limits fitted in M2"}
@@ -46,12 +46,13 @@ columns:
   rms_level: {type: "Nullable(Float64)", unit: dB, meaning: "the receiver's RMS noise level, the mean of the overlapping rows' (RULE-1)", values: "as wspr.wsprdaemon_noise_silver", empty_means: "no overlapping row measured it"}
   c2_level: {type: "Nullable(Float64)", unit: dB, meaning: "the receiver's C2 (FFT) noise level, the mean of the overlapping rows' (RULE-1)", values: "as wspr.wsprdaemon_noise_silver", empty_means: "no overlapping row measured it"}
   ov: {type: "Nullable(UInt32)", meaning: "the ADC overload count, the largest of the overlapping rows' (RULE-1)", values: "0 and up", empty_means: "not reported, or unknown (wspr.wsprdaemon_noise_silver RULE-6)"}
-  decodes_24h: {type: "Nullable(UInt32)", meaning: "the device's accepted spots on any band and segment from 24 h before the cycle to 24 h after (RULE-2)", values: "0 and up", empty_means: "no square, so no device (explicit missing)"}
-  dt_recent_n: {type: "Nullable(UInt32)", meaning: "the device's accepted spots on any band in the hour before the cycle (RULE-2)", values: "0 and up", empty_means: "no square, so no device (explicit missing)"}
-  dt_recent_median: {type: "Nullable(Float64)", unit: s, meaning: "the median dt of those spots (RULE-2)", values: "as wspr.wsprdaemon_silver dt", empty_means: "no spot in the hour before, or no square"}
+  decodes_24h: {type: "Nullable(UInt32)", meaning: "the device's accepted spots on any band and segment from 24 h before the cycle to 24 h after (RULE-2)", values: "0 and up", empty_means: "no square, so no device, or the window reaches outside the split (RULE-3): explicit missing"}
+  dt_recent_n: {type: "Nullable(UInt32)", meaning: "the device's accepted spots on any band in the hour before the cycle (RULE-2)", values: "0 and up", empty_means: "no square, so no device, or the hour starts before the split (RULE-3): explicit missing"}
+  dt_recent_median: {type: "Nullable(Float64)", unit: s, meaning: "the median dt of those spots (RULE-2)", values: "as wspr.wsprdaemon_silver dt", empty_means: "no spot in the hour before, or no square, or the hour starts before the split"}
 
 defects:
-  ours: []
+  ours:
+    - {id: OURS-1, title: a day's window could cross a split, detail: "decodes_24h read every spot a day either side and dt_recent the hour before, with no split to stop them, so a cycle near a boundary depended on the next split: a training cycle on May 31 on June's spots (D15 audit, 2026-12-27)", fix: "RULE-3: split_from and split_to; a window reaching outside is NULL"}
   source: []
 
 rules:
@@ -85,6 +86,22 @@ rules:
       their dt, NULL where there are none. The counts are raw; DC4's tests and its ±1 s limit are the
       run's (M2)
     test: "fixtures: a spot 24 h before the cycle counts; one 24 h after does not; a spot on another band counts; another rx_id at the site does not; the same receiver at another square does not; no one square gives NULL counts; two spots in the hour, dt 0.2 and 0.6, give n 2 and median 0.4; a spot at the cycle itself is not recent and one 1 h before is; none gives 0, 0 and NULL"
+    status: settled
+
+  - id: RULE-3
+    title: nothing read outside the split
+    covers: [wspr.receiver_health OURS-1]
+    output: column
+    sets: [decodes_24h, dt_recent_n, dt_recent_median]
+    detail: >-
+      The query runs for days inside a split (split_from to split_to, UTC days, given by the run's
+      protocol: docs/spec/VALIDATION.md) and reads no row outside it, so no row depends on what lies
+      past the split's ends: a training cycle can't see the hold-out, nor a hold-out cycle the sealed
+      set. A window that reaches outside is NULL, an explicit missing, never counted from the part it
+      can see: decodes_24h where [cycle - 24 h, cycle + 24 h) leaves the split, dt_recent_n and
+      dt_recent_median where the hour before starts before it. day_from to day_to outside the split
+      stops the query
+    test: "fixtures: every case run again with the rows outside its split removed gives the same rows; a 24 h window into June is NULL for a May split, so June cannot change May; a window inside the split counts; the hour before the split's start is NULL"
     status: settled
 
 freshness: {expected_lag: "a query: as current as its inputs", check: "none: E2 records the silver builds it read"}

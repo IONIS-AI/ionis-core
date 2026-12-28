@@ -72,12 +72,14 @@ for t in "${tables[@]}"; do
   days=("$day"); [ "$t" = wspr.opportunity ] && days=("${opp_days[@]}")
   [ "$t" = wspr.transmission_evidence ] && [ "$day" != 2022-07-13 ] && days=("$day" 2022-07-13)
   : > "$out"
+  # the split the trial queries may read (wspr.opportunity RULE-7, wspr.receiver_health RULE-3): the whole
+  # history, since a check reconciles a query with silver, never a model's protocol
   for d in "${days[@]}"; do
     # after the first day, only the per-day part (from a line "-- per sample day"), never the whole-table checks again
     [ "$d" = "${days[0]}" ] || { sed -n '/^-- per sample day/,$p' "$sql" > "$sql.day"; mv "$sql.day" "$sql"; }
     "${ch[@]}" --readonly 2 --max_threads 8 --max_bytes_before_external_group_by 2000000000 --max_bytes_before_external_sort 2000000000 --join_use_nulls 0 \
       --multiquery --format TSV --param_sample_day "$d" --param_build_id "$build" \
-      --param_day_from "$d" --param_day_to "$d" --param_wd_db wspr --param_ev_db wspr --param_silver_db wspr \
+      --param_day_from "$d" --param_day_to "$d" --param_split_from 2008-01-01 --param_split_to 2099-12-31 --param_wd_db wspr --param_ev_db wspr --param_silver_db wspr \
       --param_link_db wspr --param_station_db station --param_dm_db data_mgmt --param_src solar \
       --queries-file "$sql" >> "$out" \
       || { echo "$t: a check failed to run; nothing above is complete" >&2; exit 2; }
