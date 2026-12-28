@@ -140,6 +140,13 @@ def defect_ids(specs):
             for kind in ("ours", "source") for d in (s.get("defects") or {}).get(kind) or [] if "id" in d}
 
 
+def own_planned(spec):
+    """A planned silver table's own defects (OURS), which only its own rules may cover: they are what fixes them."""
+    if spec.get("layer") != "silver" or spec.get("status") != "planned":
+        return set()
+    return {f"{spec['table']} {d['id']}" for d in (spec.get("defects") or {}).get("ours") or [] if "id" in d}
+
+
 def live_rules(spec):
     """A retired silver table's rules cover nothing; a planned one's do (they are what gets built)."""
     return spec.get("rules") or [] if spec.get("status") in ("active", "planned") else []
@@ -154,7 +161,7 @@ def dangling(specs):
     for s in specs:
         for r in live_rules(s):
             for c in r.get("covers") or []:
-                if c not in known:
+                if c not in known and c not in own_planned(s):
                     out.append(f"{s['table']}.yaml: rule {r.get('id')} covers {c}, which no active bronze or silver spec defines")
                 elif c in exempt:
                     out.append(f"{s['table']}.yaml: rule {r.get('id')} covers {c}, which says no silver rule is needed")

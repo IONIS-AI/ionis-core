@@ -1269,6 +1269,42 @@ class TransmissionEvidence:
         return bad
 
 
+# --- the split boundary (wspr.opportunity RULE-7, wspr.receiver_health RULE-3) ------------------------------
+# A case's `split` is [split_from, split_to], the UTC days the query may read; without one, its year. The
+# query is run twice: over the case's rows, then over a copy holding only the rows inside the split.
+# The two must be equal by key and value, so no row outside the split can change one inside it.
+SPLIT_TIME = {"wsprdaemon_noise_silver": "time", "wsprdaemon_silver": "time", "wsprdaemon_silver_rejects": "time",
+              "silver": "timestamp", "transmission_evidence": "cycle", "wsprdaemon_link": "time"}
+
+
+def split_of(c, first_day):
+    s = c.get("split") or [first_day[:4] + "-01-01", first_day[:4] + "-12-31"]
+    return str(s[0]), str(s[1])
+
+
+def split_twin(db, out_table, body, tables, split):
+    """Statements that copy db's input tables into db_in (rows inside the split only), run body there
+    and count the rows the two results do not share."""
+    d2 = db + "_in"
+    lo, hi = f"toDateTime({lit(split[0])}, 'UTC')", f"toDateTime({lit(split[1])}, 'UTC') + INTERVAL 1 DAY"
+    out = [f"CREATE DATABASE {d2};"]
+    for t in tables:
+        out.append(f"CREATE TABLE {d2}.{t} AS {db}.{t};")
+        col = SPLIT_TIME.get(t)
+        cut = f" WHERE {col} >= {lo} AND {col} < {hi}" if col else ""
+        out.append(f"INSERT INTO {d2}.{t} SELECT * FROM {db}.{t}{cut};")
+    out.append(f"CREATE TABLE {d2}.{out_table} ENGINE = Memory AS {body.replace(db + '.', d2 + '.')};")
+    return out, (f"SELECT count() FROM ((SELECT * FROM {db}.{out_table} EXCEPT SELECT * FROM {d2}.{out_table}) "
+                 f"UNION ALL (SELECT * FROM {d2}.{out_table} EXCEPT SELECT * FROM {db}.{out_table}))")
+
+
+def split_bad(got):
+    m = [g for g in got if g.get("marker") == "split"]
+    if not m:
+        return ["the split twin did not run"]
+    return [] if int(m[0]["n"]) == 0 else [f"{m[0]['n']} rows change when the rows outside the split are removed"]
+
+
 # --- wspr.opportunity ----------------------------------------------------------------------------------
 class Opportunity:
     """wspr.opportunity's query over rows of its inputs, by `kind`: noise, evidence, spot (accepted),
@@ -1299,7 +1335,7 @@ class Opportunity:
         rows = self.rows(doc, c)
         out = silver_functions() + [f"CREATE DATABASE {db};"] + params(db=db)
         for f in ("wspr.wsprdaemon_noise_silver", "wspr.wsprdaemon_silver", "wspr.silver", "wspr.transmission_evidence",
-                  "data_mgmt.gap_register", "station.site"):
+                  "data_mgmt.gap_register", "station.site", "wspr.wsprdaemon_link"):
             out += build_file(f, "ddl.sql")
         times = []
         for r in rows.values():
@@ -1321,14 +1357,19 @@ class Opportunity:
                                            "segment": r["segment"], "mode": r["mode"], "mode_ambiguous": r.get("mode_ambiguous", False)}
                 if k == "spot":
                     out.append(insert(db, "wsprdaemon_silver", {**key, "frequency_hz": r["frequency_hz"], "snr": r["snr"],
-                                                                "decoder_generation": r.get("decoder_generation", "unknown")}))
+                                                                "decoder_generation": r.get("decoder_generation", "unknown"),
+                                                                **{f: r[f] for f in ("rx_grid", "tx_grid", "power_dbm", "tx_hashed") if f in r}}))
                 else:
                     out.append(insert(db, "wsprdaemon_silver_rejects", {**key, "rule": "RULE-4", "defect": "case"}))
             elif k == "wsprnet":
-                t = str(r["time"])
-                out.append(insert(db, "silver", {"spot_id": int.from_bytes(str(r["id"]).encode(), "big") % 10**9, "timestamp": t, "cycle": self.cycle(t),
-                    "tx_call": r["tx_call"], "rx_call": r["rx_call"], "band": r["band"], "tx_code": r["tx_code"],
-                    "in_reporting_view": True}))
+                t = str(r["time"]); sid = int.from_bytes(str(r["id"]).encode(), "big") % 10**9
+                if "link" in r:   # wspr.wsprdaemon_link selects this decode for the named WsprDaemon spot
+                    w = rows[r["link"]]
+                    out.append(insert(db, "wsprdaemon_link", {"time": str(w["time"]), "rx_sign": w["rx_sign"], "rx_id": w["rx_id"],
+                        "tx_sign": w["tx_call"], "wd_band": 0, "link": "selected", "spot_id": sid, "link_by_rule": True}))
+                out.append(insert(db, "silver", {"spot_id": sid, "timestamp": t, "cycle": self.cycle(t),
+                    "tx_call": r["tx_call"], "rx_call": r["rx_call"], "band": r["band"], "tx_code": r.get("tx_code"),
+                    "in_reporting_view": True, **{f: r[f] for f in ("tx_grid", "power_dbm", "mode", "frequency_hz") if f in r}}))
             elif k == "device":
                 out.append(insert(db, "device", {"registry_version": 1, "device_id": r["device_id"], "site_id": r["device_id"],
                     "rx_sign": r["rx_sign"], "rx_id": r["rx_id"], "status": "active"}))
@@ -1344,13 +1385,21 @@ class Opportunity:
             end = str(c["end_of_spots"]) if feed == "wsprdaemon_spots" and "end_of_spots" in c else hi
             out.append(insert(db, "gap_register", {"build_id": 1, "feed": feed, "substream": "", "start": lo, "end": end,
                 "state": "observed", "precision": "minute", "time_basis": "spot time", "reason": "case", "evidence": ""}))
-        out += params(wd_db=db, ev_db=db, silver_db=db, station_db=db, dm_db=db, build_id=1,
-                      day_from=min(times)[:10], day_to=max(times)[:10])
+        split = split_of(c, min(times)[:10])
+        out += params(wd_db=db, ev_db=db, silver_db=db, link_db=db, station_db=db, dm_db=db, build_id=1,
+                      day_from=c.get("day_from", min(times)[:10]), day_to=c.get("day_to", max(times)[:10]),
+                      split_from=split[0], split_to=split[1])
         q = build_file(self.table, "opportunity.sql")
         assert len(q) == 1
         body, sep, settings = q[0].rstrip(";").rpartition("SETTINGS")
         out.append(f"CREATE TABLE {db}.opportunity ENGINE = Memory AS {body} SETTINGS {settings};")
         out.append(f"SELECT {lit(tag)} AS case_tag, * FROM {db}.opportunity FORMAT JSONEachRow;")
+        twin, diff = split_twin(db, "opportunity", body + " SETTINGS " + settings,
+                                ["wsprdaemon_noise_silver", "wsprdaemon_silver", "wsprdaemon_silver_rejects", "silver",
+                                 "transmission_evidence", "gap_register", "site", "device", "wsprdaemon_link"], split)
+        out += params(wd_db=db + "_in", ev_db=db + "_in", silver_db=db + "_in", link_db=db + "_in", station_db=db + "_in",
+                      dm_db=db + "_in") + twin
+        out.append(f"SELECT {lit(tag)} AS case_tag, 'split' AS marker, ({diff}) AS n FORMAT JSONEachRow;")
         out.append(f"SELECT {lit(tag)} AS case_tag, 'schema' AS marker, groupArray((name, type)) AS columns FROM "
                    f"(SELECT name, type FROM system.columns WHERE database = {lit(db)} AND table = 'opportunity' ORDER BY position) "
                    f"FORMAT JSONEachRow;")
@@ -1358,14 +1407,14 @@ class Opportunity:
         return out
 
     TYPES = [("cycle", "DateTime('UTC')"), ("rx_sign", "String"), ("rx_id", "String"), ("rx_device", "Nullable(UInt32)"),
-             ("band", "Int32"), ("segment", "Enum8('main' = 1, 'eu' = 2)"), ("tx_call", "String"), ("tx_code", "Nullable(UInt32)"),
-             ("mode", "Enum8('WSPR-2' = 1, 'FST4W-120' = 2)"),
+             ("rx_grid", "Nullable(String)"), ("band", "Int32"), ("segment", "Enum8('main' = 1, 'eu' = 2)"), ("tx_call", "String"), ("tx_code", "Nullable(UInt32)"),
+             ("tx_grid", "Nullable(String)"), ("tx_power_dbm", "Nullable(Int8)"), ("mode", "Enum8('WSPR-2' = 1, 'FST4W-120' = 2)"),
              ("state", "Enum8('decoded' = 1, 'not_decoded' = 2, 'unknown' = 3)"), ("unknown_reason", "LowCardinality(String)"),
              ("snr", "Nullable(Int8)"), ("evidence_receivers", "UInt16"), ("crowding", "UInt16"),
              ("rx_generation", "LowCardinality(String)")]
 
     def check(self, doc, c, got):
-        bad, rows = [], self.rows(doc, c)
+        bad, rows = split_bad(got), self.rows(doc, c)
         schema = [g for g in got if g.get("marker") == "schema"]
         got = [g for g in got if "marker" not in g]
         cols = [tuple(x) for x in schema[0]["columns"]] if schema else []
@@ -1439,11 +1488,15 @@ class ReceiverHealth:
                     "rx_id": r["rx_id"], "rx_grid": r["rx_grid"], "tx_sign": r["tx_call"], "tx_call": r["tx_call"], "wd_band": 0, "band": r["band"],
                     "segment": r["segment"], "mode": r["mode"], "frequency_hz": r["frequency_hz"], "snr": r["snr"], "dt": r["dt"]}))
         days = sorted({str(e["cycle"])[:10] for e in c["expect"]})
-        out += params(wd_db=db, day_from=days[0], day_to=days[-1])
+        split = split_of(c, days[0])
+        out += params(wd_db=db, day_from=days[0], day_to=days[-1], split_from=split[0], split_to=split[1])
         q = build_file(self.table, "receiver_health.sql")
         assert len(q) == 1
         out.append(f"CREATE TABLE {db}.receiver_health ENGINE = Memory AS {q[0].rstrip(';')};")
         out.append(f"SELECT {lit(tag)} AS case_tag, * FROM {db}.receiver_health FORMAT JSONEachRow;")
+        twin, diff = split_twin(db, "receiver_health", q[0].rstrip(";"), ["wsprdaemon_noise_silver", "wsprdaemon_silver"], split)
+        out += params(wd_db=db + "_in") + twin
+        out.append(f"SELECT {lit(tag)} AS case_tag, 'split' AS marker, ({diff}) AS n FORMAT JSONEachRow;")
         out.append(f"SELECT {lit(tag)} AS case_tag, 'schema' AS marker, groupArray((name, type)) AS columns FROM "
                    f"(SELECT name, type FROM system.columns WHERE database = {lit(db)} AND table = 'receiver_health' ORDER BY position) "
                    f"FORMAT JSONEachRow;")
@@ -1451,7 +1504,7 @@ class ReceiverHealth:
         return out
 
     def check(self, doc, c, got):
-        bad = []
+        bad = split_bad(got)
         schema = [g for g in got if g.get("marker") == "schema"]
         got = [g for g in got if "marker" not in g]
         cols = [tuple(x) for x in schema[0]["columns"]] if schema else []
