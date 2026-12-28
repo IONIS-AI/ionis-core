@@ -78,6 +78,9 @@ log() {  # step, year, status, rows, seconds, note[, gap register build read]
     q "INSERT INTO $DM.silver_build_log (step, year, status, rows, seconds, note, gap_build)
        VALUES ('$1', $2, '$3', $4, $5, '$(printf '%s' "$6" | tr -d "'\\\\" | cut -c1-500)', ${7:-0})"
 }
+# the gap register build a step read, so a later reader can compare that build's day evidence with a newer
+# one: added to a log made before it (setup, and codes, which runs without setup)
+log_columns() { q "ALTER TABLE $DM.silver_build_log ADD COLUMN IF NOT EXISTS gap_build UInt32 DEFAULT 0 AFTER note"; }
 done_already() {  # step, year[, since]: a failed query stops the run, never read as "published"
     # the latest build of the step and year that ran (a skip, outside the window, ran nothing) must be a
     # publication: a later failure means not done, whatever was published before it. A publication before
@@ -94,16 +97,19 @@ done_already() {  # step, year[, since]: a failed query stops the run, never rea
 # Each register build keeps its per-day evidence (gap_register_days, its freshness check). fp_diff DB_A BUILD_A
 # DB_B BUILD_B FROM TO [FEEDS]: the feed-days FROM to TO whose rows, content or load record differ between the
 # two (a day one side lacks differs), as "N[: the first five]"; FEEDS a quoted, comma-separated list.
-fp_diff() {
+fp_diff() {  # every feed-day FROM..TO must be on each side exactly once: missing evidence is a difference
     local f=${7:-"'wspr', 'wsprdaemon_spots', 'wsprdaemon_noise'"}
     q "SELECT concat(toString(count()), if(count() = 0, '', concat(': ', arrayStringConcat(arraySlice(arraySort(groupArray(k)), 1, 5), ', '))))
        FROM (SELECT concat(toString(feed), ' ', toString(day)) AS k FROM (
-             SELECT feed, day, rows, content, load FROM $1.gap_register_days WHERE build_id = $2
+             SELECT toString(feed) AS feed, day, 'a' AS side, rows, content, load FROM $1.gap_register_days WHERE build_id = $2
                     AND day BETWEEN '$5' AND '$6' AND feed IN ($f)
              UNION ALL
-             SELECT feed, day, rows, content, load FROM $3.gap_register_days WHERE build_id = $4
-                    AND day BETWEEN '$5' AND '$6' AND feed IN ($f))
-             GROUP BY feed, day HAVING count() != 2 OR uniqExact(rows, content, load) != 1)"
+             SELECT toString(feed), day, 'b', rows, content, load FROM $3.gap_register_days WHERE build_id = $4
+                    AND day BETWEEN '$5' AND '$6' AND feed IN ($f)
+             UNION ALL
+             SELECT arrayJoin([$f]), toDate('$5') + number, 'want', 0, 0, '' FROM numbers(toUInt64(toDate('$6') - toDate('$5') + 1)))
+             GROUP BY feed, day HAVING countIf(side = 'a') != 1 OR countIf(side = 'b') != 1
+                    OR uniqExactIf((rows, content, load), side != 'want') != 1)"
 }
 # the kept WsprDaemon files (RULE-3) whose names match GLOB (a year: 2024-*), their size and Parquet footer
 # count, 16 at a time, into DB.wd_kept_files
@@ -141,8 +147,7 @@ setup() {
          step LowCardinality(String), year UInt16, status Enum8('published' = 1, 'failed' = 2, 'skipped' = 3),
          rows UInt64, seconds UInt32, note String, at DateTime('UTC') DEFAULT now())
        ENGINE = MergeTree ORDER BY (step, year, at)"
-    # the gap register build a step read, so a later reader can compare that build's day evidence with a newer one
-    q "ALTER TABLE $DM.silver_build_log ADD COLUMN IF NOT EXISTS gap_build UInt32 DEFAULT 0 AFTER note"
+    log_columns
     # the tables, from the same ddl.sql src/'s copies are made from (make test checks they agree)
     sqlf "$here/data_mgmt.gap_register/ddl.sql" --param_db=$DM
     for f in wspr.balloon_list wspr.wsprdaemon_silver wspr.wsprdaemon_noise_silver wspr.silver wspr.wsprdaemon_link wspr.path_geometry wspr.transmission_evidence; do
@@ -248,6 +253,11 @@ balloon() {
     [ "$fell" = 0 ] || { bfail "$fell days hold fewer rows than an earlier version read"; return 1; }
     # RULE-2 and RULE-3 recomputed apart from the builders give exactly the version's keys and values
     balloon_reconcile $S "$through" || { bfail "the recomputation from bronze differs (the lines above)"; return 1; }
+    # and the inputs once more, after that whole-history scan, just before the freeze
+    q "TRUNCATE TABLE $S.wd_kept_files"; kept_files $S || { bfail "the kept WsprDaemon files"; return 1; }
+    sqlf "$here/data_mgmt.gap_register/days.sql" --param_db=$S --param_src=wspr --param_build_id=1 --param_day_from=$FIRST_DAY --param_day_to=$through
+    moved=$(fp_diff $S 1 $S 0 $FIRST_DAY "$through" "'wspr', 'wsprdaemon_spots'")
+    [ "${moved%%:*}" = 0 ] || { bfail "inputs changed during the reconciliation ($moved): rerun"; return 1; }
     q "INSERT INTO $W.balloon_list_days SELECT $LIST_VERSION, feed, day, rows FROM $S.gap_register_days
        WHERE build_id = 0 AND feed IN ('wspr', 'wsprdaemon_spots') AND day <= '$through'"
     q "INSERT INTO $W.balloon_list SELECT * FROM $S.balloon_list"
@@ -271,8 +281,8 @@ balloon_reconcile() {
                 --param_bronze_through=$through --param_day_from=$y-01-01 --param_day_to=$y-12-31 --param_telemetry=0 \
                 < "$here/wspr.balloon_list/reconcile.sql") || return 1
         fi
-        echo "  balloon reconciliation $y: only recomputed, only listed, values differ: $(cut -f2- <<< "$r" | tr '\t' ' ')"
-        [ "$(cut -f2- <<< "$r")" = $'0\t0\t0' ] || bad=1
+        echo "  balloon reconciliation $y: only recomputed, only listed, values differ, listed twice: $(cut -f2- <<< "$r" | tr '\t' ' ')"
+        [ "$(cut -f2- <<< "$r")" = $'0\t0\t0\t0' ] || bad=1
     done
     return $bad
 }
@@ -553,8 +563,20 @@ evidence_year() {  # the registry's evidence for one year, a day at a time
             --param_link_db=$W --param_day_from=$d --param_day_to=$d || { echo "evidence $d failed" >&2; exit 255; }
     done
 }
-# the registry's latest version in the production tables (0: none yet)
-reg_version() { n "SELECT greatest(ifNull((SELECT max(registry_version) FROM $ST.site), 0), ifNull((SELECT max(registry_version) FROM $ST.device), 0))"; }
+# the registry's latest published version (0: none yet): the version its latest successful publication
+# logged, held by both tables; a version the tables hold past it is an interrupted publication, which
+# stops every registry step until its rows are deleted by hand (seeding from it would lose ids)
+reg_version() {
+    local v t; v=$(n "SELECT toUInt32OrZero(extract(argMaxIf(note, at, status = 'published'), '^version ([0-9]+),'))
+                      FROM $DM.silver_build_log WHERE step = 'registry'") || exit 255
+    t=$(n "SELECT greatest(ifNull((SELECT max(registry_version) FROM $ST.site), 0), ifNull((SELECT max(registry_version) FROM $ST.device), 0))") || exit 255
+    [ "$t" = "$v" ] || { echo "registry: $ST.site or $ST.device holds version $t, the last published is $v: an interrupted publication; delete its rows by hand" >&2; exit 1; }
+    if [ "$v" != 0 ]; then
+        [ "$(n "SELECT count() FROM $ST.site WHERE registry_version = $v")" != 0 ] && [ "$(n "SELECT count() FROM $ST.device WHERE registry_version = $v")" != 0 ] \
+            || { echo "registry: version $v is not in both $ST.site and $ST.device" >&2; exit 1; }
+    fi
+    echo "$v"
+}
 # RULE-4: a build is a new version, seeded from the last one, so a key keeps its id and no id is reused;
 # the version is appended to station.site and station.device, never replacing one. A new version is
 # built when a year was published after the last version (a rebuilt year's codes are cleared and wait
@@ -690,6 +712,8 @@ codes_year() {
 }
 codes() {
     local p=${1:-4} last y
+    lock registry   # never while a registry version is built: its staging is the one codes reads and drops
+    log_columns
     done_already registry 0 || { echo "the registry is not published" >&2; exit 1; }
     window || { echo "outside 16:00-06:00 UTC: not started" >&2; exit 1; }
     # the staging goes only once every year is coded
@@ -700,6 +724,9 @@ codes() {
     # every year the registry covers, from its own end codes, not from silver now
     last=$(q "SELECT toString(max(toDate(time))) FROM $REG.site_end_code") || exit 255
     [[ $last =~ ^20[0-9]{2}- ]] || { echo "the registry's end codes are empty: '$last'" >&2; exit 1; }
+    local pv; pv=$(reg_version) || exit 1
+    [ "$(n "SELECT max(registry_version) FROM $REG.site_end_code")" = "$pv" ] \
+        || { echo "the registry's staging is not version $pv, the published one: rerun registry" >&2; exit 1; }
     seq "${last:0:4}" -1 2008 | xargs -P "$p" -I{} "$0" _codes {} || true
     # every year is coded, or was republished after the registry and so waits for its next version: the
     # staging can code nothing more

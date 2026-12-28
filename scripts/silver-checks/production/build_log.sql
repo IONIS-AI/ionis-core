@@ -73,16 +73,23 @@ WITH (SELECT max(build_id) FROM {dm_db:Identifier}.gap_register) AS latest,
      yrs AS (SELECT year, argMax(gap_build, at) AS pb,
                     toDate(argMax(extract(note, 'days [0-9-]+[.][.]([0-9-]+),'), at)) AS pt
              FROM {dm_db:Identifier}.silver_build_log WHERE step = 'year' AND status = 'published' GROUP BY year),
+     -- every feed-day the year built must be in both builds once: evidence missing from either is a difference
      diffs AS (SELECT year, count() AS n FROM (
-                 SELECT y.year AS year, d.feed AS feed, d.day AS day, d.rows AS rows, d.content AS content, d.load AS load
+                 SELECT y.year AS year, toString(d.feed) AS feed, d.day AS day, 'a' AS side, d.rows AS rows, d.content AS content, d.load AS load
                  FROM {dm_db:Identifier}.gap_register_days AS d ALL INNER JOIN yrs AS y ON d.build_id = y.pb AND toYear(d.day) = y.year
                  WHERE d.day <= y.pt AND y.pb != 0
                  UNION ALL
-                 SELECT y.year, d.feed, d.day, d.rows, d.content, d.load
+                 SELECT y.year, toString(d.feed), d.day, 'b', d.rows, d.content, d.load
                  FROM (SELECT * FROM {dm_db:Identifier}.gap_register_days WHERE build_id = latest) AS d
                  ALL INNER JOIN yrs AS y ON toYear(d.day) = y.year
-                 WHERE d.day <= y.pt AND y.pb != 0)
-               GROUP BY year, feed, day HAVING count() != 2 OR uniqExact(rows, content, load) != 1)
+                 WHERE d.day <= y.pt AND y.pb != 0
+                 UNION ALL
+                 SELECT year, arrayJoin(['wspr', 'wsprdaemon_spots', 'wsprdaemon_noise']), day, 'want', 0, 0, ''
+                 FROM (SELECT year, arrayJoin(arrayMap(i -> greatest(toDate(concat(toString(year), '-01-01')), toDate('2008-03-11')) + i,
+                              range(toUInt32(pt - greatest(toDate(concat(toString(year), '-01-01')), toDate('2008-03-11')) + 1)))) AS day
+                       FROM yrs WHERE pb != 0))
+               GROUP BY year, feed, day HAVING countIf(side = 'a') != 1 OR countIf(side = 'b') != 1
+                      OR uniqExactIf((rows, content, load), side != 'want') != 1)
 SELECT 'build_log', 'years whose inputs differ from the latest gap register build, recorded none, or were built part-way (stale)',
        if(empty(m), 'none', arrayStringConcat(m, ', ')), 'none'
 FROM (SELECT arrayConcat(

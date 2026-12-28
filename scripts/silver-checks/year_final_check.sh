@@ -54,9 +54,10 @@ expect 2024 no
 # days, build 3 one day of it changed, build 4 lacks a day; a publication with no build recorded isn't final
 q "CREATE TABLE dm.gap_register_days (build_id UInt32, feed Enum8('wspr' = 1, 'wsprdaemon_spots' = 2, 'wsprdaemon_noise' = 3),
      day Date, rows UInt64, content UInt64, load String) ENGINE = MergeTree ORDER BY (build_id, feed, day)"
-q "INSERT INTO dm.gap_register_days SELECT b, 'wspr', toDate('2017-01-01') + number, 10, number, '' FROM numbers(365)
-     ARRAY JOIN [1, 2, 3, 4] AS b WHERE NOT (b = 4 AND number = 100)"
-q "ALTER TABLE dm.gap_register_days UPDATE rows = 11 WHERE build_id = 3 AND day = '2017-07-01'"
+q "INSERT INTO dm.gap_register_days SELECT b, f, toDate('2017-01-01') + number, 10, number, '' FROM numbers(365)
+     ARRAY JOIN [1, 2, 3, 4] AS b ARRAY JOIN ['wspr', 'wsprdaemon_spots', 'wsprdaemon_noise'] AS f
+     WHERE NOT (b = 4 AND number = 100 AND f = 'wspr')"
+q "ALTER TABLE dm.gap_register_days UPDATE rows = 11 WHERE build_id = 3 AND day = '2017-07-01' AND feed = 'wsprdaemon_noise'"
 q "INSERT INTO dm.silver_build_log (step, year, status, rows, seconds, note, gap_build, at) VALUES
      ('year', 2017, 'published', 1, 1, 'days 2017-01-01..2017-12-31, balloon list 1, gap register build 1', 1, '2026-06-01 00:00:00'),
      ('year', 2016, 'published', 1, 1, 'days 2016-01-01..2016-12-31, balloon list 1', 0, '2026-06-01 00:00:00'),
