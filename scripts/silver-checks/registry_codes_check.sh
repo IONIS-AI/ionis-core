@@ -59,6 +59,8 @@ q "INSERT INTO src.wsprdaemon_raw VALUES ('2025-06-01 00:04:00', 'W7XYZ', 'KIWI1
      ('2025-06-02 00:00:00', 'W7XYZ', 'KIWI1', 'K1ABC', 20, 'FN42ab', 'DN13sk')"
 q "INSERT INTO w.wsprdaemon_link VALUES ('2025-06-01 00:04:00', 'W7XYZ', 'KIWI1', '<...>', 20, 'selected', 3, true)"
 
+# the days from 2025-06-01 through the given one, from clickhouse-local (GNU and BSD date differ)
+daylist() { q "SELECT toDate('2025-06-01') + number FROM numbers(dateDiff('day', toDate('2025-06-01'), toDate('$1')) + 1)"; }
 # a version: evidence a day at a time, the build, the codes a day at a time; then published to st
 version() {  # staging db, version, last day
     local reg=$1 v=$2 last=$3 d
@@ -67,16 +69,14 @@ version() {  # staging db, version, last day
         q "INSERT INTO $reg.site SELECT * FROM st.site WHERE registry_version = $((v - 1))"
         q "INSERT INTO $reg.device SELECT * FROM st.device WHERE registry_version = $((v - 1))"
     fi
-    for d in $(seq 0 $(( ($(date -u -d "$last" +%s) - $(date -u -d 2025-06-01 +%s)) / 86400 ))); do
-        d=$(date -u -d "2025-06-01 +$d day" +%F)
+    for d in $(daylist "$last"); do
         f "$sql/station.site/evidence.sql" db=$reg src=src silver_db=w wd_db=w link_db=w day_from=$d day_to=$d
     done
     f "$sql/station.site/build.sql" db=$reg version=$v built_at='2026-12-28 00:00:00'
     q "INSERT INTO st.site SELECT * FROM $reg.site WHERE registry_version = $v"
     q "INSERT INTO st.device SELECT * FROM $reg.device WHERE registry_version = $v"
     q "DROP TABLE IF EXISTS x.silver"; f "$sql/wspr.silver/ddl.sql" db=x
-    for d in $(seq 0 $(( ($(date -u -d "$last" +%s) - $(date -u -d 2025-06-01 +%s)) / 86400 ))); do
-        d=$(date -u -d "2025-06-01 +$d day" +%F)
+    for d in $(daylist "$last"); do
         f "$sql/station.site/codes.sql" db=x silver_db=w reg_db=$reg version=$v day_from=$d day_to=$d
     done
     q "CREATE TABLE IF NOT EXISTS st.coded (registry_version UInt32, spot_id UInt64, tx_code Nullable(UInt32), rx_code Nullable(UInt32))
