@@ -168,12 +168,15 @@ gap() {
     # the kept WsprDaemon files
     kept_files $S
     local P=(--param_db=$S --param_src=wspr --param_cutoff="$cutoff" --param_day_from=$FIRST_DAY --param_day_to=$to)
-    bid=$(( $(n "SELECT max(build_id) FROM $DM.gap_register") + 1 ))
+    # above both tables: evidence left by a build stopped before its intervals is never reused
+    bid=$(( $(n "SELECT greatest((SELECT max(build_id) FROM $DM.gap_register), (SELECT max(build_id) FROM $DM.gap_register_days))") + 1 ))
     # the day evidence before and after the intervals: inputs that changed in between (a load running)
     # would leave intervals no fingerprint describes, so they are refused
     sqlf "$here/data_mgmt.gap_register/days.sql" "${P[@]}" --param_build_id=$bid
     sqlf "$here/data_mgmt.gap_register/day_status.sql" "${P[@]}"
     sqlf "$here/data_mgmt.gap_register/build.sql" "${P[@]}" --param_build_id=$bid
+    # the kept files listed again, so a file replaced during the build shows
+    q "TRUNCATE TABLE $S.wd_kept_files"; kept_files $S
     sqlf "$here/data_mgmt.gap_register/days.sql" "${P[@]}" --param_build_id=0
     local moved; moved=$(fp_diff $S $bid $S 0 $FIRST_DAY "$to")
     [ "${moved%%:*}" = 0 ] || { log gap 0 failed 0 $((SECONDS - t0)) "inputs changed during the build ($moved): rerun"; return 1; }
@@ -292,6 +295,8 @@ year_final() {
     if [ "$pb" = 0 ] || ! [[ $pt =~ ^20[0-9]{2}-[0-9]{2}-[0-9]{2}$ ]]; then
         echo "$y: its publication recorded no register build: rebuilt"; return 1
     fi
+    # a publication made while bronze stopped short of the year's end built part of it
+    [ "$pt" = "$y-12-31" ] || { echo "$y: built only through $pt: rebuilt"; return 1; }
     pd=$(fp_diff $DM "$pb" $DM "$gb" "$([ "$y" = 2008 ] && echo $FIRST_DAY || echo "$y-01-01")" "$pt") || exit 255
     [ "${pd%%:*}" = 0 ] && return 0
     echo "$y: inputs changed since its build (register build $pb against $gb: $pd): rebuilt"; return 1
@@ -321,18 +326,21 @@ year() {
     # age reopens the year (wspr.silver RULE-1, wsprdaemon_silver RULE-1); a publication with no register
     # build recorded (before the evidence was kept) is not final. Any other year is rebuilt (its months
     # replace), and so are its dependents: txevidence and codes follow the year's latest publication.
+    # a new list version reaches silver only through rebuild all (refuse.sql: wspr.silver RULE-1): checked
+    # against every year's latest publication, before a final year is skipped, so no incremental run, of
+    # any year, mixes versions
+    local built refused
+    built=$(q "SELECT ifNull(argMin(v, v = $LIST_VERSION), 0) FROM (SELECT year, toUInt32OrZero(extract(argMax(note, at), 'balloon list ([0-9]+)')) AS v
+               FROM $DM.silver_build_log WHERE step = 'year' AND status = 'published' GROUP BY year)") || exit 255
+    refused=$(sqlf "$here/wspr.balloon_list/refuse.sql" --param_built="$built" --param_list_version=$LIST_VERSION \
+              --param_run="$([ "${REBUILD_ALL:-0}" = 1 ] && echo full || echo incremental)") || exit 255
+    [ "$refused" = 0 ] || { log year "$y" failed 0 0 "silver was built from balloon list version $built, and this run reads $LIST_VERSION: a new version reaches silver only through rebuild all" "$gb"
+                            echo "$y: FAILED: a new balloon list version reaches silver only through rebuild all" >&2; exit 255; }
     [ "${REBUILD:-0}" != 1 ] && year_final "$y" "$gb" && { echo "$y: final"; return 0; }
     window || { log year "$y" skipped 0 0 "outside the build window"; echo "$y: outside 16:00-06:00 UTC, not started"; return 0; }
     # exit 255 stops `years` starting more years: a failure is looked at before the rest are built
     fail() { log year "$y" failed 0 $((SECONDS - t0)) "$1" "$gb" || true; echo "$y: FAILED: $1" >&2; exit 255; }
     list_ok || fail "balloon list version $LIST_VERSION is not built, or under 100 entries"
-    # a new list version reaches silver only through rebuild all (refuse.sql: wspr.silver RULE-1)
-    local built refused
-    built=$(q "SELECT ifNull(toUInt32OrNull(extract(argMax(note, at), 'balloon list ([0-9]+)')), 0) FROM $DM.silver_build_log
-               WHERE step = 'year' AND year = $y AND status = 'published'") || fail "log"
-    refused=$(sqlf "$here/wspr.balloon_list/refuse.sql" --param_built="$built" --param_list_version=$LIST_VERSION \
-              --param_run="$([ "${REBUILD_ALL:-0}" = 1 ] && echo full || echo incremental)") || fail "refuse.sql"
-    [ "$refused" = 0 ] || fail "built from balloon list version $built, and this run reads $LIST_VERSION: a new version reaches silver only through rebuild all"
     local from=$y-01-01 to=$y-12-31 last d wd=0
     [ "$y" = 2008 ] && from=$FIRST_DAY
     last=$(last_day); [[ "$to" > "$last" ]] && to=$last
@@ -434,6 +442,7 @@ year() {
             [ "$dup" = 0 ] || fail "wsprdaemon_link: $dup spot_ids selected twice in $y-$m"
         done
     fi
+    q "TRUNCATE TABLE $S.wd_kept_files"; [ $wd = 0 ] || kept_files $S "$y-??-??" || fail "the kept WsprDaemon files"
     evidence 1; moved=$(fp_diff $S 1 $S 0 "$from" "$to") || fail "the inputs' day evidence"
     [ "${moved%%:*}" = 0 ] || fail "bronze changed during the build ($moved; infrastructure: rerun the year)"
     # RULE-21 and wsprdaemon_silver RULE-16: every row has a generation; a year all unknown is a broken
@@ -559,9 +568,12 @@ registry() {
         local after; after=$(n "SELECT count() FROM $DM.silver_build_log WHERE step = 'year' AND status = 'published'
                                 AND at > (SELECT max(at) FROM $DM.silver_build_log WHERE step = 'registry' AND status = 'published')") || exit 255
         done_already registry 0 && [ "$after" = 0 ] && { echo "registry: version $((V - 1)) is current (no year published since)"; return 0; }
-        # the last version's staging holds its end codes until every year is coded from them
-        [ "$(n "SELECT count() FROM system.databases WHERE name = '$REG'")" = 0 ] \
-            || { echo "registry: version $((V - 1))'s staging is still there, its codes not all published: run codes first" >&2; exit 1; }
+        # the published version's staging holds its end codes until codes is done with them; staging of a
+        # build that failed (any other version, or a failure logged last) is dropped below
+        if [ "$(n "SELECT count() FROM system.databases WHERE name = '$REG'")" != 0 ] && done_already registry 0 \
+           && [ "$(n "SELECT ifNull(max(registry_version), 0) FROM $REG.site_end_code")" = $((V - 1)) ]; then
+            echo "registry: version $((V - 1))'s staging is still there, its codes not all published: run codes first" >&2; exit 1
+        fi
     fi
     window || { echo "outside 16:00-06:00 UTC: not started" >&2; exit 1; }
     # every year through the last whole bronze day is published, and silver reaches it
@@ -689,8 +701,11 @@ codes() {
     last=$(q "SELECT toString(max(toDate(time))) FROM $REG.site_end_code") || exit 255
     [[ $last =~ ^20[0-9]{2}- ]] || { echo "the registry's end codes are empty: '$last'" >&2; exit 1; }
     seq "${last:0:4}" -1 2008 | xargs -P "$p" -I{} "$0" _codes {} || true
+    # every year is coded, or was republished after the registry and so waits for its next version: the
+    # staging can code nothing more
+    local ra; ra=$(published_at registry 0) || exit 255
     for y in $(seq 2008 "${last:0:4}"); do
-        coded "$y" || { echo "$y codes not current: the registry's staging is kept" >&2; exit 1; }
+        coded "$y" || [[ ! "$(published_at year "$y")" < "$ra" ]] || { echo "$y codes not current: the registry's staging is kept" >&2; exit 1; }
     done
     dropdb $REG
     echo "codes: every year published; the registry's staging dropped"

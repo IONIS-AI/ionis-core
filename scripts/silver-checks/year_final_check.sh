@@ -59,7 +59,8 @@ q "INSERT INTO dm.gap_register_days SELECT b, 'wspr', toDate('2017-01-01') + num
 q "ALTER TABLE dm.gap_register_days UPDATE rows = 11 WHERE build_id = 3 AND day = '2017-07-01'"
 q "INSERT INTO dm.silver_build_log (step, year, status, rows, seconds, note, gap_build, at) VALUES
      ('year', 2017, 'published', 1, 1, 'days 2017-01-01..2017-12-31, balloon list 1, gap register build 1', 1, '2026-06-01 00:00:00'),
-     ('year', 2016, 'published', 1, 1, 'days 2016-01-01..2016-12-31, balloon list 1', 0, '2026-06-01 00:00:00')"
+     ('year', 2016, 'published', 1, 1, 'days 2016-01-01..2016-12-31, balloon list 1', 0, '2026-06-01 00:00:00'),
+     ('year', 2015, 'published', 1, 1, 'days 2015-01-01..2015-11-30, balloon list 1, gap register build 1', 1, '2026-06-01 00:00:00')"
 fin() {  # year, register build, final (yes or no)
     local got=no; year_final "$1" "$2" > /dev/null && got=yes
     [ "$got" = "$3" ] || { echo "$1 against register build $2: final $got, expected $3"; bad=1; }
@@ -68,4 +69,5 @@ fin 2017 1 yes; fin 2017 2 yes   # the same evidence
 fin 2017 3 no                    # one day's rows changed
 fin 2017 4 no                    # a day the newer build lacks
 fin 2016 2 no                    # no register build recorded
+fin 2015 1 no                    # settled, but built only through 2015-11-30 (bronze stopped short)
 [ $bad = 0 ] && echo "year finality: PASS" || { echo "year finality: FAIL"; exit 1; }
