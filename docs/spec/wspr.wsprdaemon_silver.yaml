@@ -285,7 +285,7 @@ rules:
     detail: >-
       Distinct receivers per day fall by about half from 2024-05-11. Silver neither fills nor smooths
       it; the silver checks show the step in receivers per day, and a figure across the date states it
-    test: "check: silver's distinct receivers per day show the step at 2024-05-11, within 1% of bronze's after rejects"
+    test: "check: distinct receivers per day, averaged over the 14 days from 2024-05-11 against the 14 before, by spot time: silver's ratio under 0.6 and within 1% of bronze's (wspr.wsprdaemon_silver.sql check 5)"
     status: settled
   - id: RULE-15
     title: no spots is no observation

@@ -69,3 +69,18 @@ FROM (SELECT spot_id FROM wspr.wsprdaemon_link WHERE link = 'selected' AND toYYY
 SELECT 'wspr.wsprdaemon_link', 'selected links on the sample day naming no reporting-view row of that day', toString(count()), '0'
 FROM wspr.wsprdaemon_link WHERE link = 'selected' AND toDate(time) = {sample_day:Date}
   AND assumeNotNull(spot_id) NOT IN (SELECT spot_id FROM wspr.silver WHERE in_reporting_view AND toDate(timestamp) = {sample_day:Date});
+
+-- 5. RULE-14: the 2024-05-11 receiver step carried as it is. Distinct receivers (rx_sign, rx_id) per
+--    day, averaged over the 14 days before and the 14 from 2024-05-11, both by spot time: silver shows
+--    the step (after / before under 0.6; measured 2026-12-28, 0.486) and its ratio is within 1% of
+--    bronze's (0.489), so silver neither fills nor smooths it.
+WITH s AS (SELECT toDate(time) AS d, uniqExact(rx_sign, rx_id) AS n FROM wspr.wsprdaemon_silver
+           WHERE time >= '2024-04-27' AND time < '2024-05-25' GROUP BY d),
+     b AS (SELECT toDate(time) AS d, uniqExact(rx_sign, rx_id) AS n FROM wspr.wsprdaemon_raw
+           WHERE time >= '2024-04-27' AND time < '2024-05-25' GROUP BY d),
+     (SELECT avgIf(n, d >= '2024-05-11') / avgIf(n, d < '2024-05-11') FROM s) AS rs,
+     (SELECT avgIf(n, d >= '2024-05-11') / avgIf(n, d < '2024-05-11') FROM b) AS rb
+SELECT 'wspr.wsprdaemon_silver', 'receivers per day: the 2024-05-11 step shown, its ratio within 1% of bronze (RULE-14)',
+       if(rs < 0.6 AND abs(rs / rb - 1) <= 0.01, 'step shown, within 1%',
+          format('silver {} against bronze {}', toString(round(rs, 3)), toString(round(rb, 3)))),
+       'step shown, within 1%';

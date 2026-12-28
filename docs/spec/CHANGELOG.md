@@ -6,6 +6,14 @@ rule changes.
 
 ## Unreleased
 
+Smaller D15 items. **Patch:** a wspr.wsprdaemon_silver reject with both locators bad names both defects,
+comma-separated (tx_loc,rx_loc), as the spec says, not 'tx_loc_and_rx_loc'; this changes the stored rejects at
+the next rebuild. RULE-14's receiver step has its production check (wspr.wsprdaemon_silver.sql check 5).
+wspr.transmission_evidence's cases rebuild every case from its inputs read in the reverse order, which must
+be equal by key and value (RULE-1). wspr.silver RULE-6 states its rejected spots as measured on production
+(1,914,118 from 295 names, by reason), not 200,917. The checks' sealed period starts 2026-06-01, after V28's
+development hold-out, not 2025-11-15.
+
 The trial queries' physics (D15). **Minor:** wspr.opportunity and wspr.receiver_health read nothing
 outside a split (split_from, split_to; opportunity RULE-7, receiver_health RULE-3), and refuse days outside
 it before reading a row (split_guard_check.sh): a receiver-health
