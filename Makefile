@@ -178,6 +178,9 @@ test: build
 	@# Test 16: no script reads the old 3-hourly solar columns through solar.silver (now solar.silver_v1, D9)
 	@printf "[TEST] No old solar.silver columns read... "
 	@bash scripts/silver-checks/old_solar_columns.sh --self-test >/dev/null && bash scripts/silver-checks/old_solar_columns.sh >/dev/null && printf "PASS\n" || { printf "FAIL\n"; exit 1; }
+	@# Test 17: station.site's evidence, build and codes together, version 1 then a seeded version 2, in clickhouse-local
+	@printf "[TEST] Registry evidence to tx_code and rx_code... "
+	@bash scripts/silver-checks/registry_codes_check.sh >/dev/null && printf "PASS\n" || { printf "FAIL\n"; exit 1; }
 	@printf "\nAll tests passed.\n"
 
 distclean:
