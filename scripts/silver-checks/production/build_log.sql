@@ -56,10 +56,11 @@ FROM (SELECT arrayFilter(x -> x != '', [
 
 -- 5. Freshness (wspr.silver's spec): silver's newest spot within a day of bronze's. A rebuild of the
 --    current year clears its codes until the registry's next version, so it is held while the year is
---    inside the sealed period; the DIFF says so, and stays a DIFF (M10).
+--    inside the sealed period (from 2026-06-01: V28's hold-out runs to 2026-05-31); the DIFF says so,
+--    and stays a DIFF (M10).
 SELECT 'build_log', 'wspr.silver newest day; wspr.bronze newest day (within a day)',
        format('{} {}', toString(s), if(dateDiff('day', s, b) <= 1, 'within a day',
-              concat(toString(b), if(s > '2025-11-15', ' (the current year, inside the sealed period, is held: rebuilding it clears its codes until registry v2; expected until the final rebuild)', '')))),
+              concat(toString(b), if(s >= '2026-06-01', ' (the current year, inside the sealed period, is held: rebuilding it clears its codes until registry v2; expected until the final rebuild)', '')))),
        format('{} within a day', toString(s))
 FROM (SELECT (SELECT toDate(max(timestamp)) FROM wspr.silver) AS s, (SELECT toDate(max(timestamp)) FROM wspr.bronze) AS b);
 

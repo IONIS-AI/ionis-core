@@ -125,7 +125,8 @@ SELECT
     multiIf(mode IS NULL, 'no_mode', NOT on_grid, 'off_grid',
             NOT match(rx_sign, '[A-Za-z]'), 'rx_no_letter', NOT match(tx_call, '^[A-Z0-9/]{3,12}$'), 'tx_not_callsign',
             telemetry_prefix, 'telemetry_prefix', balloon, 'balloon_list',
-            NOT (tx_loc_ok OR rx_loc_ok), 'tx_loc_and_rx_loc', NOT tx_loc_ok, 'tx_loc', NOT rx_loc_ok, 'rx_loc',
+            -- RULE-7: every bad locator, comma-separated, as RULE-8 names its defects
+            rule = 'RULE-7', arrayStringConcat(arrayFilter((x, bad) -> bad, ['tx_loc', 'rx_loc'], [NOT tx_loc_ok, NOT rx_loc_ok]), ','),
             rule = 'RULE-8', arrayStringConcat(arrayFilter((x, bad) -> bad, ['snr', 'power', 'drift', 'dt'],
                 [snr NOT BETWEEN -50 AND 50, power NOT BETWEEN 0 AND 60, drift NOT BETWEEN -4 AND 4, NOT dt_ok]), ','),
             iband < 100, 'outside_amateur_bands', '') AS defect

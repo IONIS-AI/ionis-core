@@ -16,12 +16,12 @@ WITH built AS
     x AS (SELECT arraySort(groupArrayIf(d, in_built(d) AND (s.c IS NULL OR b.c IS NULL OR s.c != b.c OR s.h != b.h))) AS days
           FROM b FULL JOIN s USING d SETTINGS join_use_nulls = 1)
 -- The DIFF names its reason when every day is one bronze settled on after the build, inside the
--- sealed period (after 2025-11-15): expected until the year's final rebuild with a new registry
+-- sealed period (from 2026-06-01; V28's development hold-out runs to 2026-05-31): expected until the year's final rebuild with a new registry
 -- version, which the sealed scoring needs anyway. It stays a DIFF (M10).
 SELECT 'wspr.silver', 'built days whose silver + rejects differ from bronze, by id (first 20)',
        if(empty(days), 'none',
           concat(toString(length(days)), ': ', arrayStringConcat(arrayMap(d -> toString(d), arraySlice(days, 1, 20)), ','),
-                 if(arrayAll(d -> d > '2025-11-15' AND settling(d), days),
+                 if(arrayAll(d -> d >= '2026-06-01' AND settling(d), days),
                     ' (bronze settled after the build; inside the sealed period: expected until the final rebuild and registry v2)', ''))), 'none'
 FROM x;
 

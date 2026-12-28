@@ -162,8 +162,11 @@ rules:
       characters ($, #, &, @, \, brackets, spaces), a separator at an end or two together, no letter,
       lower case. Until 2026-12 the rule was a callsign base and one suffix of up to 8 characters,
       which rejected 11,916,014 spots of the whole history from 434 names, most of them real
-      receivers with valid locators (PE2BZ-KI-V alone 6,645,296); under this rule 200,917 spots from
-      200 names. Placeholder names pass; RULE-15 flags them
+      receivers with valid locators (PE2BZ-KI-V alone 6,645,296). Under this rule, measured 2026-12-28
+      on wspr.silver_rejects as published through 2026-12-23: 1,914,118 spots from 295 names, of them
+      1,653,897 from 20 names with no letter (01231, 000000), 199,937 from 189 with other characters
+      (EB$HDM, VE6JY-888#1), 60,271 from 82 with a separator at an end or doubled (VE7UTS/, DD0UL_) and
+      13 from 4 in lower case (9v1lf). Placeholder names pass; RULE-15 flags them
     test: "fixtures: 'K1ABC-2' kept, 'K1ABC/P' kept, 'PE1RDP-KIWI' kept, 'K1ABC-KI-V' kept, 'M0JFG_KIWI' kept, 'DL-SWL' kept, 'HAXX.SPACE' kept, 'k1abc' rejected, 'AB' rejected, 'EB$HDM' rejected, 'VE6JY-888#1' rejected, 'K1ABC_' rejected, '12345' rejected, 'N0CALL' kept (then flagged by RULE-15)"
     status: settled
   - id: RULE-7

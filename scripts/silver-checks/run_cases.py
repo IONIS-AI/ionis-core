@@ -242,7 +242,7 @@ def skip(what, n=1):
 
 
 # --- WsprDaemon: wspr.wsprdaemon_silver and wspr.wsprdaemon_noise_silver ------------------------------
-REJECT_FIELDS = {"rejected_by", "tx_call", "rx_sign", "rx_id", "band", "segment", "mode", "cycle", "code", "mode_ambiguous"}
+REJECT_FIELDS = {"rejected_by", "tx_call", "rx_sign", "rx_id", "band", "segment", "mode", "cycle", "code", "mode_ambiguous", "defect"}
 
 
 def silver_functions():
@@ -1212,11 +1212,11 @@ class TransmissionEvidence:
         out = silver_functions() + [f"CREATE DATABASE {db};"] + params(db=db)
         out += build_file("wspr.silver", "ddl.sql") + build_file("wspr.wsprdaemon_silver", "ddl.sql")
         out += build_file("wspr.wsprdaemon_link", "ddl.sql") + build_file(self.table, "ddl.sql")
-        days = set()
+        days, rows = set(), []
         for rid, r in self.rows(doc, c).items():
             if r["side"] == "wspr":
                 t = str(r["timestamp"]); days.add(t[:10])
-                out.append(insert(db, "silver", {
+                rows.append(("silver", {
                     "spot_id": int(rid), "timestamp": t, "cycle": self.cycle(t), "code": r["code"], "mode": r["mode"],
                     "mode_ambiguous": r["code"] == 1 and t < "2023-01-16", "tx_call": r["tx_call"], "rx_call": r["rx_call"],
                     "band": r["band"], "frequency_hz": r.get("frequency_hz"),
@@ -1226,21 +1226,42 @@ class TransmissionEvidence:
             else:
                 t = str(r["time"]); days.add(t[:10])
                 key = {"time": t, "rx_sign": r["rx_sign"], "rx_id": r["rx_id"], "tx_sign": r["tx_call"], "wd_band": 0}
-                out.append(insert(db, "wsprdaemon_silver", {
+                rows.append(("wsprdaemon_silver", {
                     **key, "cycle": self.cycle(t), "mode": r["mode"], "mode_ambiguous": r.get("mode_ambiguous", False),
                     "tx_call": r["tx_call"], "band": r["band"], "frequency_hz": r["frequency_hz"],
                     "segment": self.segment(r["band"], r["frequency_hz"])}))
                 if "link" in r:
-                    out.append(insert(db, "wsprdaemon_link", {**key, "link": "selected" if r.get("selected") else "other_linked",
-                                                              "spot_id": int(r["link"]), "link_by_rule": True}))
+                    rows.append(("wsprdaemon_link", {**key, "link": "selected" if r.get("selected") else "other_linked",
+                                                     "spot_id": int(r["link"]), "link_by_rule": True}))
+        out += [insert(db, t, r) for t, r in rows]
         out += params(db=db, silver_db=db, wd_db=db, link_db=db, day_from=min(days), day_to=max(days))
         out += build_file(self.table, "build.sql")
         out.append(f"SELECT {lit(tag)} AS case_tag, * FROM {db}.transmission_evidence FORMAT JSONEachRow;")
+        # RULE-1: built from the same rows read in opposite orders, the table is equal by key and value.
+        # A MergeTree reads back in its key order whatever the insert order, so both builds read Memory
+        # tables, which read back as inserted, one thread each: one forward, one reversed.
+        out.append("SET max_threads = 1;")
+        for d2, order in ((db + "_fw", rows), (db + "_sh", rows[::-1])):
+            out += [f"CREATE DATABASE {d2};"] + params(db=d2) + build_file(self.table, "ddl.sql")
+            out += [f"CREATE TABLE {d2}.{t} AS {db}.{t} ENGINE = Memory;" for t in ("silver", "wsprdaemon_silver", "wsprdaemon_link")]
+            out += [insert(d2, t, r) for t, r in order]
+            out += params(db=d2, silver_db=d2, wd_db=d2, link_db=d2, day_from=min(days), day_to=max(days))
+            out += build_file(self.table, "build.sql")
+        out.append("SET max_threads = 0;")
+        t1, t2 = f"{db}_fw.transmission_evidence", f"{db}_sh.transmission_evidence"
+        out.append(f"SELECT {lit(tag)} AS case_tag, 'shuffle' AS marker, (SELECT count() FROM ((SELECT * FROM {t1} EXCEPT "
+                   f"SELECT * FROM {t2}) UNION ALL (SELECT * FROM {t2} EXCEPT SELECT * FROM {t1}))) AS n FORMAT JSONEachRow;")
         out.append(f"SELECT {lit(tag)} AS case_tag, 'done' AS marker FORMAT JSONEachRow;")
         return out
 
     def check(self, doc, c, got):
         bad, rows = [], self.rows(doc, c)
+        sh = [g for g in got if g.get("marker") == "shuffle"]
+        got = [g for g in got if "marker" not in g]
+        if not sh:
+            bad.append("the shuffled rebuild did not run")
+        elif int(sh[0]["n"]) != 0:
+            bad.append(f"{sh[0]['n']} rows differ between builds reading the inputs forward and reversed")
         key = lambda g: (g["time"], g["tx_call"], g["cycle"], g["band"], g["segment"], g["mode"])
         claimed = set()
         for e in c["expect"]:
