@@ -7,12 +7,14 @@ rule changes.
 ## Unreleased
 
 The trial queries' physics (D15). **Minor:** wspr.opportunity and wspr.receiver_health read nothing
-outside a split (split_from, split_to; opportunity RULE-7, receiver_health RULE-3): a receiver-health
+outside a split (split_from, split_to; opportunity RULE-7, receiver_health RULE-3), and refuse days outside
+it before reading a row (split_guard_check.sh): a receiver-health
 window reaching past it is NULL, and every case is run again with the rows outside its split removed,
 which must change nothing. Opportunity's crowding and rx_generation leave out the target's own decodes of
 the transmitter and are per device, the receiver at its square (RULE-4, RULE-5), so they no longer differ
 between a decoded and a missed trial. tx_code, and the new tx_grid and tx_power_dbm, come from other
-receivers' decodes on the whole transmission key (RULE-6), and the new rx_grid gives the receiver's square,
+receivers' decodes on the whole transmission key, keyed and counted as wspr.transmission_evidence keys
+and counts them (RULE-6; the query now also takes link_db), and the new rx_grid gives the receiver's square,
 so an unheard pair has its geometry (a known answer in geometry.cases.yaml). Three OURS defects record
 what the audit found.
 

@@ -181,6 +181,9 @@ test: build
 	@# Test 17: station.site's evidence, build and codes together, version 1 then a seeded version 2, in clickhouse-local
 	@printf "[TEST] Registry evidence to tx_code and rx_code... "
 	@bash scripts/silver-checks/registry_codes_check.sh >/dev/null && printf "PASS\n" || { printf "FAIL\n"; exit 1; }
+	@# Test 18: the trial queries refuse days outside their split before reading a row, in clickhouse-local
+	@printf "[TEST] Trial queries refuse days outside the split... "
+	@bash scripts/silver-checks/split_guard_check.sh >/dev/null && printf "PASS\n" || { printf "FAIL\n"; exit 1; }
 	@printf "\nAll tests passed.\n"
 
 distclean:

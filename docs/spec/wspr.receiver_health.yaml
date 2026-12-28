@@ -100,8 +100,8 @@ rules:
       set. A window that reaches outside is NULL, an explicit missing, never counted from the part it
       can see: decodes_24h where [cycle - 24 h, cycle + 24 h) leaves the split, dt_recent_n and
       dt_recent_median where the hour before starts before it. day_from to day_to outside the split
-      stops the query
-    test: "fixtures: every case run again with the rows outside its split removed gives the same rows; a 24 h window into June is NULL for a May split, so June cannot change May; a window inside the split counts; the hour before the split's start is NULL"
+      stops the query before any row is read
+    test: "fixtures: every case run again with the rows outside its split removed gives the same rows; a 24 h window into June is NULL for a May split, so June cannot change May; a window inside the split counts; the hour before the split's start is NULL. check (scripts/silver-checks/split_guard_check.sh): days outside the split are refused with no input rows"
     status: settled
 
 freshness: {expected_lag: "a query: as current as its inputs", check: "none: E2 records the silver builds it read"}

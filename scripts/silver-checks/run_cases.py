@@ -1274,7 +1274,7 @@ class TransmissionEvidence:
 # query is run twice: over the case's rows, then over a copy holding only the rows inside the split.
 # The two must be equal by key and value, so no row outside the split can change one inside it.
 SPLIT_TIME = {"wsprdaemon_noise_silver": "time", "wsprdaemon_silver": "time", "wsprdaemon_silver_rejects": "time",
-              "silver": "timestamp", "transmission_evidence": "cycle"}
+              "silver": "timestamp", "transmission_evidence": "cycle", "wsprdaemon_link": "time"}
 
 
 def split_of(c, first_day):
@@ -1335,7 +1335,7 @@ class Opportunity:
         rows = self.rows(doc, c)
         out = silver_functions() + [f"CREATE DATABASE {db};"] + params(db=db)
         for f in ("wspr.wsprdaemon_noise_silver", "wspr.wsprdaemon_silver", "wspr.silver", "wspr.transmission_evidence",
-                  "data_mgmt.gap_register", "station.site"):
+                  "data_mgmt.gap_register", "station.site", "wspr.wsprdaemon_link"):
             out += build_file(f, "ddl.sql")
         times = []
         for r in rows.values():
@@ -1362,8 +1362,12 @@ class Opportunity:
                 else:
                     out.append(insert(db, "wsprdaemon_silver_rejects", {**key, "rule": "RULE-4", "defect": "case"}))
             elif k == "wsprnet":
-                t = str(r["time"])
-                out.append(insert(db, "silver", {"spot_id": int.from_bytes(str(r["id"]).encode(), "big") % 10**9, "timestamp": t, "cycle": self.cycle(t),
+                t = str(r["time"]); sid = int.from_bytes(str(r["id"]).encode(), "big") % 10**9
+                if "link" in r:   # wspr.wsprdaemon_link selects this decode for the named WsprDaemon spot
+                    w = rows[r["link"]]
+                    out.append(insert(db, "wsprdaemon_link", {"time": str(w["time"]), "rx_sign": w["rx_sign"], "rx_id": w["rx_id"],
+                        "tx_sign": w["tx_call"], "wd_band": 0, "link": "selected", "spot_id": sid, "link_by_rule": True}))
+                out.append(insert(db, "silver", {"spot_id": sid, "timestamp": t, "cycle": self.cycle(t),
                     "tx_call": r["tx_call"], "rx_call": r["rx_call"], "band": r["band"], "tx_code": r.get("tx_code"),
                     "in_reporting_view": True, **{f: r[f] for f in ("tx_grid", "power_dbm", "mode", "frequency_hz") if f in r}}))
             elif k == "device":
@@ -1382,7 +1386,7 @@ class Opportunity:
             out.append(insert(db, "gap_register", {"build_id": 1, "feed": feed, "substream": "", "start": lo, "end": end,
                 "state": "observed", "precision": "minute", "time_basis": "spot time", "reason": "case", "evidence": ""}))
         split = split_of(c, min(times)[:10])
-        out += params(wd_db=db, ev_db=db, silver_db=db, station_db=db, dm_db=db, build_id=1,
+        out += params(wd_db=db, ev_db=db, silver_db=db, link_db=db, station_db=db, dm_db=db, build_id=1,
                       day_from=c.get("day_from", min(times)[:10]), day_to=c.get("day_to", max(times)[:10]),
                       split_from=split[0], split_to=split[1])
         q = build_file(self.table, "opportunity.sql")
@@ -1392,8 +1396,9 @@ class Opportunity:
         out.append(f"SELECT {lit(tag)} AS case_tag, * FROM {db}.opportunity FORMAT JSONEachRow;")
         twin, diff = split_twin(db, "opportunity", body + " SETTINGS " + settings,
                                 ["wsprdaemon_noise_silver", "wsprdaemon_silver", "wsprdaemon_silver_rejects", "silver",
-                                 "transmission_evidence", "gap_register", "site", "device"], split)
-        out += params(wd_db=db + "_in", ev_db=db + "_in", silver_db=db + "_in", station_db=db + "_in", dm_db=db + "_in") + twin
+                                 "transmission_evidence", "gap_register", "site", "device", "wsprdaemon_link"], split)
+        out += params(wd_db=db + "_in", ev_db=db + "_in", silver_db=db + "_in", link_db=db + "_in", station_db=db + "_in",
+                      dm_db=db + "_in") + twin
         out.append(f"SELECT {lit(tag)} AS case_tag, 'split' AS marker, ({diff}) AS n FORMAT JSONEachRow;")
         out.append(f"SELECT {lit(tag)} AS case_tag, 'schema' AS marker, groupArray((name, type)) AS columns FROM "
                    f"(SELECT name, type FROM system.columns WHERE database = {lit(db)} AND table = 'opportunity' ORDER BY position) "

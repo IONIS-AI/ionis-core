@@ -15,6 +15,9 @@ WITH
     {day_from:Date} AS d0, {day_to:Date} AS d1,
     toDateTime(d0, 'UTC') AS t0, toDateTime(d1, 'UTC') + INTERVAL 1 DAY AS t1,
     toDateTime({split_from:Date}, 'UTC') AS s0, toDateTime({split_to:Date}, 'UTC') + INTERVAL 1 DAY AS s1,
+    -- the days must lie inside the split, checked before any row is read
+    (SELECT throwIf({day_from:Date} < {split_from:Date} OR {day_to:Date} > {split_to:Date} OR {day_from:Date} > {day_to:Date},
+                    'day_from to day_to must lie inside the split')) AS split_ok,
     cycles AS
     (
         SELECT rx_sign, rx_id, band, segment, c AS cycle, toUInt8(count()) AS noise_rows,
@@ -27,8 +30,6 @@ WITH
                    arrayJoin(if(toMinute(time) % 2 = 0, [time], [time - 60, time + 60])) AS c
             FROM {wd_db:Identifier}.wsprdaemon_noise_silver
             WHERE time >= t0 - 60 AND time < t1 + 60 AND time >= s0 AND time < s1
-              AND throwIf({day_from:Date} < {split_from:Date} OR {day_to:Date} > {split_to:Date} OR {day_from:Date} > {day_to:Date},
-                          'day_from to day_to must lie inside the split') = 0
         )
         WHERE c >= t0 AND c < t1
         GROUP BY rx_sign, rx_id, band, segment, c
@@ -58,4 +59,4 @@ FROM
            quantileExactInclusive(0.5)(dt) OVER (PARTITION BY rx_sign, rx_id, square ORDER BY ts RANGE BETWEEN 3600 PRECEDING AND 1 PRECEDING) AS med
     FROM timeline
 )
-WHERE spot = 0
+WHERE spot = 0 AND split_ok = 0

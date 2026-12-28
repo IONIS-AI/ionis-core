@@ -1,7 +1,8 @@
 -- wspr.opportunity (docs/spec/wspr.opportunity.yaml): the trials of the UTC days day_from to day_to, a
 -- stated, deterministic query over its silver inputs, never a stored table. The extract (E2) runs it,
 -- with the inputs' databases (wd_db: the WsprDaemon spots and noise; ev_db: wspr.transmission_evidence;
--- silver_db: wspr.silver, for tx_code; station_db: station.device; dm_db: the gap register) and the
+-- silver_db: wspr.silver, for tx_code; link_db: wspr.wsprdaemon_link; station_db: station.device;
+-- dm_db: the gap register) and the
 -- register build it names (build_id), and materialises what it selects.
 --
 -- RULE-1: a trial is a receiver-segment with a noise row whose two-minute interval overlaps the
@@ -24,6 +25,12 @@ WITH
     {day_from:Date} AS d0, {day_to:Date} AS d1,
     toDateTime(d0, 'UTC') AS t0, toDateTime(d1, 'UTC') + INTERVAL 1 DAY AS t1,
     toDateTime({split_from:Date}, 'UTC') AS s0, toDateTime({split_to:Date}, 'UTC') + INTERVAL 1 DAY AS s1,
+    -- RULE-7: the days must lie inside the split, checked before any row is read
+    (SELECT throwIf({day_from:Date} < {split_from:Date} OR {day_to:Date} > {split_to:Date} OR {day_from:Date} > {day_to:Date},
+                    'day_from to day_to must lie inside the split')) AS split_ok,
+    -- wspr.transmission_evidence RULE-2's names that are no station: a placeholder, or multi-field that hour
+    x -> upper(replaceRegexpOne(x, '[-_].*$', '')) IN ('N0CALL', 'NOCALL', 'AB1CDE', 'SWL', 'TEST', 'AUTO',
+            'KIWISDR', 'SDRNXZ', 'SWLNXZ', 'NA00SDR', 'NA001SWL', 'NA001SDR', 'NA02SDR') AS placeholder,
     x -> upper(replaceRegexpOne(x, '[/_-].*$', '')) AS base,
     covered AS
     (   -- per cycle, the worst state of each WsprDaemon feed's intervals overlapping it (3 gap, 2 partial, 1 observed)
@@ -51,8 +58,6 @@ WITH
                    arrayJoin(if(toMinute(time) % 2 = 0, [time], [time - 60, time + 60])) AS c
             FROM {wd_db:Identifier}.wsprdaemon_noise_silver
             WHERE time >= t0 - 60 AND time < t1 + 60 AND time >= s0 AND time < s1
-              AND throwIf({day_from:Date} < {split_from:Date} OR {day_to:Date} > {split_to:Date} OR {day_from:Date} > {day_to:Date},
-                          'day_from to day_to must lie inside the split') = 0
         )
         WHERE c >= t0 AND c < t1
         GROUP BY rx_sign, rx_id, band, segment, c
@@ -114,31 +119,57 @@ WITH
     own AS
     (   -- the target's own decodes of a transmitter in a cycle, which crowding and the generation leave out
         SELECT toString(rx_sign) AS rx_sign, toString(rx_id) AS rx_id, toString(rx_grid) AS square, band, toString(segment) AS segment,
-               cycle, toString(tx_call) AS tx_call, count() AS n,
-               sumMapIf(map(assumeNotNull(decoder_generation), toUInt64(1)), decoder_generation != 'unknown') AS gens
+               cycle, toString(tx_call) AS tx_call, count() AS n
         FROM {wd_db:Identifier}.wsprdaemon_silver
         WHERE time >= t0 AND time < t1
         GROUP BY ALL
     ),
+    own_gens AS
+    (   -- the same, on every band and segment, for the generation: the device's decodes of the transmitter in the cycle
+        SELECT toString(rx_sign) AS rx_sign, toString(rx_id) AS rx_id, toString(rx_grid) AS square, cycle, toString(tx_call) AS tx_call,
+               sumMap(map(assumeNotNull(decoder_generation), toUInt64(1))) AS gens
+        FROM {wd_db:Identifier}.wsprdaemon_silver
+        WHERE time >= t0 AND time < t1 AND decoder_generation != 'unknown'
+        GROUP BY ALL
+    ),
     attrs AS
-    (   -- each transmission's decodes by name: WSPRnet's reporting view (segment from frequency, an MHz
-        -- 80 m or 60 m row none) with its code, grid and power; WsprDaemon's with grid and power (no code;
-        -- a hashed transmitter's grid and power are not its own)
+    (   -- each transmission's decodes by name, by the receivers wspr.transmission_evidence counts (its RULE-1
+        -- and -2): WSPRnet's reporting view with its code, grid and power, a row wspr.wsprdaemon_link selects
+        -- under that WsprDaemon row's key, another's segment from its frequency (an MHz 80 m or 60 m one none);
+        -- WsprDaemon's with grid and power (no code; a hashed transmitter's grid and power are not its own)
         SELECT tx_call, time, band, segment, mode, groupUniqArray((b, code, grid, pwr)) AS by_name
         FROM
         (
-            SELECT toString(tx_call) AS tx_call, timestamp AS time, band,
-                   multiIf(band = 103 AND frequency_hz >= 3582000, 'eu', band = 104 AND frequency_hz >= 5327000, 'eu', 'main') AS segment,
-                   toString(mode) AS mode, base(toString(rx_call)) AS b, tx_code AS code, nullIf(replaceAll(toString(tx_grid), '\0', ''), '') AS grid,
-                   toNullable(power_dbm) AS pwr
-            FROM {silver_db:Identifier}.silver
-            WHERE timestamp >= t0 AND timestamp < t1 AND in_reporting_view AND NOT placeholder_receiver AND NOT receiver_multi_field
-              AND NOT (frequency_precision = 'MHz' AND band IN (103, 104)) AND mode IN ('WSPR-2', 'FST4W-120')
+            SELECT if(l.linked, l.tx_call, toString(s.tx_call)) AS tx_call, if(l.linked, l.time, s.timestamp) AS time,
+                   if(l.linked, l.band, s.band) AS band,
+                   if(l.linked, l.segment, multiIf(s.band = 103 AND s.frequency_hz >= 3582000, 'eu',
+                                                   s.band = 104 AND s.frequency_hz >= 5327000, 'eu', 'main')) AS segment,
+                   if(l.linked, l.mode, toString(s.mode)) AS mode, base(toString(s.rx_call)) AS b, s.tx_code AS code,
+                   nullIf(replaceAll(toString(s.tx_grid), '\0', ''), '') AS grid, toNullable(s.power_dbm) AS pwr
+            FROM
+            (
+                SELECT spot_id, timestamp, tx_call, band, frequency_hz, frequency_precision, mode, rx_call, tx_code, tx_grid, power_dbm
+                FROM {silver_db:Identifier}.silver
+                WHERE timestamp >= t0 AND timestamp < t1 AND in_reporting_view AND NOT placeholder_receiver AND NOT receiver_multi_field
+            ) AS s
+            LEFT JOIN
+            (
+                SELECT assumeNotNull(k.spot_id) AS spot_id, true AS linked, w.time AS time, toString(w.tx_call) AS tx_call,
+                       w.band AS band, toString(w.segment) AS segment, toString(w.mode) AS mode
+                FROM {link_db:Identifier}.wsprdaemon_link AS k
+                INNER JOIN {wd_db:Identifier}.wsprdaemon_silver AS w USING (time, rx_sign, rx_id, tx_sign, wd_band)
+                WHERE k.link = 'selected' AND k.time >= t0 AND k.time < t1 AND w.time >= t0 AND w.time < t1
+            ) AS l ON s.spot_id = l.spot_id
+            WHERE (l.linked OR NOT (s.frequency_precision = 'MHz' AND s.band IN (103, 104))) AND mode IN ('WSPR-2', 'FST4W-120')
             UNION ALL
             SELECT toString(tx_call), time, band, toString(segment), toString(mode), base(toString(rx_sign)),
                    CAST(NULL, 'Nullable(UInt32)'), nullIf(replaceAll(toString(tx_grid), '\0', ''), ''), toNullable(power_dbm)
             FROM {wd_db:Identifier}.wsprdaemon_silver
             WHERE time >= t0 AND time < t1 AND NOT tx_hashed AND mode IN ('WSPR-2', 'FST4W-120')
+              AND NOT placeholder(toString(rx_sign))
+              AND (toString(rx_sign), toStartOfHour(time)) NOT IN
+                  (SELECT DISTINCT toString(rx_call), toStartOfHour(timestamp) FROM {silver_db:Identifier}.silver
+                   WHERE receiver_multi_field AND timestamp >= t0 AND timestamp < t1)
         )
         GROUP BY ALL
     ),
@@ -168,7 +199,7 @@ SELECT t.cycle AS cycle, CAST(t.rx_sign, 'String') AS rx_sign, CAST(t.rx_id, 'St
                r.whole OR has(r.timed, (t.time, t.mode)), 'rejected spot', a.any, 'ambiguous mode', '')) AS unknown_reason,
        if(NOT t.other_ambiguous AND s.clean, toNullable(s.best_snr), NULL) AS snr,
        t.evidence_receivers AS evidence_receivers, toUInt16(c.n - o.n) AS crowding,
-       toLowCardinality(ifNull(one(arrayFilter(x -> g.gens[x] > o.gens[x], mapKeys(g.gens))), 'unknown')) AS rx_generation
+       toLowCardinality(ifNull(one(arrayFilter(x -> g.gens[x] > og.gens[x], mapKeys(g.gens))), 'unknown')) AS rx_generation
 FROM
 (
     SELECT l.cycle AS cycle, l.rx_sign AS rx_sign, l.rx_id AS rx_id, l.square AS square, l.band AS band, toString(l.segment) AS segment,
@@ -197,10 +228,13 @@ ALL LEFT JOIN crowd AS c
 ALL LEFT JOIN own AS o
     ON o.rx_sign = t.rx_sign AND o.rx_id = t.rx_id AND o.square = t.square AND o.band = t.band AND o.segment = t.segment
    AND o.cycle = t.cycle AND o.tx_call = t.tx_call
+ALL LEFT JOIN own_gens AS og
+    ON og.rx_sign = t.rx_sign AND og.rx_id = t.rx_id AND og.square = t.square AND og.cycle = t.cycle AND og.tx_call = t.tx_call
 ALL LEFT JOIN generation AS g
     ON g.rx_sign = t.rx_sign AND g.rx_id = t.rx_id AND g.square = t.square AND g.hour = toStartOfHour(t.cycle)
    AND g.side = if(t.mode = 'WSPR-2', 'wspr', 'fst4w')
 ALL LEFT JOIN attrs AS k
     ON k.tx_call = t.tx_call AND k.time = t.time AND k.band = t.band AND k.segment = t.segment AND k.mode = t.mode
 ALL LEFT JOIN devices AS d ON d.rx_sign = t.rx_sign AND d.rx_id = t.rx_id AND d.square = t.square
+WHERE split_ok = 0
 SETTINGS join_use_nulls = 0, join_algorithm = 'default'
