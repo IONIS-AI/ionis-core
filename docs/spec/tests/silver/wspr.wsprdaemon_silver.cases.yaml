@@ -5,9 +5,12 @@
 # (incremental or full), `rows_after` (bronze as it stands at the build, where the case is about bronze
 # changing), `balloons` and `balloons_after` (a synthetic frozen balloon list, and a new version of it
 # at the build), `load_reconciled` (false: the day's file doesn't reconcile; true when absent), `load_log` (the
-# file's latest load record: row_count, rows_read, loaded_at; the rows' ingested_at is given per row) and
+# file's latest load record: row_count, rows_read, loaded_at; the rows' ingested_at is given per row),
 # `gaps` (UTC hours, between the case's rows, that the gap register must hold as gaps, with no
-# opportunity row in them). Distances are on a sphere of radius
+# opportunity row in them) and `register` (the gap register's state for the case's days, as given:
+# observed, partial, gap, or none; without it the register is its own build over the case's files and
+# load records, which `gap` and `gaps` expectations read). What a spot's ambiguity means for trials is wspr.opportunity's, and its
+# cases hold it. Distances are on a sphere of radius
 # 6,371.0088 km, to the km; angles to 0.01 degree, compared within 0.05. A row without an id is id 1.
 table: wspr.wsprdaemon_silver
 base: {id: 1, time: "2024-06-01 12:00:00", rx_sign: K1ABC, rx_id: K1ABC, rx_loc: FN42, rx_lat: 42.4, rx_lon: -71.1, tx_sign: G3ABC, tx_loc: IO91, tx_lat: 51.4, tx_lon: -1.1, band: 20, band_m: 20, frequency: 14097100, frequency_mhz: 14.0971, snr: -10, power: 37, drift: 0, dt: 0.3, code: 1, c2_noise: -150.0, rms_noise: -149.0, sync_quality: 50, decode_cycles: 100, blocksize: 1, metric: 100, osd_decode: 0, nhardmin: 0, ipass: 1, jitter: 0, ov_count: 0, proxy_upload: 0}
@@ -32,9 +35,9 @@ cases:
   - {rule: RULE-2, name: "an FST4W code with the WSPR decoder's fields is ambiguous", fires: true, rows: [{code: 16, time: "2025-06-01 12:15:00", sync_quality: 0, ipass: 1}], expect: [{id: 1, mode: FST4W-900, mode_ambiguous: true}]}
   - {rule: RULE-2, name: "a WSPR code with the FST4W decoder's fields is ambiguous", fires: true, rows: [{code: 2, time: "2025-06-01 12:02:00", sync_quality: 50, ipass: 0}], expect: [{id: 1, mode: WSPR-2, mode_ambiguous: true}]}
   - {rule: RULE-2, name: "an out-of-range pass is no evidence of the other decoder", fires: false, rows: [{code: 16, time: "2025-06-01 12:15:00", sync_quality: 0, ipass: 80}], expect: [{id: 1, mode: FST4W-900, mode_ambiguous: false, ipass: null}]}
-  - {rule: RULE-7, name: "an ambiguous reject matches the modes starting at its minute", fires: true, rows: [{code: 16, time: "2025-06-01 12:15:00", sync_quality: 0, ipass: 1, tx_loc: IO9}], expect: [{id: 1, rejected_by: RULE-7, mode_ambiguous: true, unknown_modes: [WSPR-15, FST4W-300, FST4W-900], not_unknown: [WSPR-2]}]}
-  - {rule: RULE-2, name: "an accepted ambiguous spot decodes no trial", fires: true, rows: [{code: 3, time: "2025-06-01 12:02:00", sync_quality: 0, ipass: 1}], expect: [{id: 1, in_silver: true, mode: FST4W-120, mode_ambiguous: true, unknown_modes: [WSPR-2, FST4W-120], decoded_modes: []}]}
-  - {rule: RULE-2, name: "an ambiguous code 1 at minute 45 decodes no WSPR-2 trial", fires: true, rows: [{time: "2022-06-01 12:45:00"}], expect: [{id: 1, in_silver: true, mode: WSPR-2, mode_ambiguous: true, decoded_modes: [], unknown_modes: [WSPR-15, FST4W-300, FST4W-900]}]}
+  - {rule: RULE-7, name: "an ambiguous reject matches the modes starting at its minute", fires: true, rows: [{code: 16, time: "2025-06-01 12:15:00", sync_quality: 0, ipass: 1, tx_loc: IO9}], expect: [{id: 1, rejected_by: RULE-7, mode_ambiguous: true}]}
+  - {rule: RULE-2, name: "an accepted ambiguous spot decodes no trial", fires: true, rows: [{code: 3, time: "2025-06-01 12:02:00", sync_quality: 0, ipass: 1}], expect: [{id: 1, in_silver: true, mode: FST4W-120, mode_ambiguous: true}]}
+  - {rule: RULE-2, name: "an ambiguous code 1 at minute 45 decodes no WSPR-2 trial", fires: true, rows: [{time: "2022-06-01 12:45:00"}], expect: [{id: 1, in_silver: true, mode: WSPR-2, mode_ambiguous: true}]}
   - {rule: RULE-2, name: code 1 in 2024 is plain WSPR-2, fires: false, rows: [{}], expect: [{id: 1, mode: WSPR-2, mode_ambiguous: false}]}
   - {rule: RULE-3, name: band 40 meaning 40 m after 2025-05-04, fires: true, rows: [{time: "2025-06-01 12:00:00", code: 2, band: 40, band_m: 0, frequency: 7040100, frequency_mhz: 7.0401}], expect: [{id: 1, band: 105, frequency_hz: 7040100}]}
   - {rule: RULE-3, name: band 10 meaning 30 m after 2025-05-04, fires: true, rows: [{time: "2025-06-01 12:00:00", code: 2, band: 10, band_m: 0, frequency: 10140200, frequency_mhz: 10.1402}], expect: [{id: 1, band: 106}]}
