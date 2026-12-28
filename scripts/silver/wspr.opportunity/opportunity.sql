@@ -152,12 +152,12 @@ WITH
                 FROM {silver_db:Identifier}.silver
                 WHERE timestamp >= t0 AND timestamp < t1 AND in_reporting_view AND NOT placeholder_receiver AND NOT receiver_multi_field
             ) AS s
-            LEFT JOIN
+            ALL LEFT JOIN
             (
                 SELECT assumeNotNull(k.spot_id) AS spot_id, true AS linked, w.time AS time, toString(w.tx_call) AS tx_call,
                        w.band AS band, toString(w.segment) AS segment, toString(w.mode) AS mode
                 FROM {link_db:Identifier}.wsprdaemon_link AS k
-                INNER JOIN {wd_db:Identifier}.wsprdaemon_silver AS w USING (time, rx_sign, rx_id, tx_sign, wd_band)
+                ALL INNER JOIN {wd_db:Identifier}.wsprdaemon_silver AS w USING (time, rx_sign, rx_id, tx_sign, wd_band)
                 WHERE k.link = 'selected' AND k.time >= t0 AND k.time < t1 AND w.time >= t0 AND w.time < t1
             ) AS l ON s.spot_id = l.spot_id
             WHERE (l.linked OR NOT (s.frequency_precision = 'MHz' AND s.band IN (103, 104))) AND mode IN ('WSPR-2', 'FST4W-120')
@@ -183,7 +183,7 @@ WITH
                if(uniqExact(d.device_id) = 1, any(d.device_id), 0) AS device_id
         FROM {station_db:Identifier}.device AS d
         ALL INNER JOIN {station_db:Identifier}.site AS s ON s.site_id = d.site_id AND s.registry_version = d.registry_version
-        WHERE d.registry_version = (SELECT max(registry_version) FROM {station_db:Identifier}.device)
+        WHERE d.registry_version = (SELECT max(registry_version) FROM {station_db:Identifier}.device WHERE split_ok = 0)
         GROUP BY d.rx_sign, d.rx_id, s.square
     )
 SELECT t.cycle AS cycle, CAST(t.rx_sign, 'String') AS rx_sign, CAST(t.rx_id, 'String') AS rx_id, nullIf(d.device_id, 0) AS rx_device,
