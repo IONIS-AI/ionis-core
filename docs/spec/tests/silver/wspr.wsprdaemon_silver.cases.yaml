@@ -66,8 +66,9 @@ cases:
   - {rule: RULE-6, name: a WsprDaemon site name WSPRnet's shape refuses, fires: false, rows: [{rx_sign: w7wkr-2, rx_id: w7wkr-2}], expect: [{id: 1, in_silver: true, rx_sign: w7wkr-2}]}
   - {rule: RULE-6, name: a long site suffix, fires: false, rows: [{rx_sign: AB4EJ-RX888, rx_id: AB4EJ}], expect: [{id: 1, in_silver: true, rx_sign: AB4EJ-RX888, rx_id: AB4EJ}]}
   - {rule: RULE-6, name: maritime mobile transmitter, fires: false, rows: [{tx_sign: G3ABC/MM}], expect: [{id: 1, in_silver: true, tx_call: G3ABC/MM}]}
-  - {rule: RULE-7, name: transmitter locator too short, fires: true, rows: [{tx_loc: IO9}], expect: [{id: 1, rejected_by: RULE-7}]}
-  - {rule: RULE-7, name: receiver field past R, fires: true, rows: [{rx_loc: SZ42}], expect: [{id: 1, rejected_by: RULE-7}]}
+  - {rule: RULE-7, name: transmitter locator too short, fires: true, rows: [{tx_loc: IO9}], expect: [{id: 1, rejected_by: RULE-7, defect: tx_loc}]}
+  - {rule: RULE-7, name: receiver field past R, fires: true, rows: [{rx_loc: SZ42}], expect: [{id: 1, rejected_by: RULE-7, defect: rx_loc}]}
+  - {rule: RULE-7, name: "both locators bad: both defects, comma-separated", fires: true, rows: [{tx_loc: IO9, rx_loc: SZ42}], expect: [{id: 1, rejected_by: RULE-7, defect: "tx_loc,rx_loc"}]}
   - {rule: RULE-7, name: "a rejected spot keeps its trial in the reject record", fires: true, rows: [{tx_sign: "<G3ABC>", tx_loc: IO9, band: 80, band_m: 80, frequency: 3594100, frequency_mhz: 3.5941}], expect: [{id: 1, rejected_by: RULE-7, tx_call: G3ABC, rx_sign: K1ABC, rx_id: K1ABC, band: 103, segment: eu, mode: WSPR-2, cycle: "2024-06-01 12:00:00"}]}
   - {rule: RULE-5, name: "an off-grid reject keeps its cycle and no mode", fires: true, rows: [{code: -1, time: "2025-11-01 12:03:00"}], expect: [{id: 1, rejected_by: RULE-5, mode: null, cycle: "2025-11-01 12:02:00"}]}
   - {rule: RULE-7, name: lower-case six-character locator, fires: false, rows: [{rx_loc: fn42ab}], expect: [{id: 1, rx_grid: FN42}]}

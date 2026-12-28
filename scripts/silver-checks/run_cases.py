@@ -242,7 +242,7 @@ def skip(what, n=1):
 
 
 # --- WsprDaemon: wspr.wsprdaemon_silver and wspr.wsprdaemon_noise_silver ------------------------------
-REJECT_FIELDS = {"rejected_by", "tx_call", "rx_sign", "rx_id", "band", "segment", "mode", "cycle", "code", "mode_ambiguous"}
+REJECT_FIELDS = {"rejected_by", "tx_call", "rx_sign", "rx_id", "band", "segment", "mode", "cycle", "code", "mode_ambiguous", "defect"}
 
 
 def silver_functions():
