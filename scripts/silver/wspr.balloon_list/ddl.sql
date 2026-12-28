@@ -12,3 +12,16 @@ CREATE TABLE IF NOT EXISTS {db:Identifier}.balloon_list
 )
 ENGINE = MergeTree
 ORDER BY (list_version, callsign, flag_date);
+
+-- Each version's build record of bronze's rows per day (the reconciliation's completeness check): a later
+-- version is frozen only when every day through its bronze_through holds at least the rows the earlier
+-- versions' records give.
+CREATE TABLE IF NOT EXISTS {db:Identifier}.balloon_list_days
+(
+    list_version UInt32,
+    feed         Enum8('wspr' = 1, 'wsprdaemon_spots' = 2),
+    day          Date,
+    rows         UInt64
+)
+ENGINE = MergeTree
+ORDER BY (list_version, feed, day);

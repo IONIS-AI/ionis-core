@@ -62,3 +62,28 @@ SELECT 'build_log', 'wspr.silver newest day; wspr.bronze newest day (within a da
               concat(toString(b), if(s > '2025-11-15', ' (the current year, inside the sealed period, is held: rebuilding it clears its codes until registry v2; expected until the final rebuild)', '')))),
        format('{} within a day', toString(s))
 FROM (SELECT (SELECT toDate(max(timestamp)) FROM wspr.silver) AS s, (SELECT toDate(max(timestamp)) FROM wspr.bronze) AS b);
+
+-- 6. Each year was built from the inputs the latest gap register build measured (wspr.silver RULE-1,
+--    wsprdaemon_silver RULE-1, the register's freshness check): its publication's register build and the
+--    latest hold the same evidence (rows, content, load record) for every feed and day the year built. A
+--    year whose evidence differs was built from inputs that have changed since, and a publication that
+--    recorded no register build can't be shown current: both are stale, and an extraction refuses them.
+WITH (SELECT max(build_id) FROM {dm_db:Identifier}.gap_register) AS latest,
+     yrs AS (SELECT year, argMax(gap_build, at) AS pb,
+                    toDate(argMax(extract(note, 'days [0-9-]+[.][.]([0-9-]+),'), at)) AS pt
+             FROM {dm_db:Identifier}.silver_build_log WHERE step = 'year' AND status = 'published' GROUP BY year),
+     diffs AS (SELECT year, count() AS n FROM (
+                 SELECT y.year AS year, d.feed AS feed, d.day AS day, d.rows AS rows, d.content AS content, d.load AS load
+                 FROM {dm_db:Identifier}.gap_register_days AS d ALL INNER JOIN yrs AS y ON d.build_id = y.pb AND toYear(d.day) = y.year
+                 WHERE d.day <= y.pt AND y.pb != 0
+                 UNION ALL
+                 SELECT y.year, d.feed, d.day, d.rows, d.content, d.load
+                 FROM (SELECT * FROM {dm_db:Identifier}.gap_register_days WHERE build_id = latest) AS d
+                 ALL INNER JOIN yrs AS y ON toYear(d.day) = y.year
+                 WHERE d.day <= y.pt AND y.pb != 0)
+               GROUP BY year, feed, day HAVING count() != 2 OR uniqExact(rows, content, load) != 1)
+SELECT 'build_log', 'years whose inputs differ from the latest gap register build, or recorded none (stale)',
+       if(empty(m), 'none', arrayStringConcat(m, ', ')), 'none'
+FROM (SELECT arrayConcat(
+        (SELECT arraySort(groupArray(concat(toString(year), ' (no register build recorded)'))) FROM yrs WHERE pb = 0),
+        (SELECT arraySort(groupArray(concat(toString(year), ' (', toString(n), ' feed-days changed)'))) FROM (SELECT year, count() AS n FROM diffs GROUP BY year))) AS m);
