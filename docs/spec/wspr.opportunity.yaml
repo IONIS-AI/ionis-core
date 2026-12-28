@@ -95,8 +95,11 @@ rules:
       'rejected spot' where a wspr.wsprdaemon_silver reject of this receiver can belong to the trial;
       'ambiguous mode' where an accepted ambiguous spot of this receiver can (a pre-2023 code 1, or a
       decoder mismatch, SOURCE-21), as wspr.wsprdaemon_silver's ambiguity contract says. Otherwise not
-      decoded. Unknown is never scored as not decoded
-    test: "fixtures: an accepted spot gives decoded with its snr; none gives not decoded; a partial spots feed gives unknown 'feed partial'; a rejected spot of the receiver gives unknown 'rejected spot'; an accepted spot beside a rejected one gives decoded; a transmission another receiver decoded as code 1 in 2022 gives unknown 'ambiguous mode', decoded by the target or not; an accepted decoder-mismatch spot gives unknown 'ambiguous mode', never decoded"
+      decoded. Unknown is never scored as not decoded. A spot is the receiver's by its names (rx_sign,
+      rx_id), whatever its square: measured 2026-12-28, no trial on the five check days (2022-07-13,
+      2023-01-15, 2023-01-16, 2024-12-02, 2025-06-01) matches a decode at another square than its
+      noise rows', and 32 of 231,354 receiver-days in wspr.wsprdaemon_silver hold spots at two squares
+    test: "fixtures: an accepted spot gives decoded with its snr; a spot under the receiver's names at another square still gives decoded; none gives not decoded; a partial spots feed gives unknown 'feed partial'; a rejected spot of the receiver gives unknown 'rejected spot'; an accepted spot beside a rejected one gives decoded; a transmission another receiver decoded as code 1 in 2022 gives unknown 'ambiguous mode', decoded by the target or not; an accepted decoder-mismatch spot gives unknown 'ambiguous mode', never decoded"
     status: settled
   - id: RULE-3
     title: WSPRnet's minutes 0-9 depletion is not applied
