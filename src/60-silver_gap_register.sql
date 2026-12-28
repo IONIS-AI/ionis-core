@@ -66,3 +66,18 @@ CREATE TABLE IF NOT EXISTS data_mgmt.wd_day_status
 )
 ENGINE = ReplacingMergeTree
 ORDER BY (feed, day);
+
+-- The build record's per-day evidence (the spec's freshness check), one row per feed and day of each build,
+-- kept with the intervals: a later reader compares a day's row in the build it read with a newer build's,
+-- or with the inputs as they stand, so a changed input reopens what was built from it. Written by days.sql.
+CREATE TABLE IF NOT EXISTS data_mgmt.gap_register_days
+(
+    build_id UInt32,
+    feed     Enum8('wspr' = 1, 'wsprdaemon_spots' = 2, 'wsprdaemon_noise' = 3),
+    day      Date,
+    rows     UInt64,    -- bronze rows of the day (wspr: spot day; WsprDaemon: file day)
+    content  UInt64,    -- the sum of a hash of each of those rows, every column but our own load time
+    load     String     -- WsprDaemon: the day's latest load record and its kept file, as RULE-3 reads them
+)
+ENGINE = MergeTree
+ORDER BY (build_id, feed, day);

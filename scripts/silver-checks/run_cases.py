@@ -231,7 +231,10 @@ class BalloonList:
 # the summary lists every one. A skip whose owner is "E2" is E2's to run (its as-of reader); every other
 # skip is mandatory: `compare --accept`, the acceptance run, fails while any remains.
 SKIPPED = Counter()
-OWNER = {"as_of (E2's as-of reader)": "E2"}
+OWNER = {"as_of (E2's as-of reader)": "E2",
+         # data_mgmt.gap_register's certification covers wspr, wsprdaemon_spots and wsprdaemon_noise, the feeds
+         # silver and the trials read; the other feeds' rules are specified and have no build and no reader
+         "gap register RULE-4 to -8: rbn, pskr and dscovr, outside the certified feeds": "the first reader of those feeds"}
 
 
 def skip(what, n=1):
@@ -421,7 +424,9 @@ class WsprDaemon:
                 if k == "id":
                     continue
                 if k == "refused":
-                    skip("refused: a new balloon-list version refusing an incremental run (the runner has none)")
+                    r = [g["refused"] for g in got if g["kind"] == "refusal"]
+                    if r != [1 if w else 0]:
+                        bad.append(f"id {e['id']}: refused = {r}, expected {w!r}")
                     continue
                 if k == "gap":
                     day = str(row["time"])[:10]
@@ -476,6 +481,13 @@ class WsprDaemonSilver(WsprDaemon):
         out.append(path_select(tag, db, f"{db}.wsprdaemon_silver", pre + "silver"))
         out.append(f"SELECT {lit(tag)} AS case_tag, '{pre}reject' AS kind, * FROM {db}.wsprdaemon_silver_rejects FORMAT JSONEachRow;")
         out.append(self.register_select(tag, db, pre + "register"))
+        if not prior and "balloons_after" in c:
+            # the runner's refusal (refuse.sql), on the version the run before read (1) and the one now: a
+            # new version when the list changed
+            new = 2 if (c.get("balloons_after") or []) != (c.get("balloons") or []) else 1
+            q = " ".join(l for l in (BUILD / "wspr.balloon_list" / "refuse.sql").read_text().splitlines() if not l.startswith("--"))
+            out += params(built=1, list_version=new, run=c.get("run", "full"))
+            out.append(f"SELECT {lit(tag)} AS case_tag, 'refusal' AS kind, refused FROM ({q}) FORMAT JSONEachRow;")
         return out
 
 
@@ -972,7 +984,7 @@ class GapRegister:
 
     def check(self, doc, c, got):
         if not self.built(doc, c):
-            skip(f"gap register {c['rule']}: rbn, pskr, dscovr and RULE-8's windows are not built", len(c["expect"]))
+            skip("gap register RULE-4 to -8: rbn, pskr and dscovr, outside the certified feeds", len(c["expect"]))
             return []
         bad = []
         by = {}

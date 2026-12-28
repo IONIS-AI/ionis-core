@@ -630,6 +630,8 @@ The fix package builds to this:
 - a gap or partial interval in one feed never makes or removes another feed's trials: each reader reads its own feed's intervals (M3). A trial built from WsprDaemon needs both of its feeds covered: wsprdaemon_spots and wsprdaemon_noise each observed, or partial, which makes the trial unknown (wspr.opportunity RULE-1 and RULE-2)
 - one receiver going idle is not an entry: that is the absence of its noise rows (wspr.wsprdaemon_noise_silver)
 - other feeds (contest logs, solar indices) join when a silver table that reads their gaps is specified
+- certified for the three WSPR feeds, wspr, wsprdaemon_spots and wsprdaemon_noise (RULE-1 to -3, RULE-9): the production build (scripts/silver/data_mgmt.gap_register) writes those, the only feeds wspr.silver, wspr.wsprdaemon_silver, wspr.balloon_list and wspr.opportunity read. rbn, pskr_legacy, pskr_capture and dscovr (RULE-4 to -8) are specified, have no build and no intervals, and no table or extract reads them; a reader of one of those feeds needs their rules built, and their cases run, before it reads the register
+- the build record's per-day evidence is data_mgmt.gap_register_days, one row per build, feed and day of the three WSPR feeds: bronze's rows of the day and a sum of a hash of each (every column but our own ingested_at), and for WsprDaemon the day's latest load record and its kept file's size and footer count; wspr's monthly load records are not kept per day, as bronze's rows are what they loaded. Kept with the intervals, never dropped, so a silver year names the build it read (silver_build_log gap_build) and is compared day by day with a newer build
 
 ### Derived from
 
@@ -4478,6 +4480,7 @@ The fix package builds to this:
 - the build order is wspr.bronze, then data_mgmt.gap_register, then this list, then wspr.silver and wspr.wsprdaemon_silver, then wspr.callsign_square: nothing here reads a spot silver table or anything built from one (M4)
 - a version is frozen: never rebuilt in place, never changed; a new version gets the next list_version and every older one is kept, so any silver build can be repeated
 - never published: the method is published instead, in this spec and the docs (wspr.balloon_callsigns_v2 OURS-1)
+- the freeze's reconciliation is scripts/silver/wspr.balloon_list/reconcile.sql, RULE-2 and RULE-3 written apart from the builders, and its completeness record wspr.balloon_list_days (each version's bronze rows per day of wspr and wsprdaemon_spots through bronze_through); `build_production.sh balloon-check` reconciles a published version again
 
 ### Derived from
 
@@ -4745,7 +4748,7 @@ View (E2 materialises it per extract), partitioned by `none`, ordered by `(cycle
 ### Reconciliation
 
 - Against **wspr.wsprdaemon_noise_silver:** every trial's receiver-segment has a noise row overlapping its window; per receiver-segment and cycle, trials = decoded + not_decoded + unknown
-- Against **wspr.wsprdaemon_silver:** every accepted WsprDaemon spot with mode_ambiguous false, of a 2-minute mode starting on an even minute, whose transmission another receiver decoded, in a cycle with an overlapping noise row and both feeds covered and not a gap, is exactly one decoded trial
+- Against **wspr.wsprdaemon_silver:** every accepted WsprDaemon spot with mode_ambiguous false, of a 2-minute mode starting on an even minute, whose transmission another receiver decoded, in a cycle with an overlapping noise row and both feeds covered and not a gap, is exactly one trial: decoded, unless another receiver's decode of the transmission is ambiguous, when RULE-2 makes it unknown
 
 ### Published
 

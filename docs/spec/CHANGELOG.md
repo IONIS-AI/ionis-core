@@ -6,6 +6,15 @@ rule changes.
 
 ## Unreleased
 
+The silver runner and the gap register (D15). **Patch:** data_mgmt.gap_register states what it certifies:
+the three WSPR feeds, the only ones silver and the trials read; rbn, pskr and dscovr (RULE-4 to -8) are
+specified and not built, and their cases are listed as outside the certified feeds. Its build record now
+keeps each day's evidence (data_mgmt.gap_register_days), so a silver year built from inputs that changed
+since, of any age, is rebuilt, and the production check names it. wspr.balloon_list's freeze runs the
+spec's reconciliation (reconcile.sql, wspr.balloon_list_days), and a new list version refuses an
+incremental run (refuse.sql, three cases). station.site's registry builds its next version from the last,
+and a known-answer check runs evidence.sql, build.sql and codes.sql together through two versions.
+
 wspr.opportunity's reconciliation with wspr.wsprdaemon_silver. **Patch:** an eligible spot is exactly
 one trial, decoded unless another receiver's decode of the transmission is ambiguous, when RULE-2 makes
 it unknown (the sentence left the exception out). The known-answer cases now compare every output row,
