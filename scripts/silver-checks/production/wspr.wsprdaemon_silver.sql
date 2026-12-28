@@ -79,8 +79,12 @@ WITH s AS (SELECT toDate(time) AS d, uniqExact(rx_sign, rx_id) AS n FROM wspr.ws
      b AS (SELECT toDate(time) AS d, uniqExact(rx_sign, rx_id) AS n FROM wspr.wsprdaemon_raw
            WHERE time >= '2024-04-27' AND time < '2024-05-25' GROUP BY d),
      (SELECT avgIf(n, d >= '2024-05-11') / avgIf(n, d < '2024-05-11') FROM s) AS rs,
-     (SELECT avgIf(n, d >= '2024-05-11') / avgIf(n, d < '2024-05-11') FROM b) AS rb
+     (SELECT avgIf(n, d >= '2024-05-11') / avgIf(n, d < '2024-05-11') FROM b) AS rb,
+     -- every day of both windows present in both, so a missing day cannot shorten one
+     (SELECT countIf(d < '2024-05-11') = 14 AND countIf(d >= '2024-05-11') = 14 FROM s) AND
+     (SELECT countIf(d < '2024-05-11') = 14 AND countIf(d >= '2024-05-11') = 14 FROM b) AS whole
 SELECT 'wspr.wsprdaemon_silver', 'receivers per day: the 2024-05-11 step shown, its ratio within 1% of bronze (RULE-14)',
-       if(rs < 0.6 AND abs(rs / rb - 1) <= 0.01, 'step shown, within 1%',
-          format('silver {} against bronze {}', toString(round(rs, 3)), toString(round(rb, 3)))),
+       multiIf(NOT whole, 'a day of the 28 missing in silver or bronze',
+               rs < 0.6 AND abs(rs / rb - 1) <= 0.01, 'step shown, within 1%',
+               format('silver {} against bronze {}', toString(round(rs, 3)), toString(round(rb, 3)))),
        'step shown, within 1%';

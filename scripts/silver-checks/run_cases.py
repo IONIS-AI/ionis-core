@@ -1237,16 +1237,18 @@ class TransmissionEvidence:
         out += params(db=db, silver_db=db, wd_db=db, link_db=db, day_from=min(days), day_to=max(days))
         out += build_file(self.table, "build.sql")
         out.append(f"SELECT {lit(tag)} AS case_tag, * FROM {db}.transmission_evidence FORMAT JSONEachRow;")
-        # RULE-1: rebuilt from the same rows read in the reverse order, the table is equal by key and value.
-        # A MergeTree reads back in its key order whatever the insert order, so the copy's inputs are
-        # Memory tables, which read back as inserted.
-        d2 = db + "_sh"
-        out += [f"CREATE DATABASE {d2};"] + params(db=d2) + build_file(self.table, "ddl.sql")
-        out += [f"CREATE TABLE {d2}.{t} AS {db}.{t} ENGINE = Memory;" for t in ("silver", "wsprdaemon_silver", "wsprdaemon_link")]
-        out += [insert(d2, t, r) for t, r in reversed(rows)]
-        out += params(db=d2, silver_db=d2, wd_db=d2, link_db=d2, day_from=min(days), day_to=max(days))
-        out += build_file(self.table, "build.sql")
-        t1, t2 = f"{db}.transmission_evidence", f"{d2}.transmission_evidence"
+        # RULE-1: built from the same rows read in opposite orders, the table is equal by key and value.
+        # A MergeTree reads back in its key order whatever the insert order, so both builds read Memory
+        # tables, which read back as inserted, one thread each: one forward, one reversed.
+        out.append("SET max_threads = 1;")
+        for d2, order in ((db + "_fw", rows), (db + "_sh", rows[::-1])):
+            out += [f"CREATE DATABASE {d2};"] + params(db=d2) + build_file(self.table, "ddl.sql")
+            out += [f"CREATE TABLE {d2}.{t} AS {db}.{t} ENGINE = Memory;" for t in ("silver", "wsprdaemon_silver", "wsprdaemon_link")]
+            out += [insert(d2, t, r) for t, r in order]
+            out += params(db=d2, silver_db=d2, wd_db=d2, link_db=d2, day_from=min(days), day_to=max(days))
+            out += build_file(self.table, "build.sql")
+        out.append("SET max_threads = 0;")
+        t1, t2 = f"{db}_fw.transmission_evidence", f"{db}_sh.transmission_evidence"
         out.append(f"SELECT {lit(tag)} AS case_tag, 'shuffle' AS marker, (SELECT count() FROM ((SELECT * FROM {t1} EXCEPT "
                    f"SELECT * FROM {t2}) UNION ALL (SELECT * FROM {t2} EXCEPT SELECT * FROM {t1}))) AS n FORMAT JSONEachRow;")
         out.append(f"SELECT {lit(tag)} AS case_tag, 'done' AS marker FORMAT JSONEachRow;")
@@ -1259,7 +1261,7 @@ class TransmissionEvidence:
         if not sh:
             bad.append("the shuffled rebuild did not run")
         elif int(sh[0]["n"]) != 0:
-            bad.append(f"{sh[0]['n']} rows differ when the inputs are read in the reverse order")
+            bad.append(f"{sh[0]['n']} rows differ between builds reading the inputs forward and reversed")
         key = lambda g: (g["time"], g["tx_call"], g["cycle"], g["band"], g["segment"], g["mode"])
         claimed = set()
         for e in c["expect"]:
