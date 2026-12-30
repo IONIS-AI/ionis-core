@@ -152,9 +152,10 @@ lock() {  # one build of a step or year at a time, per target
     exec 9> "/tmp/silver_build_${W}_$1.lock"
     flock -n 9 || { echo "$1: another build of it is running" >&2; exit 255; }
 }
-list_ok() {  # the spec's freshness check: a production version under 100 entries is refused
+list_ok() {  # the spec's freshness check: a production version under 100 entries is refused, and one
+             # whose publication isn't logged (an interrupted freeze) is never read
     local c; c=$(n "SELECT count() FROM $W.balloon_list WHERE list_version = $LIST_VERSION") || return 1
-    [ "$c" -ge 100 ]
+    [ "$c" -ge 100 ] && balloon_published "$LIST_VERSION"
 }
 window() {
     [ "${ANYTIME:-0}" = 1 ] && return 0
@@ -224,36 +225,56 @@ gap() {
 gap_build() { n "SELECT max(build_id) FROM $DM.gap_register"; }
 
 # ── balloon list ──────────────────────────────────────────────────────────────────────────────────────
+# Each count is taken by n, which fails on a query error or an empty answer, and the caller stops on that
+# failure: a count never compared after a failed query reads as a pass.
+# balloon_published V: 0 when version V's publication is logged, 1 when not, 2 when the log can't be read
+balloon_published() {
+    local c; c=$(n "SELECT count() FROM $DM.silver_build_log WHERE step = 'balloon' AND status = 'published'
+                    AND startsWith(note, 'version $1,')") || return 2
+    [ "$c" != 0 ]
+}
+# balloon_days_kept V: 0 when version V's daily counts hold every expected (feed, day) exactly once, wspr
+# from FIRST_DAY and WsprDaemon from its first file (2020-03-29), through V's bronze_through (a day twice
+# never stands in for a day missing); 1 when not; 2 when a query fails
+balloon_days_kept() {
+    local pt got want
+    pt=$(q "SELECT toString(any(bronze_through)) FROM $W.balloon_list WHERE list_version = $1") || return 2
+    [[ $pt =~ ^20[0-9]{2}-[0-9]{2}-[0-9]{2}$ ]] || { echo "version $1 has no bronze_through: '$pt'" >&2; return 2; }
+    got=$(n "SELECT countIf(n = 1) * (countIf(n != 1) = 0) FROM (SELECT feed, day, count() AS n FROM $W.balloon_list_days
+             WHERE list_version = $1 GROUP BY feed, day
+             HAVING ((feed = 'wspr' AND day >= '$FIRST_DAY') OR (feed = 'wsprdaemon_spots' AND day >= '2020-03-29')) AND day <= '$pt')") || return 2
+    want=$(n "SELECT dateDiff('day', toDate('$FIRST_DAY'), toDate('$pt')) + 1 + greatest(0, dateDiff('day', toDate('2020-03-29'), toDate('$pt')) + 1)") || return 2
+    [ "$got" = "$want" ]
+}
 balloon() {
     lock balloon
     # by version: this version published (its rows, and its publication logged) is done; another
     # version published is not this one. Only the next version after the last published is built.
-    local last; last=$(n "SELECT max(list_version) FROM $W.balloon_list")
-    if [ "$(n "SELECT count() FROM $W.balloon_list WHERE list_version = $LIST_VERSION")" != 0 ]; then
-        [ "$(n "SELECT count() FROM $DM.silver_build_log WHERE step = 'balloon' AND status = 'published'
-                AND startsWith(note, 'version $LIST_VERSION,')")" != 0 ] \
-            || { echo "balloon list: version $LIST_VERSION has rows and no publication logged (an interrupted freeze): delete its rows by hand" >&2; return 1; }
+    local last rows days rc
+    last=$(n "SELECT max(list_version) FROM $W.balloon_list") || return 1
+    rows=$(n "SELECT count() FROM $W.balloon_list WHERE list_version = $LIST_VERSION") || return 1
+    if [ "$rows" != 0 ]; then
+        rc=0; balloon_published "$LIST_VERSION" || rc=$?
+        [ $rc = 2 ] && { echo "balloon list: the build log can't be read" >&2; return 1; }
+        [ $rc = 0 ] || { echo "balloon list: version $LIST_VERSION has rows and no publication logged (an interrupted freeze): delete its rows by hand" >&2; return 1; }
         echo "balloon list: version $LIST_VERSION already published"; return 0
     fi
     [ "$LIST_VERSION" = $((last + 1)) ] || { echo "balloon list: version $LIST_VERSION is not the next after $last" >&2; return 1; }
     # the last stored version must be a publication, never an interrupted freeze, to be built on
-    [ "$last" = 0 ] || [ "$(n "SELECT count() FROM $DM.silver_build_log WHERE step = 'balloon' AND status = 'published'
-                                AND startsWith(note, 'version $last,')")" != 0 ] \
-        || { echo "balloon list: version $last has rows and no publication logged (an interrupted freeze): delete its rows by hand" >&2; return 1; }
+    if [ "$last" != 0 ]; then
+        rc=0; balloon_published "$last" || rc=$?
+        [ $rc = 2 ] && { echo "balloon list: the build log can't be read" >&2; return 1; }
+        [ $rc = 0 ] || { echo "balloon list: version $last has rows and no publication logged (an interrupted freeze): delete its rows by hand" >&2; return 1; }
+    fi
     # daily counts already stored for this unpublished version: a freeze stopped between its two inserts
-    [ "$(n "SELECT count() FROM $W.balloon_list_days WHERE list_version = $LIST_VERSION")" = 0 ] \
-        || { echo "balloon list: version $LIST_VERSION has daily counts and no rows (an interrupted freeze): delete them by hand" >&2; return 1; }
+    days=$(n "SELECT count() FROM $W.balloon_list_days WHERE list_version = $LIST_VERSION") || return 1
+    [ "$days" = 0 ] || { echo "balloon list: version $LIST_VERSION has daily counts and no rows (an interrupted freeze): delete them by hand" >&2; return 1; }
     # the previous version's daily counts must be kept, or "fewer rows than an earlier version read"
     # below would compare against nothing and pass (balloon-days records a version's counts once)
     if [ "$LIST_VERSION" -gt 1 ]; then
-        local pt; pt=$(q "SELECT toString(any(bronze_through)) FROM $W.balloon_list WHERE list_version = $((LIST_VERSION - 1))")
-        # every expected (feed, day) exactly once: a day twice must not stand in for a day missing
-        [ "$(n "SELECT countIf(n = 1) * (countIf(n != 1) = 0) FROM (SELECT feed, day, count() AS n FROM $W.balloon_list_days
-                WHERE list_version = $((LIST_VERSION - 1)) AND day <= '$pt'
-                  AND ((feed = 'wspr' AND day >= '$FIRST_DAY') OR (feed = 'wsprdaemon_spots' AND day >= '2020-03-29'))
-                GROUP BY feed, day)")" \
-          = "$(n "SELECT dateDiff('day', toDate('$FIRST_DAY'), toDate('$pt')) + 1 + greatest(0, dateDiff('day', toDate('2020-03-29'), toDate('$pt')) + 1)")" ] \
-            || { echo "balloon list: version $((LIST_VERSION - 1))'s daily counts are not all kept: run balloon-days with LIST_VERSION=$((LIST_VERSION - 1)) first" >&2; return 1; }
+        rc=0; balloon_days_kept $((LIST_VERSION - 1)) || rc=$?
+        [ $rc = 2 ] && { echo "balloon list: version $((LIST_VERSION - 1))'s daily counts can't be read" >&2; return 1; }
+        [ $rc = 0 ] || { echo "balloon list: version $((LIST_VERSION - 1))'s daily counts are not all kept: run balloon-days with LIST_VERSION=$((LIST_VERSION - 1)) first" >&2; return 1; }
     fi
     local t0=$SECONDS S=silver_build_${W}_balloon bid through
     bid=$(gap_build); [ "$bid" -gt 0 ] || { echo "the gap register is not built" >&2; return 1; }
@@ -348,8 +369,16 @@ balloon_days() {  # the published version's daily counts, once: only while it st
     local S=silver_build_${W}_balloon_days through c moved
     through=$(q "SELECT toString(any(bronze_through)) FROM $W.balloon_list WHERE list_version = $LIST_VERSION")
     [[ $through =~ ^20[0-9]{2}-[0-9]{2}-[0-9]{2}$ ]] || { echo "version $LIST_VERSION is not built" >&2; return 1; }
-    c=$(n "SELECT count() FROM $W.balloon_list_days WHERE list_version = $LIST_VERSION")
-    [ "$c" = 0 ] || { echo "balloon list: version $LIST_VERSION's daily counts are already kept ($c days)"; return 0; }
+    local rc=0; balloon_published "$LIST_VERSION" || rc=$?
+    [ $rc = 2 ] && { echo "balloon list: the build log can't be read" >&2; return 1; }
+    [ $rc = 0 ] || { echo "balloon list: version $LIST_VERSION has no publication logged: its counts are not recorded" >&2; return 1; }
+    c=$(n "SELECT count() FROM $W.balloon_list_days WHERE list_version = $LIST_VERSION") || return 1
+    if [ "$c" != 0 ]; then
+        rc=0; balloon_days_kept "$LIST_VERSION" || rc=$?
+        [ $rc = 2 ] && { echo "balloon list: version $LIST_VERSION's daily counts can't be read" >&2; return 1; }
+        [ $rc = 0 ] || { echo "balloon list: version $LIST_VERSION's daily counts are kept incomplete or twice ($c rows): delete them by hand (DELETE FROM $W.balloon_list_days WHERE list_version = $LIST_VERSION), then run balloon-days again" >&2; return 1; }
+        echo "balloon list: version $LIST_VERSION's daily counts are already kept ($c days)"; return 0
+    fi
     dropdb $S; q "CREATE DATABASE $S"
     sqlf "$here/data_mgmt.gap_register/ddl.sql" --param_db=$S; kept_files $S || { echo "the kept WsprDaemon files" >&2; return 1; }
     sqlf "$here/data_mgmt.gap_register/days.sql" --param_db=$S --param_src=wspr --param_build_id=0 --param_day_from=$FIRST_DAY --param_day_to=$through
@@ -360,8 +389,10 @@ balloon_days() {  # the published version's daily counts, once: only while it st
     [ "${moved%%:*}" = 0 ] || { echo "balloon list: inputs changed during the reconciliation ($moved): rerun" >&2; return 1; }
     q "INSERT INTO $W.balloon_list_days SELECT $LIST_VERSION, feed, day, rows FROM $S.gap_register_days
        WHERE build_id = 0 AND feed IN ('wspr', 'wsprdaemon_spots') AND day <= '$through'"
-    c=$(n "SELECT count() FROM $W.balloon_list_days WHERE list_version = $LIST_VERSION")
     dropdb $S
+    rc=0; balloon_days_kept "$LIST_VERSION" || rc=$?
+    [ $rc = 0 ] || { echo "balloon list: version $LIST_VERSION's daily counts, just recorded, are not complete: look before freezing the next" >&2; return 1; }
+    c=$(n "SELECT count() FROM $W.balloon_list_days WHERE list_version = $LIST_VERSION") || return 1
     echo "balloon list: version $LIST_VERSION's daily counts recorded ($c days through $through)"
 }
 
@@ -423,7 +454,7 @@ year() {
     window || { log year "$y" skipped 0 0 "outside the build window"; echo "$y: outside 16:00-06:00 UTC, not started"; return 0; }
     # exit 255 stops `years` starting more years: a failure is looked at before the rest are built
     fail() { log year "$y" failed 0 $((SECONDS - t0)) "$1" "$gb" || true; echo "$y: FAILED: $1" >&2; exit 255; }
-    list_ok || fail "balloon list version $LIST_VERSION is not built, or under 100 entries"
+    list_ok || fail "balloon list version $LIST_VERSION is not built and published, or under 100 entries"
     local from=$y-01-01 to=$y-12-31 last d wd=0
     [ "$y" = 2008 ] && from=$FIRST_DAY
     last=$(last_day); [[ "$to" > "$last" ]] && to=$last

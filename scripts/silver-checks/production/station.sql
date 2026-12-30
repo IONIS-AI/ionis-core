@@ -14,6 +14,13 @@ FROM (SELECT (SELECT toUInt32OrZero(extract(argMaxIf(note, at, status = 'publish
              (SELECT ifNull(max(registry_version), 0) FROM station.site) AS s,
              (SELECT ifNull(max(registry_version), 0) FROM station.device) AS d);
 
+-- The previous version kept in both tables (RULE-4 keeps every version), so the id checks below compare
+-- against something: a version after 1 with its predecessor gone from either table would otherwise pass them.
+WITH (SELECT max(registry_version) FROM station.site) AS v
+SELECT 'station.site', 'latest version after 1 whose previous version is missing from station.site; from station.device',
+       format('{} {}', toString(v > 1 AND (SELECT count() FROM station.site WHERE registry_version = v - 1) = 0),
+                       toString(v > 1 AND (SELECT count() FROM station.device WHERE registry_version = v - 1) = 0)), '0 0';
+
 -- The keys: no site key or site_id twice in a version, no device key or device_id twice.
 WITH (SELECT max(registry_version) FROM station.site) AS v
 SELECT 'station.site', 'site keys (callsign, square) twice; site_ids twice (latest version)',

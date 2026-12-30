@@ -32,10 +32,14 @@ q "INSERT INTO dm.silver_build_log (step, year, status, rows, seconds, note, at)
 bad=0
 expect() {  # LIST_VERSION, exit status, text the output must hold, what the case is
     local out rc=0
-    out=$(LIST_VERSION=$1; balloon 2>&1) || rc=$?
-    [ "$rc" = "$2" ] && [[ $out == *"$3"* ]] || { echo "$4: version $1 gave status $rc, '$out'; expected $2, '$3'"; bad=1; }
+    out=$(LIST_VERSION=$1; ${STEP:-balloon} 2>&1) || rc=$?
+    [ "$rc" = "$2" ] && [[ $out == *"$3"* ]] || { echo "$4: ${STEP:-balloon} version $1 gave status $rc, '$out'; expected $2, '$3'"; bad=1; }
 }
 expect 1 0 "version 1 already published" "the published version is done"
+# the build log unreadable: never read as a publication, nor as none
+q "RENAME TABLE dm.silver_build_log TO dm.silver_build_log_away"
+expect 1 1 "the build log can't be read" "a published version, its log unreadable"
+q "RENAME TABLE dm.silver_build_log_away TO dm.silver_build_log"
 expect 3 1 "version 3 is not the next after 1" "a version skipped is refused"
 expect 2 1 "version 1's daily counts are not all kept" "the next version, with no daily counts for the previous one"
 # version 1's counts, all but one day: wspr from FIRST_DAY, WsprDaemon from its first file (2020-03-29,
@@ -44,6 +48,7 @@ q "INSERT INTO w.balloon_list_days SELECT 1, 'wspr', toDate('2008-03-11') + numb
 expect 2 1 "version 1's daily counts are not all kept" "the previous version's counts with a day missing"
 q "INSERT INTO w.balloon_list_days VALUES (1, 'wspr', '2008-03-15', 5)"
 expect 2 1 "version 1's daily counts are not all kept" "a day twice standing in for the day missing"
+STEP=balloon_days expect 1 1 "kept incomplete or twice" "balloon-days on counts with a day twice and one missing"
 q "ALTER TABLE w.balloon_list_days DELETE WHERE list_version = 1 AND day = '2008-03-15' SETTINGS mutations_sync = 1"
 q "INSERT INTO w.balloon_list_days VALUES (1, 'wspr', '2008-03-15', 5)"
 q "INSERT INTO w.balloon_list_days VALUES (1, 'wspr', '2008-03-20', 5)"
@@ -57,6 +62,10 @@ q "INSERT INTO w.balloon_list SELECT 2, '2008-03-20', concat('B', toString(numbe
 expect 2 1 "an interrupted freeze" "a version's rows without its publication"
 q "INSERT INTO w.balloon_list_days SELECT 2, 'wspr', toDate('2008-03-11') + number, 5 FROM numbers(10)"
 expect 3 1 "version 2 has rows and no publication logged" "the next version built on an unpublished one"
+STEP=balloon_days expect 2 1 "version 2 has no publication logged" "balloon-days on an unpublished version"
+# the silver build reads a published version only: version 2's 100 rows without a publication are refused
+LIST_VERSION=2 list_ok && { echo "list_ok: an unpublished version 2 passed"; bad=1; }
+LIST_VERSION=1 list_ok || { echo "list_ok: the published version 1 was refused"; bad=1; }
 # a version 1 through 2020-04-01 needs WsprDaemon's days too, from its first file
 q "TRUNCATE TABLE w.balloon_list"; q "TRUNCATE TABLE w.balloon_list_days"
 q "INSERT INTO w.balloon_list SELECT 1, '2020-04-01', concat('B', toString(number)), 'velocity_day', '2019-03-15', 9, 99 FROM numbers(100)"

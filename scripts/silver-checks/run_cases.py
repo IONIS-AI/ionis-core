@@ -352,8 +352,9 @@ class WsprDaemon:
     def sql(self, tag, db, doc, c):
         out = self.build(tag, db, doc, c)
         # an incremental case: the run before, from bronze as it stood then, so `rebuilt: false` compares
-        # the row the build makes with the one the run before made
-        if "rows_after" in c:
+        # the row the build makes with the one the run before made; and wherever the balloon list's
+        # version may change, bronze unchanged or not, since a refused run is read against the run before
+        if "rows_after" in c or "balloons_after" in c:
             out += self.build(tag, f"{db}_p", doc, c, prior=True)
         # a load that doesn't reconcile, built again against a register that calls the day observed, so
         # silver's own half of RULE-1 is tested apart from the register's
