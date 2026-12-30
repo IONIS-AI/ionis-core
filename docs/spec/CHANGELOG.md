@@ -8,8 +8,8 @@ rule changes.
 
 The WSPR feed's lifetime ends at its last kept file too (D15). **Patch:** data_mgmt.gap_register's wspr
 intervals now end at the latest of the last day loaded, the last day with rows and the last day a kept
-file holds (wspr_kept_files), as its spec states; a file fetched and kept but not loaded makes its day
-partial instead of leaving it outside the lifetime. On today's inputs the three agree (2026-12-29), and
+file holds (wspr_kept_files), as its spec states; the day of a file fetched and kept but not loaded is
+inside the lifetime, partial while it settles (RULE-2, unchanged), instead of outside it. On today's inputs the three agree (2026-12-29), and
 the per-day evidence a year's finality compares is unchanged, so no year is reopened.
 
 The opportunity and refusal cases test what they claim (D15). **Patch:** a wspr.opportunity case with

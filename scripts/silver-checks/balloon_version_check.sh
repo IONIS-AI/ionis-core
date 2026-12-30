@@ -101,7 +101,8 @@ year_run() {  # LIST_VERSION, REBUILD_ALL: year 2019's status in rc, its output 
 year_run 2 0
 [ "$rc" = 255 ] && [[ $out == *"reaches silver only through rebuild all"* ]] || { echo "a new list version, incremental: year gave status $rc, '$out'; expected a refusal"; bad=1; }
 grep -qE '^FILE .*refuse\.sql$' "$ran" || { echo "a new list version, incremental: refuse.sql did not run"; bad=1; }
-grep -qE 'INSERT INTO dm\.silver_build_log .*failed' "$ran" || { echo "a new list version, incremental: the refusal was not logged"; bad=1; }
+logged=$(q "SELECT count() FROM dm.silver_build_log WHERE step = 'year' AND year = 2019 AND status = 'failed' AND note LIKE '%only through rebuild all%'")
+[ "$logged" = 1 ] || { echo "a new list version, incremental: $logged rows log the refusal, expected 1"; bad=1; }
 more=$(grep -vE '^FILE .*refuse\.sql$|^ *SELECT |^ *INSERT INTO dm\.silver_build_log ' "$ran" || true)
 [ -z "$more" ] || { echo "a refused year ran more than its check and its log row: $more"; bad=1; }
 # the same recorder sees a build start when the run is not refused: the version silver was built from, and
