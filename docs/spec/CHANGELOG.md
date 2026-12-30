@@ -14,8 +14,9 @@ the per-day evidence a year's finality compares is unchanged, so no year is reop
 
 The opportunity and refusal cases test what they claim (D15). **Patch:** a wspr.opportunity case with
 `enumeration: true` tiles its register around a partial interval and also runs the production suite's
-independent enumeration on its day, which must agree; a refused wspr.wsprdaemon_silver run emits no
-silver or rejects of its own, and its case fails if it does. wspr.balloon_list records as open that
+independent enumeration on its day, every comparison of which must be there and agree; the refusal cases
+keep what a stopped build would have made apart from the run's output, and balloon_version_check.sh runs
+build_production.sh's own year: refused, it runs only its check and its log row. wspr.balloon_list records as open that
 `balloon-days` can't yet see a terrestrial spot lost from bronze, so version 1's counts stay unrecorded
 and the next version stays refused.
 

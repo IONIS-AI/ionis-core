@@ -406,7 +406,8 @@ class WsprDaemon:
         # only the reconciliation reads the run before's bronze, which those silver and rejects came from.
         recon = rows
         if any(g["kind"] == "refusal" and int(g["refused"]) == 1 for g in got):
-            # the run's own output must be empty: whatever the stopped build would have made is not written
+            # a refused run has no output of its own here (sql() emits none), so any row in it is a fault in
+            # the answers; that the runner itself stops is balloon_version_check.sh's to judge
             if silver or rejects:
                 bad.append(f"a refused run wrote {len(silver)} silver rows and {len(rejects)} rejects, expected none")
             recon = self.final_rows(doc, c, prior=True)
@@ -504,10 +505,10 @@ class WsprDaemonSilver(WsprDaemon):
         out += params(db=db, src=db, list_db=db, list_version=1, day_from=first, day_to=last, gap_db=db, gap_build=1)
         out += build_file(self.table, "ddl.sql") + build_file(self.table, "build.sql")
         out += params(db=db) + build_file("wspr.silver", "ddl.sql") + path_build(db)
-        # The run's output, kept apart from what the build would make: the runner calls refuse.sql before
-        # the build and stops when it refuses, so a refused run writes no silver and no rejects. Here the
-        # build has run regardless (its tables are the hypothetical output); the run's own output is
-        # emitted only when the refusal let it go on, and check() requires it to be absent when refused.
+        # The run's output, kept apart from what the build would make. This script builds regardless (its
+        # tables are the hypothetical output) and emits them as the run's only when refuse.sql let it go on.
+        # It models the refusal and can't show that the runner stops: balloon_version_check.sh runs
+        # build_production.sh's own year and requires a refused one to run nothing after the check.
         where = ""
         if not prior and "balloons_after" in c:
             # the runner's refusal (refuse.sql), on the version the run before read (1) and the one now: a
@@ -1392,6 +1393,8 @@ class Opportunity:
     register row adds its interval. An expectation names a noise row (its receiver-segment) and a
     tx_call: `trial: false` means no trial row, otherwise exactly one, with the columns given."""
     table = "wspr.opportunity"
+    # the comparisons production/wspr.opportunity.sql must make: its preflight, then query against enumeration
+    ENUMERATION = ("register over the day", "count and hash of", "trials by state and reason", "trial keys twice")
 
     @staticmethod
     def cycle(t):
@@ -1519,9 +1522,12 @@ class Opportunity:
         schema = [g for g in got if g.get("marker") == "schema"]
         enum = [g["line"] for g in got if g.get("marker") == "enumeration"]
         if c.get("enumeration"):
-            # every line the suite compares agrees (a line with no expected value only reports)
-            if not enum:
-                bad.append("the production enumeration gave no line")
+            # every line the suite compares agrees (a line with no expected value only reports), and each
+            # comparison is there once with an expected value: a line lost would otherwise pass unseen
+            for name in self.ENUMERATION:
+                k = [want for _, what, _, want in enum if name in what]
+                if len(k) != 1 or k[0] in ("", "none"):
+                    bad.append(f"production enumeration: '{name}' compared {len(k)} times, expected once with a value: {k}")
             for _, what, value, want in enum:
                 if want != "" and value != want:
                     bad.append(f"production enumeration: {what}: {value}, expected {want}")
