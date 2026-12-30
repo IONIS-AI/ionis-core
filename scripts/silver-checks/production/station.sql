@@ -4,6 +4,16 @@
 -- 4-character square (station.site RULE-2); a device is the receiver name as served, its rx_id and its
 -- site (station.device RULE-1). Format: see run.sh.
 
+-- One version for every check below: the registry's last logged publication and each table's latest
+-- version agree. A publication stopped between the two tables leaves them apart, and the device checks
+-- would otherwise read an older version than the site checks.
+SELECT 'station.site', 'the last published registry version; station.site latest; station.device latest',
+       format('{} {} {}', toString(p), toString(s), toString(d)), format('{} {} {}', toString(p), toString(p), toString(p))
+FROM (SELECT (SELECT toUInt32OrZero(extract(argMaxIf(note, at, status = 'published'), '^version ([0-9]+),'))
+              FROM data_mgmt.silver_build_log WHERE step = 'registry') AS p,
+             (SELECT ifNull(max(registry_version), 0) FROM station.site) AS s,
+             (SELECT ifNull(max(registry_version), 0) FROM station.device) AS d);
+
 -- The keys: no site key or site_id twice in a version, no device key or device_id twice.
 WITH (SELECT max(registry_version) FROM station.site) AS v
 SELECT 'station.site', 'site keys (callsign, square) twice; site_ids twice (latest version)',

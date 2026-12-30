@@ -388,14 +388,16 @@ class WsprDaemon:
         bad = []
         # A refused run writes nothing (refuse.sql: the runner stops before the build): silver and its
         # rejects are the run before's, so every expectation is read against those, never against a
-        # build the refusal stopped
+        # build the refusal stopped. The expectations still name rows by their ids in the final input;
+        # only the reconciliation reads the run before's bronze, which those silver and rejects came from.
+        recon = rows
         if any(g["kind"] == "refusal" and int(g["refused"]) == 1 for g in got):
-            rows = self.final_rows(doc, c, prior=True)
+            recon = self.final_rows(doc, c, prior=True)
             silver = [{**g, "kind": "silver"} for g in got if g["kind"] == "prior_silver"]
             rejects = [{**g, "kind": "reject"} for g in got if g["kind"] == "prior_reject"]
         # The reconciliation: each bronze row of a built day in silver or one rule's rejects, once; none of another day.
         want = Counter()
-        for path, rs in self.files(rows).items():
+        for path, rs in self.files(recon).items():
             if self.reconciled(c, path, rs):
                 want.update(self.key(r) for r in rs)
         have = Counter(self.silver_key(g) for g in silver) + Counter(self.reject_key(g) for g in rejects)
@@ -1300,8 +1302,10 @@ class TransmissionEvidence:
                 if k in e and e[k] != want[i]:
                     bad.append(f"id {e['id']}: the case expects {k} {e[k]!r}, and its rows give {want[i]!r}")
             held = [g for g in loose if name in g["receivers"]]
-            claimed |= {id(g) for g in held}
             hits = [g for g in held if key(g) == want]
+            # only the row of the whole key is the expectation's: another row holding the name stays
+            # unclaimed, so the check below names it
+            claimed |= {id(g) for g in hits}
             if len(hits) != 1:
                 bad.append(f"id {e['id']}: {len(hits)} evidence rows with key {want} holding {name}, expected 1"
                            + (f" (under {sorted(key(g) for g in held)})" if held else ""))

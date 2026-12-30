@@ -79,15 +79,17 @@ CREATE TABLE IF NOT EXISTS {db:Identifier}.gap_register_days
 ENGINE = MergeTree
 ORDER BY (build_id, feed, day);
 
--- The kept WSPR files (gap_register RULE-2's inventory, as wd_kept_files is WsprDaemon's): each monthly
--- wsprspots CSV and each daily wspr.live file on disk, the days it covers and its size. Filled by the
--- runner for the build reading it (staging).
+-- The kept WSPR files (gap_register RULE-2's inventory, as wd_kept_files is WsprDaemon's): every input
+-- wspr.bronze's spec names on disk (the monthly wsprspots CSVs, the daily wspr.live files, each refetch
+-- folder's files, the bronze export), the days each holds, its size and modification time. Filled by
+-- the runner for the build reading it (staging).
 CREATE TABLE IF NOT EXISTS {db:Identifier}.wspr_kept_files
 (
     path      String,
     day_from  Date,
     day_to    Date,
-    file_size UInt64
+    file_size UInt64,
+    modified  DateTime('UTC')
 )
 ENGINE = MergeTree
 ORDER BY path;

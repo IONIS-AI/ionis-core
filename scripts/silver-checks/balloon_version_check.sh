@@ -2,8 +2,10 @@
 # Check which balloon list version build_production.sh's balloon step will freeze, with its own
 # functions, against a list and build log in clickhouse-local (no server, no network). A published
 # version is done; another published version is not this one; only the next version after the last is
-# built; and a version after 1 is refused unless the previous version's daily counts are all kept,
-# since its "fewer rows than an earlier version read" check would otherwise compare against nothing.
+# built, on a published version only; a freeze stopped part-way (rows or daily counts without a
+# publication) is refused; and a version after 1 is refused unless the previous version's daily counts
+# are all kept, each day once, since its "fewer rows than an earlier version read" check would
+# otherwise compare against nothing.
 # A version that passes these gates goes on to the build, which here stops at its first step: no
 # register (gap_build gives 0).
 set -euo pipefail
@@ -40,11 +42,21 @@ expect 2 1 "version 1's daily counts are not all kept" "the next version, with n
 # after this version's bronze_through, so none), through bronze_through
 q "INSERT INTO w.balloon_list_days SELECT 1, 'wspr', toDate('2008-03-11') + number, 5 FROM numbers(9)"
 expect 2 1 "version 1's daily counts are not all kept" "the previous version's counts with a day missing"
+q "INSERT INTO w.balloon_list_days VALUES (1, 'wspr', '2008-03-15', 5)"
+expect 2 1 "version 1's daily counts are not all kept" "a day twice standing in for the day missing"
+q "ALTER TABLE w.balloon_list_days DELETE WHERE list_version = 1 AND day = '2008-03-15' SETTINGS mutations_sync = 1"
+q "INSERT INTO w.balloon_list_days VALUES (1, 'wspr', '2008-03-15', 5)"
 q "INSERT INTO w.balloon_list_days VALUES (1, 'wspr', '2008-03-20', 5)"
 expect 2 1 "the gap register is not built" "the next version, its previous counts all kept, goes on to the build"
+# a freeze stopped between its two inserts: version 2's daily counts and no rows
+q "INSERT INTO w.balloon_list_days VALUES (2, 'wspr', '2008-03-11', 5)"
+expect 2 1 "version 2 has daily counts and no rows" "a version's daily counts without its rows"
+q "ALTER TABLE w.balloon_list_days DELETE WHERE list_version = 2 SETTINGS mutations_sync = 1"
 # a version with rows and no logged publication: an interrupted freeze, never taken as done
 q "INSERT INTO w.balloon_list SELECT 2, '2008-03-20', concat('B', toString(number)), 'velocity_day', '2008-03-15', 9, 99 FROM numbers(100)"
 expect 2 1 "an interrupted freeze" "a version's rows without its publication"
+q "INSERT INTO w.balloon_list_days SELECT 2, 'wspr', toDate('2008-03-11') + number, 5 FROM numbers(10)"
+expect 3 1 "version 2 has rows and no publication logged" "the next version built on an unpublished one"
 # a version 1 through 2020-04-01 needs WsprDaemon's days too, from its first file
 q "TRUNCATE TABLE w.balloon_list"; q "TRUNCATE TABLE w.balloon_list_days"
 q "INSERT INTO w.balloon_list SELECT 1, '2020-04-01', concat('B', toString(number)), 'velocity_day', '2019-03-15', 9, 99 FROM numbers(100)"

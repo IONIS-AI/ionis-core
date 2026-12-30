@@ -124,16 +124,22 @@ kept_files() {
             k=$(basename "$(dirname "$f")"); printf "%s\t%s\t%s/%s\t%s\t%s\n" "$([ $k = spots ] && echo wsprdaemon_spots || echo wsprdaemon_noise)" "$(basename "$f" .parquet)" "$k" "$(basename "$f")" "$(stat -c %s "$f")" "$r"' \
         | clickhouse-client -q "INSERT INTO $1.wd_kept_files FORMAT TSV"
 }
-# the kept WSPR files (gap_register RULE-2's inventory, for its load records only): each monthly wsprspots
-# CSV (its month) and each daily wspr.live file (its day), with its size, into DB.wspr_kept_files
+# the kept WSPR files (gap_register RULE-2's inventory, for its load records only): every input
+# wspr.bronze's spec names, each with the days it holds, its size and its modification time (a
+# refetch file's fetch date), into DB.wspr_kept_files: the monthly wsprspots CSVs (a month), the daily
+# wspr.live files and each refetch folder's (a day), and the bronze export (a month)
 wspr_kept() {
-    { find /mnt/wspr-data -maxdepth 1 -name 'wsprspots-[0-9][0-9][0-9][0-9]-[0-9][0-9].csv.gz' -printf '%f\t%s\n' |
-          awk -F'\t' '{ print $1 "\t" substr($1, 11, 7) "-01\t" $2 }'
-      find /mnt/wspr-data/live -mindepth 3 -maxdepth 3 -path '*/[0-9][0-9][0-9][0-9]/[0-9][0-9]/[0-9][0-9].jsonl.gz' -printf '%P\t%s\n' |
-          awk -F'\t' '{ d = substr($1, 1, 10); gsub("/", "-", d); print "live/" $1 "\t" d "\t" $2 }'
+    local r=/mnt/wspr-data
+    { find $r -maxdepth 1 -name 'wsprspots-[0-9][0-9][0-9][0-9]-[0-9][0-9].csv.gz' -printf '%f\t%s\t%T@\n' |
+          awk -F'\t' '{ print $1 "\t" substr($1, 11, 7) "-01\tmonth\t" $2 "\t" int($3) }'
+      find $r/live $r/wspr-live-refetch-* -mindepth 3 -maxdepth 3 -path '*/[0-9][0-9][0-9][0-9]/[0-9][0-9]/[0-9][0-9].jsonl.gz' \
+           -printf '%H\t%P\t%s\t%T@\n' 2>/dev/null |
+          awk -F'\t' '{ n = split($1, a, "/"); d = substr($2, 1, 10); gsub("/", "-", d); print a[n] "/" $2 "\t" d "\tday\t" $3 "\t" int($4) }'
+      find $r/wspr-bronze-export-* -maxdepth 1 -name 'wspr-bronze-[0-9][0-9][0-9][0-9]-[0-9][0-9].parquet' -printf '%H\t%f\t%s\t%T@\n' 2>/dev/null |
+          awk -F'\t' '{ n = split($1, a, "/"); print a[n] "/" $2 "\t" substr($2, 13, 7) "-01\tmonth\t" $3 "\t" int($4) }'
     } | clickhouse-client -q "INSERT INTO $1.wspr_kept_files SELECT path, day_from,
-              if(endsWith(path, '.csv.gz'), toLastDayOfMonth(day_from), day_from), file_size
-          FROM input('path String, day_from Date, file_size UInt64') FORMAT TSV"
+              if(span = 'month', toLastDayOfMonth(day_from), day_from), file_size, toDateTime(mtime, 'UTC')
+          FROM input('path String, day_from Date, span String, file_size UInt64, mtime UInt64') FORMAT TSV"
 }
 # the day from which a publication of year y is final: every source day of it is past its settling window
 # (by ClickHouse, not date -d, which macOS's date lacks)
@@ -230,12 +236,22 @@ balloon() {
         echo "balloon list: version $LIST_VERSION already published"; return 0
     fi
     [ "$LIST_VERSION" = $((last + 1)) ] || { echo "balloon list: version $LIST_VERSION is not the next after $last" >&2; return 1; }
+    # the last stored version must be a publication, never an interrupted freeze, to be built on
+    [ "$last" = 0 ] || [ "$(n "SELECT count() FROM $DM.silver_build_log WHERE step = 'balloon' AND status = 'published'
+                                AND startsWith(note, 'version $last,')")" != 0 ] \
+        || { echo "balloon list: version $last has rows and no publication logged (an interrupted freeze): delete its rows by hand" >&2; return 1; }
+    # daily counts already stored for this unpublished version: a freeze stopped between its two inserts
+    [ "$(n "SELECT count() FROM $W.balloon_list_days WHERE list_version = $LIST_VERSION")" = 0 ] \
+        || { echo "balloon list: version $LIST_VERSION has daily counts and no rows (an interrupted freeze): delete them by hand" >&2; return 1; }
     # the previous version's daily counts must be kept, or "fewer rows than an earlier version read"
     # below would compare against nothing and pass (balloon-days records a version's counts once)
     if [ "$LIST_VERSION" -gt 1 ]; then
         local pt; pt=$(q "SELECT toString(any(bronze_through)) FROM $W.balloon_list WHERE list_version = $((LIST_VERSION - 1))")
-        [ "$(n "SELECT count() FROM $W.balloon_list_days WHERE list_version = $((LIST_VERSION - 1))
-                AND ((feed = 'wspr' AND day >= '$FIRST_DAY') OR (feed = 'wsprdaemon_spots' AND day >= '2020-03-29')) AND day <= '$pt'")" \
+        # every expected (feed, day) exactly once: a day twice must not stand in for a day missing
+        [ "$(n "SELECT countIf(n = 1) * (countIf(n != 1) = 0) FROM (SELECT feed, day, count() AS n FROM $W.balloon_list_days
+                WHERE list_version = $((LIST_VERSION - 1)) AND day <= '$pt'
+                  AND ((feed = 'wspr' AND day >= '$FIRST_DAY') OR (feed = 'wsprdaemon_spots' AND day >= '2020-03-29'))
+                GROUP BY feed, day)")" \
           = "$(n "SELECT dateDiff('day', toDate('$FIRST_DAY'), toDate('$pt')) + 1 + greatest(0, dateDiff('day', toDate('2020-03-29'), toDate('$pt')) + 1)")" ] \
             || { echo "balloon list: version $((LIST_VERSION - 1))'s daily counts are not all kept: run balloon-days with LIST_VERSION=$((LIST_VERSION - 1)) first" >&2; return 1; }
     fi
