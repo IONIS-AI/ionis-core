@@ -6,6 +6,12 @@ rule changes.
 
 ## Unreleased
 
+The checks after the production rebuild (D15). **Patch:** the silver check suite checks tx_code as it
+checks rx_code: NULL exactly where station.site RULE-1 excludes the transmitter, a placeholder name or a
+spot paired with a hashed WsprDaemon transmitter (wspr.silver.sql). The freshness and settling DIFFs no
+longer say the current year is held until registry v2: no year is held, and a settled 2026 waits for the
+year's routine rebuild, since a rebuild clears its codes until the registry's next version.
+
 Smaller D15 items. **Patch:** a wspr.wsprdaemon_silver reject with both locators bad names both defects,
 comma-separated (tx_loc,rx_loc), as the spec says, not 'tx_loc_and_rx_loc'; this changes the stored rejects at
 the next rebuild. RULE-14's receiver step has its production check (wspr.wsprdaemon_silver.sql check 5).
