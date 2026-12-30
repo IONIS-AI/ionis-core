@@ -87,6 +87,19 @@ def params(**kw):
     return [f"SET param_{k} = {lit(str(v))};" for k, v in kw.items()]
 
 
+def production_check(name, db):
+    """A production suite check (scripts/silver-checks/production/<name>) as its statements, its includes
+    in place as run.sh renders them (comment lines dropped), its fixed databases read from db."""
+    lines = []
+    for line in (ROOT / "scripts/silver-checks/production" / name).read_text().splitlines():
+        m = re.match(r"^-- include: (\S+)$", line)
+        if m:
+            lines += [x for x in (BUILD / m.group(1)).read_text().splitlines() if not x.lstrip().startswith("--")]
+        elif not line.lstrip().startswith("--"):
+            lines.append(re.sub(r"\bFROM (wspr|data_mgmt|station)\.", f"FROM {db}.", line))
+    return [q for q in statements("\n".join(lines)) if q.strip()]
+
+
 def build_file(table, name):
     return [s + ";" for s in statements((BUILD / table / name).read_text())]
 
@@ -251,11 +264,11 @@ def silver_functions():
             for s in statements((ROOT / f).read_text())]
 
 
-def path_select(tag, db, table, kind="silver"):
+def path_select(tag, db, table, kind="silver", where=""):
     """The built rows joined to wspr.path_geometry by their squares, as a consumer reads them: the
     path table, built from the case's own silver, holds the geometry the rows no longer carry."""
     return (f"SELECT {lit(tag)} AS case_tag, {lit(kind)} AS kind, s.*, p.* EXCEPT (tx_grid, rx_grid) "
-            f"FROM {table} AS s LEFT JOIN {db}.path_geometry AS p USING (tx_grid, rx_grid) "
+            f"FROM {table} AS s LEFT JOIN {db}.path_geometry AS p USING (tx_grid, rx_grid) {where}"
             f"SETTINGS join_use_nulls = 1 FORMAT JSONEachRow;")
 
 
@@ -393,6 +406,10 @@ class WsprDaemon:
         # only the reconciliation reads the run before's bronze, which those silver and rejects came from.
         recon = rows
         if any(g["kind"] == "refusal" and int(g["refused"]) == 1 for g in got):
+            # a refused run has no output of its own here (sql() emits none), so any row in it is a fault in
+            # the answers; that the runner itself stops is balloon_version_check.sh's to judge
+            if silver or rejects:
+                bad.append(f"a refused run wrote {len(silver)} silver rows and {len(rejects)} rejects, expected none")
             recon = self.final_rows(doc, c, prior=True)
             silver = [{**g, "kind": "silver"} for g in got if g["kind"] == "prior_silver"]
             rejects = [{**g, "kind": "reject"} for g in got if g["kind"] == "prior_reject"]
@@ -488,16 +505,23 @@ class WsprDaemonSilver(WsprDaemon):
         out += params(db=db, src=db, list_db=db, list_version=1, day_from=first, day_to=last, gap_db=db, gap_build=1)
         out += build_file(self.table, "ddl.sql") + build_file(self.table, "build.sql")
         out += params(db=db) + build_file("wspr.silver", "ddl.sql") + path_build(db)
-        out.append(path_select(tag, db, f"{db}.wsprdaemon_silver", pre + "silver"))
-        out.append(f"SELECT {lit(tag)} AS case_tag, '{pre}reject' AS kind, * FROM {db}.wsprdaemon_silver_rejects FORMAT JSONEachRow;")
-        out.append(self.register_select(tag, db, pre + "register"))
+        # The run's output, kept apart from what the build would make. This script builds regardless (its
+        # tables are the hypothetical output) and emits them as the run's only when refuse.sql let it go on.
+        # It models the refusal and can't show that the runner stops: balloon_version_check.sh runs
+        # build_production.sh's own year and requires a refused one to run nothing after the check.
+        where = ""
         if not prior and "balloons_after" in c:
             # the runner's refusal (refuse.sql), on the version the run before read (1) and the one now: a
             # new version when the list changed
             new = 2 if (c.get("balloons_after") or []) != (c.get("balloons") or []) else 1
             q = " ".join(l for l in (BUILD / "wspr.balloon_list" / "refuse.sql").read_text().splitlines() if not l.startswith("--"))
             out += params(built=1, list_version=new, run=c.get("run", "full"))
-            out.append(f"SELECT {lit(tag)} AS case_tag, 'refusal' AS kind, refused FROM ({q}) FORMAT JSONEachRow;")
+            out.append(f"CREATE TABLE {db}.run_refusal ENGINE = Memory AS SELECT refused FROM ({q});")
+            out.append(f"SELECT {lit(tag)} AS case_tag, 'refusal' AS kind, refused FROM {db}.run_refusal FORMAT JSONEachRow;")
+            where = f"WHERE (SELECT count() FROM {db}.run_refusal WHERE refused = 1) = 0 "
+        out.append(path_select(tag, db, f"{db}.wsprdaemon_silver", pre + "silver", where))
+        out.append(f"SELECT {lit(tag)} AS case_tag, '{pre}reject' AS kind, * FROM {db}.wsprdaemon_silver_rejects {where}FORMAT JSONEachRow;")
+        out.append(self.register_select(tag, db, pre + "register"))
         return out
 
 
@@ -974,6 +998,11 @@ class GapRegister:
             out.append(insert(db, "wd_kept_files", {"feed": feed, "day": day, "file_path": path,
                                                     "file_size": k.get("file_size", log["file_size"]),
                                                     "footer_rows": k.get("footer_rows", log["rows_read"])}))
+        # WSPR: the kept files the case gives (a file fetched and kept, whether or not it was loaded)
+        for x in c.get("wspr_kept_files", []):
+            out.append(insert(db, "wspr_kept_files", {"path": x["path"], "day_from": str(x["day_from"]),
+                                                      "day_to": str(x.get("day_to", x["day_from"])), "file_size": 1000,
+                                                      "modified": f"{x['day_from']} 23:59:00"}))
         # WSPR: the days bronze's spec records as short
         for x in c.get("recorded_days", []):
             out.append(insert(db, "wspr_recorded_days", {"day": str(x["day"]), "defect": x["defect"]}))
@@ -1364,6 +1393,8 @@ class Opportunity:
     register row adds its interval. An expectation names a noise row (its receiver-segment) and a
     tx_call: `trial: false` means no trial row, otherwise exactly one, with the columns given."""
     table = "wspr.opportunity"
+    # the comparisons production/wspr.opportunity.sql must make: its preflight, then query against enumeration
+    ENUMERATION = ("register over the day", "count and hash of", "trials by state and reason", "trial keys twice")
 
     @staticmethod
     def cycle(t):
@@ -1434,8 +1465,21 @@ class Opportunity:
         hi = (datetime.fromisoformat(max(times)) + timedelta(days=2)).strftime("%Y-%m-%d 00:00:00")
         for feed in ("wsprdaemon_spots", "wsprdaemon_noise"):
             end = str(c["end_of_spots"]) if feed == "wsprdaemon_spots" and "end_of_spots" in c else hi
-            out.append(insert(db, "gap_register", {"build_id": 1, "feed": feed, "substream": "", "start": lo, "end": end,
-                "state": "observed", "precision": "minute", "time_basis": "spot time", "reason": "case", "evidence": ""}))
+            # `enumeration`: the observed lifetime tiles around the case's own intervals of the feed (no
+            # overlap), as a register build's intervals do, so the production check's preflight holds
+            spans = [(lo, end)]
+            if c.get("enumeration"):
+                own = sorted((str(r["start"]), str(r["end"])) for r in rows.values() if r["kind"] == "register" and r["feed"] == feed)
+                spans, at = [], lo
+                for a, b in own:
+                    if at < a:
+                        spans.append((at, a))
+                    at = max(at, b)
+                if at < end:
+                    spans.append((at, end))
+            for a, b in spans:
+                out.append(insert(db, "gap_register", {"build_id": 1, "feed": feed, "substream": "", "start": a, "end": b,
+                    "state": "observed", "precision": "minute", "time_basis": "spot time", "reason": "case", "evidence": ""}))
         split = split_of(c, min(times)[:10])
         out += params(wd_db=db, ev_db=db, silver_db=db, link_db=db, station_db=db, dm_db=db, build_id=1,
                       day_from=c.get("day_from", min(times)[:10]), day_to=c.get("day_to", max(times)[:10]),
@@ -1454,6 +1498,15 @@ class Opportunity:
         out.append(f"SELECT {lit(tag)} AS case_tag, 'schema' AS marker, groupArray((name, type)) AS columns FROM "
                    f"(SELECT name, type FROM system.columns WHERE database = {lit(db)} AND table = 'opportunity' ORDER BY position) "
                    f"FORMAT JSONEachRow;")
+        # `enumeration`: the production suite's independent enumeration (production/wspr.opportunity.sql,
+        # which derives the trials from the spec's rules, not from the query) over the case's inputs, on the
+        # case's day; each of its lines must agree, as the suite requires on production
+        if c.get("enumeration"):
+            out += params(wd_db=db, ev_db=db, silver_db=db, link_db=db, station_db=db, dm_db=db, build_id=1,
+                          day_from=min(times)[:10], day_to=min(times)[:10], split_from="2008-01-01", split_to="2099-12-31")
+            out += params(sample_day=min(times)[:10])
+            for q in production_check("wspr.opportunity.sql", db):
+                out.append(f"SELECT {lit(tag)} AS case_tag, 'enumeration' AS marker, [COLUMNS('.*')] AS line FROM ({q}) FORMAT JSONEachRow;")
         out.append(f"SELECT {lit(tag)} AS case_tag, 'done' AS marker FORMAT JSONEachRow;")
         return out
 
@@ -1467,6 +1520,17 @@ class Opportunity:
     def check(self, doc, c, got):
         bad, rows = split_bad(got), self.rows(doc, c)
         schema = [g for g in got if g.get("marker") == "schema"]
+        enum = [g["line"] for g in got if g.get("marker") == "enumeration"]
+        if c.get("enumeration"):
+            # every line the suite compares agrees (a line with no expected value only reports), and each
+            # comparison is there once with an expected value: a line lost would otherwise pass unseen
+            for name in self.ENUMERATION:
+                k = [want for _, what, _, want in enum if name in what]
+                if len(k) != 1 or k[0] in ("", "none"):
+                    bad.append(f"production enumeration: '{name}' compared {len(k)} times, expected once with a value: {k}")
+            for _, what, value, want in enum:
+                if want != "" and value != want:
+                    bad.append(f"production enumeration: {what}: {value}, expected {want}")
         got = [g for g in got if "marker" not in g]
         cols = [tuple(x) for x in schema[0]["columns"]] if schema else []
         if cols != self.TYPES:

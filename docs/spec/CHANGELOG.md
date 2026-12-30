@@ -6,6 +6,20 @@ rule changes.
 
 ## Unreleased
 
+The WSPR feed's lifetime ends at its last kept file too (D15). **Patch:** data_mgmt.gap_register's wspr
+intervals now end at the latest of the last day loaded, the last day with rows and the last day a kept
+file holds (wspr_kept_files), as its spec states; the day of a file fetched and kept but not loaded is
+inside the lifetime, partial while it settles (RULE-2, unchanged), instead of outside it. On today's inputs the three agree (2026-12-29), and
+the per-day evidence a year's finality compares is unchanged, so no year is reopened.
+
+The opportunity and refusal cases test what they claim (D15). **Patch:** a wspr.opportunity case with
+`enumeration: true` tiles its register around a partial interval and also runs the production suite's
+independent enumeration on its day, every comparison of which must be there and agree; the refusal cases
+keep what a stopped build would have made apart from the run's output, and balloon_version_check.sh runs
+build_production.sh's own year: refused, it runs only its check and its log row. wspr.balloon_list records as open that
+`balloon-days` can't yet see a terrestrial spot lost from bronze, so version 1's counts stay unrecorded
+and the next version stays refused.
+
 wspr.transmission_evidence checked independently (D15). **Patch:** the suite's sample-day check derives
 the decodes from RULE-1 and RULE-2 itself (wspr.transmission_evidence.sql) instead of running the
 build's own query, so a defect in that query no longer passes its own check. The build's monthly

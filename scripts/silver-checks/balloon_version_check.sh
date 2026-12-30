@@ -8,6 +8,8 @@
 # otherwise compare against nothing.
 # A version that passes these gates goes on to the build, which here stops at its first step: no
 # register (gap_build gives 0).
+# Then a year's own build (year) under a new list version: refused on an incremental run, having run
+# nothing but the check and its log row.
 set -euo pipefail
 here=$(cd "$(dirname "$0")" && pwd)
 work=$(mktemp -d)
@@ -74,4 +76,39 @@ q "INSERT INTO w.balloon_list_days SELECT 1, 'wsprdaemon_spots', toDate('2020-03
 expect 2 1 "version 1's daily counts are not all kept" "WsprDaemon's last day missing"
 q "INSERT INTO w.balloon_list_days VALUES (1, 'wsprdaemon_spots', '2020-04-01', 5)"
 expect 2 1 "the gap register is not built" "both feeds' days all kept"
+# A year's build when the list version changed (refuse.sql). run_cases.py's cases judge what silver holds
+# after a refusal; that the runner stops there is judged here, by recording every statement it runs.
+# refuse.sql runs for real; any other SQL file is recorded, not run.
+ran="$work/ran"
+here=$(cd "$here/../silver" && pwd)   # where year reads its SQL files (sourced, it took this script's folder)
+q() { printf '%s\n' "$1" | tr '\n' ' ' >> "$ran"; echo >> "$ran"; (cd "$work" && TZ=UTC "${CH_LOCAL[@]}" --path "$work/ch" -q "$1" < /dev/null); }
+sqlf() {
+    local f=$1; shift; echo "FILE ${f#"$here"/}" >> "$ran"
+    [[ $f != */refuse.sql ]] || (cd "$work" && TZ=UTC "${CH_LOCAL[@]}" --path "$work/ch" "$@" --multiquery < "$f")
+}
+last_day() { echo 2019-12-31; }
+q "INSERT INTO dm.silver_build_log (step, year, status, rows, seconds, note, at)
+     VALUES ('year', 2019, 'published', 1, 1, 'days 2019-01-01..2019-12-31, balloon list 1', '2026-12-24 20:00:00')"
+# version 2 published, as it is whenever this refusal matters: no later gate stops a year that carries on
+q "INSERT INTO w.balloon_list SELECT 2, '2020-04-01', concat('B', toString(number)), 'velocity_day', '2019-03-15', 9, 99 FROM numbers(100)"
+q "INSERT INTO dm.silver_build_log (step, year, status, rows, seconds, note, at)
+     VALUES ('balloon', 0, 'published', 100, 1, 'version 2, bronze_through 2020-04-01, gap register build 1', '2026-12-25 20:00:00')"
+LIST_VERSION=2 list_ok || { echo "list_ok: the published version 2 was refused"; bad=1; }
+year_run() {  # LIST_VERSION, REBUILD_ALL: year 2019's status in rc, its output in out, its statements in $ran
+    : > "$ran"; rc=0
+    out=$(LIST_VERSION=$1 REBUILD_ALL=$2 GAP_BUILD=1 REBUILD=1 ANYTIME=1; year 2019 2>&1) || rc=$?
+}
+year_run 2 0
+[ "$rc" = 255 ] && [[ $out == *"reaches silver only through rebuild all"* ]] || { echo "a new list version, incremental: year gave status $rc, '$out'; expected a refusal"; bad=1; }
+grep -qE '^FILE .*refuse\.sql$' "$ran" || { echo "a new list version, incremental: refuse.sql did not run"; bad=1; }
+logged=$(q "SELECT count() FROM dm.silver_build_log WHERE step = 'year' AND year = 2019 AND status = 'failed' AND note LIKE '%only through rebuild all%'")
+[ "$logged" = 1 ] || { echo "a new list version, incremental: $logged rows log the refusal, expected 1"; bad=1; }
+more=$(grep -vE '^FILE .*refuse\.sql$|^ *SELECT |^ *INSERT INTO dm\.silver_build_log ' "$ran" || true)
+[ -z "$more" ] || { echo "a refused year ran more than its check and its log row: $more"; bad=1; }
+# the same recorder sees a build start when the run is not refused: the version silver was built from, and
+# a new version on a full rebuild
+year_run 1 0
+grep -q 'CREATE DATABASE silver_build_w_2019' "$ran" || { echo "the same list version, incremental: the build did not start, '$out'"; bad=1; }
+year_run 2 1
+grep -q 'CREATE DATABASE silver_build_w_2019' "$ran" || { echo "a new list version, rebuild all: the build did not start, '$out'"; bad=1; }
 exit $bad

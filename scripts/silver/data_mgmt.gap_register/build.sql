@@ -40,7 +40,9 @@ WITH
           toDateTime(greatest(
               toDate((SELECT max(timestamp) FROM {src:Identifier}.bronze WHERE timestamp < cut), 'UTC'),
               (SELECT max(toDate(replaceAll(substring(file_path, 1, 10), '/', '-'))) FROM {src:Identifier}.ingest_log
-               WHERE match(file_path, '^[0-9]{4}/[0-9]{2}/[0-9]{2}\\.jsonl\\.gz$'))), 'UTC') + INTERVAL 1 DAY) AS life_end
+               WHERE match(file_path, '^[0-9]{4}/[0-9]{2}/[0-9]{2}\\.jsonl\\.gz$')),
+              -- the last day a kept file holds (loaded or not: inside the lifetime, its state RULE-2's)
+              (SELECT max(day_to) FROM {db:Identifier}.wspr_kept_files)), 'UTC') + INTERVAL 1 DAY) AS life_end
 SELECT 'wspr', '', h, h + 3600,
        multiIf(partial, 'partial', n > 0, 'observed', 'gap'),
        if(partial, 'day', 'hour'), 'spot time',
@@ -80,7 +82,9 @@ WITH
           toDateTime(greatest(
               toDate((SELECT max(timestamp) FROM {src:Identifier}.bronze WHERE timestamp < cut), 'UTC'),
               (SELECT max(toDate(replaceAll(substring(file_path, 1, 10), '/', '-'))) FROM {src:Identifier}.ingest_log
-               WHERE match(file_path, '^[0-9]{4}/[0-9]{2}/[0-9]{2}\\.jsonl\\.gz$'))), 'UTC') + INTERVAL 1 DAY) AS life_end
+               WHERE match(file_path, '^[0-9]{4}/[0-9]{2}/[0-9]{2}\\.jsonl\\.gz$')),
+              -- the last day a kept file holds (loaded or not: inside the lifetime, its state RULE-2's)
+              (SELECT max(day_to) FROM {db:Identifier}.wspr_kept_files)), 'UTC') + INTERVAL 1 DAY) AS life_end
 SELECT 'wspr', 'minutes 0-9', u.1, u.2, u.3, 'minute', 'spot time', u.4, u.5
 FROM
 (
