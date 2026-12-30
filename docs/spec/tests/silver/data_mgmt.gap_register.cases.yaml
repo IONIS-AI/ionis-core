@@ -4,7 +4,8 @@
 # `substream`), and an expectation on its id describes the interval holding that moment. Optional per
 # case: `cutoff` (the build's cutoff; 2026-12-21 00:00 when absent, so every day before 2026-09-22 is
 # settled), `recorded_days` (days wspr.bronze's spec records as short: day and defect; none when absent),
-# `kept_files` (fetched files kept, per feed; every logged file when absent), `ncei_listing` (NCEI's archive listing per substream, days it has a file for; every day with a row
+# `kept_files` (fetched files kept, per feed; every logged file when absent), `wspr_kept_files` (WSPR files
+# fetched and kept: path, day_from, day_to; none when absent), `ncei_listing` (NCEI's archive listing per substream, days it has a file for; every day with a row
 # when absent), `ingest_log` (load records: feed, day, rows, reconciles; `logged: false` for a day with none). A capture file with rows is listed in `file_tree`
 # when the case gives none. Every
 # feed's load log holds a loaded, reconciling record for each day an input row of that feed falls on
@@ -19,6 +20,7 @@ cases:
   - {rule: RULE-2, name: an hour with no WSPR row is a gap, fires: true, rows: [{id: 1}, {id: 2, timestamp: '2024-06-01 14:10:00'}, {id: 3, probe: '2024-06-01 13:30:00', feed: wspr}], expect: [{id: 3, state: gap, reason: no spots, precision: hour}]}
   - {rule: RULE-2, name: an hour with one WSPR row is observed, fires: false, rows: [{id: 1}, {id: 2, probe: '2024-06-01 12:30:00', feed: wspr}], expect: [{id: 2, state: observed}]}
   - {rule: RULE-2, name: a day bronze records as short is partial, fires: true, recorded_days: [{day: '2024-06-01', defect: wspr.bronze OURS-12}], rows: [{id: 1}, {id: 2, probe: '2024-06-01 12:30:00', feed: wspr}], expect: [{id: 2, state: partial, reason: recorded short, precision: day}]}
+  - {rule: RULE-1, name: "a WSPR file fetched and kept but not loaded extends the feed's lifetime: its day is partial, not outside", fires: true, cutoff: '2026-12-21 00:00:00', wspr_kept_files: [{path: live/2026/12/19.jsonl.gz, day_from: '2026-12-19'}], rows: [{id: 1, timestamp: '2026-12-18 12:00:00'}, {id: 2, probe: '2026-12-19 12:30:00', feed: wspr}], expect: [{id: 2, state: partial, reason: not settled}]}
   - {rule: RULE-2, name: minute 5 in a depleted month, fires: true, rows: [{id: 1, timestamp: '2024-03-01 12:00:00'}, {id: 2, probe: '2024-03-01 12:05:00', feed: wspr, substream: minutes 0-9}], expect: [{id: 2, state: partial, reason: WSPRnet minutes 0-9 depleted, precision: minute}]}
   - {rule: RULE-2, name: 'minute 15 in a depleted month, and minute 5 in 2025-01', fires: false, rows: [{id: 1, timestamp: '2024-03-01 12:00:00'}, {id: 2, probe: '2024-03-01 12:15:00', feed: wspr, substream: minutes 0-9}, {id: 3, timestamp: '2025-01-10 12:00:00'}, {id: 4, probe: '2025-01-10 12:05:00', feed: wspr, substream: minutes 0-9}], expect: [{id: 2, state: observed}, {id: 4, state: observed}]}
   - {rule: RULE-3, name: a logged empty file is a gap; a day with no logged file is partial, fires: true, ingest_log: [{feed: wsprdaemon_noise, day: '2024-10-05', rows: 0, reconciles: true}], rows: [{id: 1, table: wspr.wsprdaemon_noise, time: '2024-10-04 12:00:00', site: K1ABC, receiver: K1ABC, band: '20'}, {id: 2, probe: '2024-10-05 12:00:00', feed: wsprdaemon_noise}, {id: 3, table: wspr.wsprdaemon_noise, time: '2024-10-07 12:00:00', site: K1ABC, receiver: K1ABC, band: '20'}, {id: 4, probe: '2024-10-06 12:00:00', feed: wsprdaemon_noise}], expect: [{id: 2, state: gap, reason: empty file}, {id: 4, state: partial, reason: not reconciled}]}

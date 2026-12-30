@@ -6,6 +6,9 @@
 # An expectation names a noise row (the receiver-segment and cycle) and the trial's tx_call: `trial`
 # (false: no trial) and its columns. The register build holds both WsprDaemon feeds observed over every
 # case's cycles unless a register row says otherwise; `end_of_spots` ends the spots feed's lifetime.
+# `enumeration: true` tiles the observed lifetime around the case's own register rows (no overlap) and
+# also runs the production suite's independent enumeration (production/wspr.opportunity.sql) on the
+# case's day, every line of which must agree.
 # `wsprnet` rows are wspr.silver reporting-view decodes (tx_call, time, band, tx_code); `device` rows
 # station.device rows (rx_sign, rx_id, device_id).
 # docs/spec/cases.py checks that every rule has its cases; E2's extract runs them as its tests.
@@ -28,6 +31,7 @@ cases:
   - {rule: RULE-2, name: "two spots of one transmission give the lower frequency_hz's snr", fires: true, rows: [{id: n1}, {id: e1, receivers: [K1ABC, W7WKR]}, {id: s1}, {id: s2, frequency_hz: 14097050, snr: -12}], expect: [{id: n1, tx_call: G3ABC, state: decoded, snr: -12}]}
   - {rule: RULE-2, name: no spot gives not decoded, fires: false, rows: [{id: n1}, {id: e1}], expect: [{id: n1, tx_call: G3ABC, state: not_decoded, snr: null, unknown_reason: ''}]}
   - {rule: RULE-2, name: a partial spots feed gives unknown, fires: true, rows: [{id: n1}, {id: e1}, {id: g1, kind: register, feed: wsprdaemon_spots, start: '2025-06-01 00:00:00', end: '2025-06-02 00:00:00', state: partial}], expect: [{id: n1, tx_call: G3ABC, state: unknown, unknown_reason: feed partial}]}
+  - {rule: RULE-2, name: "a partial interval inside an observed day: unknown inside, not decoded outside, and the suite's enumeration agrees", fires: true, enumeration: true, rows: [{id: n1}, {id: e1}, {id: n2, cycle: '2025-06-01 12:20:00'}, {id: e2, time: '2025-06-01 12:20:00', cycle: '2025-06-01 12:20:00'}, {id: s1, time: '2025-06-01 13:00:00', rx_sign: K9XYZ, rx_id: K9XYZ}, {id: g1, kind: register, feed: wsprdaemon_spots, start: '2025-06-01 12:00:00', end: '2025-06-01 12:10:00', state: partial}], expect: [{id: n1, tx_call: G3ABC, cycle: '2025-06-01 12:00:00', state: unknown, unknown_reason: feed partial}, {id: n2, tx_call: G3ABC, cycle: '2025-06-01 12:20:00', state: not_decoded, unknown_reason: ''}]}
   - {rule: RULE-2, name: a rejected spot of the receiver gives unknown, fires: true, rows: [{id: n1}, {id: e1}, {id: r1, kind: reject}], expect: [{id: n1, tx_call: G3ABC, state: unknown, unknown_reason: rejected spot}]}
   - {rule: RULE-2, name: an accepted spot beside a rejected one gives decoded, fires: true, rows: [{id: n1}, {id: e1, receivers: [K1ABC, W7WKR]}, {id: s1}, {id: r1, kind: reject, tx_call: G3ABC}], expect: [{id: n1, tx_call: G3ABC, state: decoded, snr: -18}]}
   - {rule: RULE-2, name: a code 1 transmission in 2022 gives unknown, fires: true, rows: [{id: n1, cycle: '2022-06-01 12:00:00'}, {id: e1, time: '2022-06-01 12:00:00', cycle: '2022-06-01 12:00:00', ambiguous_receivers: [K1ABC]}], expect: [{id: n1, tx_call: G3ABC, state: unknown, unknown_reason: ambiguous mode}]}
