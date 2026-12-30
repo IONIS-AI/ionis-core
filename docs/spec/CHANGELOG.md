@@ -25,6 +25,12 @@ version's daily counts are all kept. Version 1 was frozen before wspr.balloon_li
 has none: `balloon-days` records a published version's counts once, while it still reconciles with
 bronze. No version is frozen by this change (balloon_version_check.sh, make test 19).
 
+The case runner rejects contradictory output (D15). **Patch:** a case whose run the refusal stops
+(refuse.sql) is read against the run before's silver and rejects, since a refused run writes nothing,
+so a spot the stopped build accepted can no longer pass beside refused: true. A wspr.transmission_evidence
+expectation matches its decode's whole key (time, cycle, transmitter, band, segment, mode) as RULE-1
+gives it, not its transmitter, cycle and band alone.
+
 The gap register keeps its load records (D15). **Patch:** each register build now writes
 data_mgmt.gap_register_loads: per feed and day, the whole latest load record of each file it read, its
 loaded_at included, for wspr (the day's monthly wsprspots CSV and daily wspr.live file) as for
