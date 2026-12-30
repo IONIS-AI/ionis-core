@@ -6,6 +6,47 @@ rule changes.
 
 ## Unreleased
 
+wspr.transmission_evidence checked independently (D15). **Patch:** the suite's sample-day check derives
+the decodes from RULE-1 and RULE-2 itself (wspr.transmission_evidence.sql) instead of running the
+build's own query, so a defect in that query no longer passes its own check. The build's monthly
+reconcile compares each receiver's ambiguity as well as its source. The tx_code check's placeholder
+list changes with station.site/build.sql's.
+
+The codes reconciled against their keys (D15). **Patch:** a new suite file, station.sql, checks the
+registry from its specs: both tables at the last published registry version, the version before it kept
+in both; no site or device key or
+id twice; every id of the previous version kept under
+its key (station.site and station.device RULE-4); every device at a site of its version; every
+wspr.silver tx_code and rx_code naming the site of that row's callsign and square; and every accepted
+WsprDaemon receiver row in a device.
+
+The balloon list's next version can be frozen (D15). **Patch:** `build_production.sh balloon` freezes
+LIST_VERSION (1 unless set) and skips only that version once published, not every version after the
+first; only the next version after the last is built, on a published version only, and a version
+after 1 only when the previous version's daily counts are all kept, each day once. A freeze stopped
+part-way (rows or daily counts without a publication) is refused until its rows are deleted, and the
+silver build reads a published version only. A build log or count that can't be read refuses, never
+passes; `balloon-days` records only a published version and refuses counts kept incomplete. Version 1 was frozen before wspr.balloon_list_days was kept, so it
+has none: `balloon-days` records a published version's counts once, while it still reconciles with
+bronze. No version is frozen by this change (balloon_version_check.sh, make test 19).
+
+The case runner rejects contradictory output (D15). **Patch:** a case whose run the refusal stops
+(refuse.sql) is read against the run before's silver and rejects, since a refused run writes nothing,
+so a spot the stopped build accepted can no longer pass beside refused: true; the expectations still
+name the final input's rows, and the run before is built wherever the balloon list's version changes. A wspr.transmission_evidence expectation matches its decode's whole key
+(time, cycle, transmitter, band, segment, mode) as RULE-1 gives it, not its transmitter, cycle and band
+alone, and claims only that row, so another row holding the receiver is reported.
+
+The gap register keeps its load records (D15). **Patch:** each register build now writes
+data_mgmt.gap_register_loads: per feed and day, the whole latest load record of each file it read
+(loaded_at, elapsed time and host included), for wspr (the day's monthly wsprspots CSV and daily
+wspr.live file) as for WsprDaemon, and the kept files, WSPR's now listed as WsprDaemon's are
+(wspr_kept_files: the archive, the daily files, each refetch folder's files and the 2026-05 export, each
+with its size and modification time). It is kept for a
+reader to compare at extraction; the runner never compares it, and gap_register_days is unchanged, so no
+year is reopened by it. data_mgmt.gap_register RULE-2 states its settling boundary as the runner and its
+tests have it: a day that ends exactly 90 days before the cutoff has settled.
+
 The checks after the production rebuild (D15). **Patch:** the silver check suite checks tx_code as it
 checks rx_code: NULL exactly where station.site RULE-1 excludes the transmitter, a placeholder name or a
 spot paired with a hashed WsprDaemon transmitter (wspr.silver.sql). The freshness and settling DIFFs no

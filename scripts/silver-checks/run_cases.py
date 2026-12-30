@@ -352,8 +352,9 @@ class WsprDaemon:
     def sql(self, tag, db, doc, c):
         out = self.build(tag, db, doc, c)
         # an incremental case: the run before, from bronze as it stood then, so `rebuilt: false` compares
-        # the row the build makes with the one the run before made
-        if "rows_after" in c:
+        # the row the build makes with the one the run before made; and wherever the balloon list's
+        # version may change, bronze unchanged or not, since a refused run is read against the run before
+        if "rows_after" in c or "balloons_after" in c:
             out += self.build(tag, f"{db}_p", doc, c, prior=True)
         # a load that doesn't reconcile, built again against a register that calls the day observed, so
         # silver's own half of RULE-1 is tested apart from the register's
@@ -386,9 +387,18 @@ class WsprDaemon:
         silver = [g for g in got if g["kind"] == "silver"]
         rejects = [g for g in got if g["kind"] == "reject"]
         bad = []
+        # A refused run writes nothing (refuse.sql: the runner stops before the build): silver and its
+        # rejects are the run before's, so every expectation is read against those, never against a
+        # build the refusal stopped. The expectations still name rows by their ids in the final input;
+        # only the reconciliation reads the run before's bronze, which those silver and rejects came from.
+        recon = rows
+        if any(g["kind"] == "refusal" and int(g["refused"]) == 1 for g in got):
+            recon = self.final_rows(doc, c, prior=True)
+            silver = [{**g, "kind": "silver"} for g in got if g["kind"] == "prior_silver"]
+            rejects = [{**g, "kind": "reject"} for g in got if g["kind"] == "prior_reject"]
         # The reconciliation: each bronze row of a built day in silver or one rule's rejects, once; none of another day.
         want = Counter()
-        for path, rs in self.files(rows).items():
+        for path, rs in self.files(recon).items():
             if self.reconciled(c, path, rs):
                 want.update(self.key(r) for r in rs)
         have = Counter(self.silver_key(g) for g in silver) + Counter(self.reject_key(g) for g in rejects)
@@ -1190,6 +1200,18 @@ class TransmissionEvidence:
     no row of that transmitter, cycle and band exists at all."""
     table = "wspr.transmission_evidence"
 
+    def decode_key(self, rows, rid):
+        """(time, tx_call, cycle, band, segment, mode) of the evidence row a decode row counts under."""
+        r = rows[rid]
+        if r["side"] == "wspr":
+            w = [x for x in rows.values() if x["side"] == "wd" and str(x.get("link")) == str(rid) and x.get("selected")]
+            if not w:
+                t = str(r["timestamp"])
+                return (t, r["tx_call"], self.cycle(t), r["band"], self.segment(r["band"], r.get("frequency_hz")), r["mode"])
+            r = w[0]
+        t = str(r["time"])
+        return (t, r["tx_call"], self.cycle(t), r["band"], self.segment(r["band"], r.get("frequency_hz")), r["mode"])
+
     @staticmethod
     def segment(band, hz):
         if hz is not None and ((band == 103 and hz >= 3582000) or (band == 104 and hz >= 5327000)):
@@ -1262,24 +1284,32 @@ class TransmissionEvidence:
             bad.append("the shuffled rebuild did not run")
         elif int(sh[0]["n"]) != 0:
             bad.append(f"{sh[0]['n']} rows differ between builds reading the inputs forward and reversed")
-        key = lambda g: (g["time"], g["tx_call"], g["cycle"], g["band"], g["segment"], g["mode"])
+        key = lambda g: (str(g["time"]), g["tx_call"], str(g["cycle"]), g["band"], g["segment"], g["mode"])
         claimed = set()
         for e in c["expect"]:
             r = rows[e["id"]]
             t = str(r["timestamp"] if r["side"] == "wspr" else r["time"])
             name = r["rx_call"] if r["side"] == "wspr" else r["rx_sign"]
-            hits = [g for g in got if g["tx_call"] == r["tx_call"] and g["cycle"] == self.cycle(t) and g["band"] == r["band"]]
+            loose = [g for g in got if g["tx_call"] == r["tx_call"] and g["cycle"] == self.cycle(t) and g["band"] == r["band"]]
             if e.get("n_receivers", 0) is None:
-                if hits:
-                    bad.append(f"id {e['id']}: {len(hits)} evidence rows, expected none")
+                if loose:
+                    bad.append(f"id {e['id']}: {len(loose)} evidence rows, expected none")
                 continue
-            claimed |= {id(g) for g in hits if name in g["receivers"]}
-            held = [g for g in hits if name in g["receivers"]]
-            hits = [g for g in held if "mode" not in e or g["mode"] == e["mode"]]
-            if "mode" in e and len(held) != len(hits):
-                bad.append(f"id {e['id']}: {name} also under {sorted({g['mode'] for g in held} - {e['mode']})}")
+            # the whole key the rules give the decode (RULE-1): a linked WSPR row's is its selected
+            # WsprDaemon row's, any other row's its own, the segment from its frequency; an expectation's
+            # mode or segment, where given, must be that key's
+            want = self.decode_key(rows, e["id"])
+            for k, i in (("segment", 4), ("mode", 5)):
+                if k in e and e[k] != want[i]:
+                    bad.append(f"id {e['id']}: the case expects {k} {e[k]!r}, and its rows give {want[i]!r}")
+            held = [g for g in loose if name in g["receivers"]]
+            hits = [g for g in held if key(g) == want]
+            # only the row of the whole key is the expectation's: another row holding the name stays
+            # unclaimed, so the check below names it
+            claimed |= {id(g) for g in hits}
             if len(hits) != 1:
-                bad.append(f"id {e['id']}: {len(hits)} evidence rows holding {name}, expected 1")
+                bad.append(f"id {e['id']}: {len(hits)} evidence rows with key {want} holding {name}, expected 1"
+                           + (f" (under {sorted(key(g) for g in held)})" if held else ""))
                 continue
             for k, w in e.items():
                 if k != "id" and hits[0].get(k) != w:

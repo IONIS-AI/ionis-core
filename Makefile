@@ -184,6 +184,9 @@ test: build
 	@# Test 18: the trial queries refuse days outside their split before reading a row, in clickhouse-local
 	@printf "[TEST] Trial queries refuse days outside the split... "
 	@bash scripts/silver-checks/split_guard_check.sh >/dev/null && printf "PASS\n" || { printf "FAIL\n"; exit 1; }
+	@# Test 19: which balloon list version the runner freezes: by version, the next only, the previous counts kept, in clickhouse-local
+	@printf "[TEST] Balloon list versions... "
+	@bash scripts/silver-checks/balloon_version_check.sh >/dev/null && printf "PASS\n" || { printf "FAIL\n"; exit 1; }
 	@printf "\nAll tests passed.\n"
 
 distclean:

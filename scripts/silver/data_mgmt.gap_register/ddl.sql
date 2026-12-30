@@ -4,6 +4,7 @@
 -- Inputs, given before the build (build_production.sh, or a case's rows):
 --   wspr_recorded_days    RULE-2: the days wspr.bronze's own spec records as defective or short
 --   wd_kept_files         RULE-3: each kept WsprDaemon file, its size and its Parquet footer count
+--   wspr_kept_files       RULE-2: each kept WSPR file (monthly CSV, daily wspr.live file), its days and size
 -- Written by day_status.sql, read by build.sql:
 --   wspr_day_status, wd_day_status   each day's state before hours are looked at
 CREATE TABLE IF NOT EXISTS {db:Identifier}.gap_register
@@ -74,6 +75,38 @@ CREATE TABLE IF NOT EXISTS {db:Identifier}.gap_register_days
     rows     UInt64,    -- bronze rows of the day (wspr: spot day; WsprDaemon: file day)
     content  UInt64,    -- the sum of a hash of each of those rows, every column but our own load time
     load     String     -- WsprDaemon: the day's latest load record and its kept file, as RULE-3 reads them
+)
+ENGINE = MergeTree
+ORDER BY (build_id, feed, day);
+
+-- The kept WSPR files (gap_register RULE-2's inventory, as wd_kept_files is WsprDaemon's): every input
+-- wspr.bronze's spec names on disk (the monthly wsprspots CSVs, the daily wspr.live files, each refetch
+-- folder's files, the bronze export), the days each holds, its size and modification time. Filled by
+-- the runner for the build reading it (staging).
+CREATE TABLE IF NOT EXISTS {db:Identifier}.wspr_kept_files
+(
+    path      String,
+    day_from  Date,
+    day_to    Date,
+    file_size UInt64,
+    modified  DateTime('UTC')
+)
+ENGINE = MergeTree
+ORDER BY path;
+
+-- Each register build's load records, per feed and day (the spec's freshness check: "the register's build
+-- record keeps, per feed and day, the load records it read"): for wspr, the latest ingest_log record of
+-- each file holding the day (its monthly CSV, its daily wspr.live file) and the kept files; for
+-- WsprDaemon, the latest load record of the day's file, its loaded_at included, and the kept file. Kept
+-- for a reader to compare at extraction against the build it names; the runner never compares it, so
+-- nothing built is reopened by it. Written by loads.sql.
+CREATE TABLE IF NOT EXISTS {db:Identifier}.gap_register_loads
+(
+    build_id     UInt32,
+    feed         Enum8('wspr' = 1, 'wsprdaemon_spots' = 2, 'wsprdaemon_noise' = 3),
+    day          Date,
+    load_records String,
+    kept_files   String
 )
 ENGINE = MergeTree
 ORDER BY (build_id, feed, day);

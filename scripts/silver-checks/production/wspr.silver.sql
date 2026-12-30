@@ -50,7 +50,7 @@ FROM wspr.silver;
 -- Its transmitter twin: tx_code NULL exactly where station.site RULE-1 excludes the transmitter, a
 -- placeholder name (station.site/build.sql's list) or a spot wspr.wsprdaemon_link pairs with a hashed
 -- WsprDaemon transmitter (station.site/evidence.sql's evidence_hashed). No other exclusion applies to
--- a silver transmitter.
+-- a silver transmitter. The placeholder list is build.sql's, copied: the two change together.
 SELECT 'wspr.silver', 'rows whose tx_code is NULL where it should be set, or set where it should be NULL',
        toString(countIf((tx_code IS NULL) != (
            upper(toString(tx_call)) IN ('N0CALL', 'NOCALL', 'AB1CDE', 'SWL', 'TEST', 'AUTO', 'KIWISDR',
