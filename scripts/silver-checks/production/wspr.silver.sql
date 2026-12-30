@@ -16,13 +16,14 @@ WITH built AS
     x AS (SELECT arraySort(groupArrayIf(d, in_built(d) AND (s.c IS NULL OR b.c IS NULL OR s.c != b.c OR s.h != b.h))) AS days
           FROM b FULL JOIN s USING d SETTINGS join_use_nulls = 1)
 -- The DIFF names its reason when every day is one bronze settled on after the build, inside the
--- sealed period (from 2026-06-01; V28's development hold-out runs to 2026-05-31): expected until the year's final rebuild with a new registry
--- version, which the sealed scoring needs anyway. It stays a DIFF (M10).
+-- sealed period (from 2026-06-01; V28's development hold-out runs to 2026-05-31): a rebuild of the
+-- year clears its codes until the registry's next version, so it waits for the year's routine
+-- rebuild once it settles. It stays a DIFF (M10).
 SELECT 'wspr.silver', 'built days whose silver + rejects differ from bronze, by id (first 20)',
        if(empty(days), 'none',
           concat(toString(length(days)), ': ', arrayStringConcat(arrayMap(d -> toString(d), arraySlice(days, 1, 20)), ','),
                  if(arrayAll(d -> d >= '2026-06-01' AND settling(d), days),
-                    ' (bronze settled after the build; inside the sealed period: expected until the final rebuild and registry v2)', ''))), 'none'
+                    ' (bronze settled after the build; inside the sealed period: expected until the routine rebuild of the year)', ''))), 'none'
 FROM x;
 
 -- Silver rows on a day no build names (a stray partition).
@@ -45,4 +46,18 @@ FROM (SELECT toYear(timestamp) AS y FROM wspr.silver GROUP BY y HAVING countIf(d
 -- D17's codes: rx_code NULL exactly where the receiver is no one station (the codes step's own test).
 SELECT 'wspr.silver', 'rows whose rx_code is NULL where it should be set, or set where it should be NULL',
        toString(countIf((rx_code IS NULL) != (placeholder_receiver OR receiver_multi_field OR rx_grid_from_tx))), '0'
+FROM wspr.silver;
+-- Its transmitter twin: tx_code NULL exactly where station.site RULE-1 excludes the transmitter, a
+-- placeholder name (station.site/build.sql's list) or a spot wspr.wsprdaemon_link pairs with a hashed
+-- WsprDaemon transmitter (station.site/evidence.sql's evidence_hashed). No other exclusion applies to
+-- a silver transmitter.
+SELECT 'wspr.silver', 'rows whose tx_code is NULL where it should be set, or set where it should be NULL',
+       toString(countIf((tx_code IS NULL) != (
+           upper(toString(tx_call)) IN ('N0CALL', 'NOCALL', 'AB1CDE', 'SWL', 'TEST', 'AUTO', 'KIWISDR',
+                                        'SDRNXZ', 'SWLNXZ', 'NA00SDR', 'NA001SWL', 'NA001SDR', 'NA02SDR')
+           OR spot_id IN (SELECT assumeNotNull(l.spot_id) FROM wspr.wsprdaemon_link AS l
+                          ALL INNER JOIN wspr.wsprdaemon_silver AS d
+                            ON d.time = l.time AND d.rx_sign = l.rx_sign AND d.rx_id = l.rx_id
+                           AND d.tx_sign = l.tx_sign AND d.wd_band = l.wd_band
+                          WHERE d.tx_hashed AND l.spot_id IS NOT NULL)))), '0'
 FROM wspr.silver;
