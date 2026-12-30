@@ -3,8 +3,11 @@
 #
 #   build_production.sh gap              data_mgmt.gap_register, the whole history, built again on every
 #                                        run (a new build_id), since bronze days settle after a build
-#   build_production.sh balloon          wspr.balloon_list version 1, frozen once it reconciles (needs gap)
+#   build_production.sh balloon          wspr.balloon_list version LIST_VERSION (1 unless set), frozen once it
+#                                        reconciles (needs gap); only the next version after the last published
 #   build_production.sh balloon-check    the published version reconciled again with bronze (read-only)
+#   build_production.sh balloon-days     the published version's daily counts, recorded once, after it reconciles
+#                                        again (a version frozen before wspr.balloon_list_days was kept)
 #   build_production.sh years [N]        every year, N at a time (default 4), each in its own staging
 #                                        database: wspr.wsprdaemon_silver and _noise_silver (2020 on),
 #                                        wspr.silver, wspr.wsprdaemon_link and is_singleton (needs balloon)
@@ -65,7 +68,8 @@ W=${SILVER_WSPR_DB:-wspr}; DM=${SILVER_DM_DB:-data_mgmt}; ST=${SILVER_STATION_DB
 SO=${SILVER_SOLAR_DB:-solar}   # solar.silver's target; its inputs are always the production solar tables
 # a scratch build names its own station database too, so it never writes the production registry
 if [ "$W" != wspr ] && [ "$ST" = station ]; then echo "SILVER_WSPR_DB is a scratch target: set SILVER_STATION_DB too" >&2; exit 1; fi
-LIST_VERSION=1
+LIST_VERSION=${LIST_VERSION:-1}   # the balloon list version a build reads, and the one balloon freezes
+[[ $LIST_VERSION =~ ^[1-9][0-9]*$ ]] || { echo "LIST_VERSION is not a version: '$LIST_VERSION'" >&2; exit 1; }
 WD_FIRST_YEAR=2020
 FIRST_DAY=2008-03-11
 SETTLE_DAYS=90   # the longest settling window of the year's sources (wspr.live; WsprDaemon is 8)
@@ -202,7 +206,25 @@ gap_build() { n "SELECT max(build_id) FROM $DM.gap_register"; }
 # ── balloon list ──────────────────────────────────────────────────────────────────────────────────────
 balloon() {
     lock balloon
-    done_already balloon 0 && { echo "balloon list: already published"; return 0; }
+    # by version: this version published (its rows, and its publication logged) is done; another
+    # version published is not this one. Only the next version after the last published is built.
+    local last; last=$(n "SELECT max(list_version) FROM $W.balloon_list")
+    if [ "$(n "SELECT count() FROM $W.balloon_list WHERE list_version = $LIST_VERSION")" != 0 ]; then
+        [ "$(n "SELECT count() FROM $DM.silver_build_log WHERE step = 'balloon' AND status = 'published'
+                AND startsWith(note, 'version $LIST_VERSION,')")" != 0 ] \
+            || { echo "balloon list: version $LIST_VERSION has rows and no publication logged (an interrupted freeze): delete its rows by hand" >&2; return 1; }
+        echo "balloon list: version $LIST_VERSION already published"; return 0
+    fi
+    [ "$LIST_VERSION" = $((last + 1)) ] || { echo "balloon list: version $LIST_VERSION is not the next after $last" >&2; return 1; }
+    # the previous version's daily counts must be kept, or "fewer rows than an earlier version read"
+    # below would compare against nothing and pass (balloon-days records a version's counts once)
+    if [ "$LIST_VERSION" -gt 1 ]; then
+        local pt; pt=$(q "SELECT toString(any(bronze_through)) FROM $W.balloon_list WHERE list_version = $((LIST_VERSION - 1))")
+        [ "$(n "SELECT count() FROM $W.balloon_list_days WHERE list_version = $((LIST_VERSION - 1))
+                AND ((feed = 'wspr' AND day >= '$FIRST_DAY') OR (feed = 'wsprdaemon_spots' AND day >= '2020-03-29')) AND day <= '$pt'")" \
+          = "$(n "SELECT dateDiff('day', toDate('$FIRST_DAY'), toDate('$pt')) + 1 + greatest(0, dateDiff('day', toDate('2020-03-29'), toDate('$pt')) + 1)")" ] \
+            || { echo "balloon list: version $((LIST_VERSION - 1))'s daily counts are not all kept: run balloon-days with LIST_VERSION=$((LIST_VERSION - 1)) first" >&2; return 1; }
+    fi
     local t0=$SECONDS S=silver_build_${W}_balloon bid through
     bid=$(gap_build); [ "$bid" -gt 0 ] || { echo "the gap register is not built" >&2; return 1; }
     # bronze_through: the last day before the register's first partial wspr or wsprdaemon_spots day,
@@ -290,6 +312,27 @@ balloon_check() {  # the published version, reconciled again (read-only)
     local through; through=$(q "SELECT toString(any(bronze_through)) FROM $W.balloon_list WHERE list_version = $LIST_VERSION")
     [[ $through =~ ^20[0-9]{2}-[0-9]{2}-[0-9]{2}$ ]] || { echo "version $LIST_VERSION is not built" >&2; exit 1; }
     balloon_reconcile $W "$through" && echo "balloon list version $LIST_VERSION: reconciles with bronze through $through"
+}
+balloon_days() {  # the published version's daily counts, once: only while it still reconciles with bronze
+    lock balloon
+    local S=silver_build_${W}_balloon_days through c moved
+    through=$(q "SELECT toString(any(bronze_through)) FROM $W.balloon_list WHERE list_version = $LIST_VERSION")
+    [[ $through =~ ^20[0-9]{2}-[0-9]{2}-[0-9]{2}$ ]] || { echo "version $LIST_VERSION is not built" >&2; return 1; }
+    c=$(n "SELECT count() FROM $W.balloon_list_days WHERE list_version = $LIST_VERSION")
+    [ "$c" = 0 ] || { echo "balloon list: version $LIST_VERSION's daily counts are already kept ($c days)"; return 0; }
+    dropdb $S; q "CREATE DATABASE $S"
+    sqlf "$here/data_mgmt.gap_register/ddl.sql" --param_db=$S; kept_files $S || { echo "the kept WsprDaemon files" >&2; return 1; }
+    sqlf "$here/data_mgmt.gap_register/days.sql" --param_db=$S --param_src=wspr --param_build_id=0 --param_day_from=$FIRST_DAY --param_day_to=$through
+    balloon_reconcile $W "$through" || { echo "balloon list: version $LIST_VERSION no longer reconciles with bronze through $through: nothing recorded" >&2; return 1; }
+    q "TRUNCATE TABLE $S.wd_kept_files"; kept_files $S || { echo "the kept WsprDaemon files" >&2; return 1; }
+    sqlf "$here/data_mgmt.gap_register/days.sql" --param_db=$S --param_src=wspr --param_build_id=1 --param_day_from=$FIRST_DAY --param_day_to=$through
+    moved=$(fp_diff $S 1 $S 0 $FIRST_DAY "$through" "'wspr', 'wsprdaemon_spots'")
+    [ "${moved%%:*}" = 0 ] || { echo "balloon list: inputs changed during the reconciliation ($moved): rerun" >&2; return 1; }
+    q "INSERT INTO $W.balloon_list_days SELECT $LIST_VERSION, feed, day, rows FROM $S.gap_register_days
+       WHERE build_id = 0 AND feed IN ('wspr', 'wsprdaemon_spots') AND day <= '$through'"
+    c=$(n "SELECT count() FROM $W.balloon_list_days WHERE list_version = $LIST_VERSION")
+    dropdb $S
+    echo "balloon list: version $LIST_VERSION's daily counts recorded ($c days through $through)"
 }
 
 # ── one year ──────────────────────────────────────────────────────────────────────────────────────────
@@ -985,6 +1028,7 @@ case "${1:-}" in
     gap) setup; gap ;;
     balloon) setup; balloon ;;
     balloon-check) balloon_check ;;
+    balloon-days) setup; balloon_days ;;
     years) setup; years "${2:-4}" ;;
     year) [[ ${2:-} =~ ^20[0-9]{2}$ ]] || { echo "year YYYY" >&2; exit 1; }
         # alone, not as a worker of years or rebuild: the register at this run's cutoff, then the year

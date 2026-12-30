@@ -18,6 +18,13 @@ its key (station.site and station.device RULE-4); every device at a site of its 
 wspr.silver tx_code and rx_code naming the site of that row's callsign and square; and every accepted
 WsprDaemon receiver row in a device.
 
+The balloon list's next version can be frozen (D15). **Patch:** `build_production.sh balloon` freezes
+LIST_VERSION (1 unless set) and skips only that version once published, not every version after the
+first; only the next version after the last is built, and a version after 1 only when the previous
+version's daily counts are all kept. Version 1 was frozen before wspr.balloon_list_days was kept, so it
+has none: `balloon-days` records a published version's counts once, while it still reconciles with
+bronze. No version is frozen by this change (balloon_version_check.sh, make test 19).
+
 The checks after the production rebuild (D15). **Patch:** the silver check suite checks tx_code as it
 checks rx_code: NULL exactly where station.site RULE-1 excludes the transmitter, a placeholder name or a
 spot paired with a hashed WsprDaemon transmitter (wspr.silver.sql). The freshness and settling DIFFs no
