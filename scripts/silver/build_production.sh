@@ -124,6 +124,17 @@ kept_files() {
             k=$(basename "$(dirname "$f")"); printf "%s\t%s\t%s/%s\t%s\t%s\n" "$([ $k = spots ] && echo wsprdaemon_spots || echo wsprdaemon_noise)" "$(basename "$f" .parquet)" "$k" "$(basename "$f")" "$(stat -c %s "$f")" "$r"' \
         | clickhouse-client -q "INSERT INTO $1.wd_kept_files FORMAT TSV"
 }
+# the kept WSPR files (gap_register RULE-2's inventory, for its load records only): each monthly wsprspots
+# CSV (its month) and each daily wspr.live file (its day), with its size, into DB.wspr_kept_files
+wspr_kept() {
+    { find /mnt/wspr-data -maxdepth 1 -name 'wsprspots-[0-9][0-9][0-9][0-9]-[0-9][0-9].csv.gz' -printf '%f\t%s\n' |
+          awk -F'\t' '{ print $1 "\t" substr($1, 11, 7) "-01\t" $2 }'
+      find /mnt/wspr-data/live -mindepth 3 -maxdepth 3 -path '*/[0-9][0-9][0-9][0-9]/[0-9][0-9]/[0-9][0-9].jsonl.gz' -printf '%P\t%s\n' |
+          awk -F'\t' '{ d = substr($1, 1, 10); gsub("/", "-", d); print "live/" $1 "\t" d "\t" $2 }'
+    } | clickhouse-client -q "INSERT INTO $1.wspr_kept_files SELECT path, day_from,
+              if(endsWith(path, '.csv.gz'), toLastDayOfMonth(day_from), day_from), file_size
+          FROM input('path String, day_from Date, file_size UInt64') FORMAT TSV"
+}
 # the day from which a publication of year y is final: every source day of it is past its settling window
 # (by ClickHouse, not date -d, which macOS's date lacks)
 final_from() {
@@ -174,14 +185,16 @@ gap() {
     dropdb $S; q "CREATE DATABASE $S"
     sqlf "$here/data_mgmt.gap_register/ddl.sql" --param_db=$S
     # wspr_recorded_days: none (every day OURS-6, -11 and -12 name is whole in bronze, measured 2026-12-23)
-    # the kept WsprDaemon files
-    kept_files $S
+    # the kept WsprDaemon files, and WSPR's (its load records only)
+    kept_files $S; wspr_kept $S
     local P=(--param_db=$S --param_src=wspr --param_cutoff="$cutoff" --param_day_from=$FIRST_DAY --param_day_to=$to)
     # above both tables: evidence left by a build stopped before its intervals is never reused
     bid=$(( $(n "SELECT greatest((SELECT max(build_id) FROM $DM.gap_register), (SELECT max(build_id) FROM $DM.gap_register_days))") + 1 ))
     # the day evidence before and after the intervals: inputs that changed in between (a load running)
     # would leave intervals no fingerprint describes, so they are refused
     sqlf "$here/data_mgmt.gap_register/days.sql" "${P[@]}" --param_build_id=$bid
+    # the load records the build read, kept for a reader to compare at extraction (never by this runner)
+    sqlf "$here/data_mgmt.gap_register/loads.sql" "${P[@]}" --param_build_id=$bid
     sqlf "$here/data_mgmt.gap_register/day_status.sql" "${P[@]}"
     sqlf "$here/data_mgmt.gap_register/build.sql" "${P[@]}" --param_build_id=$bid
     # the kept files listed again, so a file replaced during the build shows
@@ -195,6 +208,7 @@ gap() {
     [ "$bad" = 0 ] || { log gap 0 failed 0 $((SECONDS - t0)) "$bad intervals overlap or leave holes"; return 1; }
     # the evidence first: a build_id with intervals and no evidence would read as every day changed
     q "INSERT INTO $DM.gap_register_days SELECT * FROM $S.gap_register_days WHERE build_id = $bid"
+    q "INSERT INTO $DM.gap_register_loads SELECT * FROM $S.gap_register_loads WHERE build_id = $bid"
     q "INSERT INTO $DM.gap_register SELECT * FROM $S.gap_register"
     local rows; rows=$(n "SELECT count() FROM $DM.gap_register WHERE build_id = $bid")
     log gap 0 published "$rows" $((SECONDS - t0)) "build_id $bid, cutoff $cutoff" $bid

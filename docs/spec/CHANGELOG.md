@@ -25,6 +25,14 @@ version's daily counts are all kept. Version 1 was frozen before wspr.balloon_li
 has none: `balloon-days` records a published version's counts once, while it still reconciles with
 bronze. No version is frozen by this change (balloon_version_check.sh, make test 19).
 
+The gap register keeps its load records (D15). **Patch:** each register build now writes
+data_mgmt.gap_register_loads: per feed and day, the whole latest load record of each file it read, its
+loaded_at included, for wspr (the day's monthly wsprspots CSV and daily wspr.live file) as for
+WsprDaemon, and the kept files, WSPR's now listed as WsprDaemon's are (wspr_kept_files). It is kept for a
+reader to compare at extraction; the runner never compares it, and gap_register_days is unchanged, so no
+year is reopened by it. data_mgmt.gap_register RULE-2 states its settling boundary as the runner and its
+tests have it: a day that ends exactly 90 days before the cutoff has settled.
+
 The checks after the production rebuild (D15). **Patch:** the silver check suite checks tx_code as it
 checks rx_code: NULL exactly where station.site RULE-1 excludes the transmitter, a placeholder name or a
 spot paired with a hashed WsprDaemon transmitter (wspr.silver.sql). The freshness and settling DIFFs no
