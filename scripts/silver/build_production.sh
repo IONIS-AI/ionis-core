@@ -828,7 +828,7 @@ txevidence_year() {
               if(wd_in != wd_dec, concat('WsprDaemon decodes ', toString(wd_dec), ' of ', toString(wd_in)), ''),
               if(ws_in != ws_dec, concat('WSPR decodes ', toString(ws_dec), ' of ', toString(ws_in)), ''),
               if(pairs_dec != pairs_out, concat('receivers ', toString(pairs_out.1), ' of ', toString(pairs_dec.1),
-                                                ' (or a receiver on the wrong row)'), ''),
+                                                ' (or a receiver on the wrong row, its source or its ambiguity wrong)'), ''),
               if(dup != 0, concat(toString(dup), ' keys twice'), ''),
               if(shape != 0, concat(toString(shape), ' rows with receivers malformed'), '')]), '; ') FROM (SELECT
             (SELECT count() FROM $W.wsprdaemon_silver WHERE toDate(time) BETWEEN '$from' AND '$to'
@@ -841,17 +841,22 @@ txevidence_year() {
              AND NOT (frequency_precision = 'MHz' AND band IN (103, 104) AND spot_id NOT IN
                  (SELECT spot_id FROM $W.wsprdaemon_link WHERE link = 'selected' AND toDate(time) BETWEEN '$from' AND '$to'))) AS ws_in,
             (SELECT countIf(side = 'wspr') FROM $S.transmission_decodes WHERE toDate(time) BETWEEN '$from' AND '$to') AS ws_dec,
-            (SELECT (count(), sum(cityHash64(time, cycle, tx_call, band, segment, mode, name, src))) FROM
-             (SELECT time, cycle, tx_call, band, segment, mode, name, if(uniqExact(side) = 2, 'both', any(side)) AS src
+            (SELECT (count(), sum(cityHash64(time, cycle, tx_call, band, segment, mode, name, src, amb))) FROM
+             (SELECT time, cycle, tx_call, band, segment, mode, name, if(uniqExact(side) = 2, 'both', any(side)) AS src,
+                     max(ambiguous) = 1 AS amb
               FROM $S.transmission_decodes WHERE toDate(time) BETWEEN '$from' AND '$to'
               GROUP BY time, cycle, tx_call, band, segment, mode, name)) AS pairs_dec,
-            (SELECT (count(), sum(cityHash64(time, cycle, tx_call, band, toString(segment), toString(mode), p.1, toString(p.2)))) FROM
-             (SELECT time, cycle, tx_call, band, segment, mode, arrayJoin(arrayZip(receivers, receiver_sources)) AS p
+            (SELECT (count(), sum(cityHash64(time, cycle, tx_call, band, toString(segment), toString(mode), p.1, toString(p.2),
+                                             has(amb, p.1)))) FROM
+             (SELECT time, cycle, tx_call, band, segment, mode, ambiguous_receivers AS amb,
+                     arrayJoin(arrayZip(receivers, receiver_sources)) AS p
               FROM $S.transmission_evidence WHERE toDate(time) BETWEEN '$from' AND '$to')) AS pairs_out,
             (SELECT count() FROM (SELECT time, cycle, tx_call, band, segment, mode FROM $S.transmission_evidence
              WHERE toDate(time) BETWEEN '$from' AND '$to' GROUP BY ALL HAVING count() > 1)) AS dup,
             (SELECT countIf(n_receivers != length(receivers) OR length(receiver_sources) != n_receivers OR n_receivers = 0
-             OR receivers != arraySort(arrayDistinct(receivers))) FROM $S.transmission_evidence
+             OR receivers != arraySort(arrayDistinct(receivers))
+             OR NOT hasAll(receivers, ambiguous_receivers) OR ambiguous_receivers != arraySort(arrayDistinct(ambiguous_receivers)))
+             FROM $S.transmission_evidence
              WHERE toDate(time) BETWEEN '$from' AND '$to') AS shape)") \
             || fail "check query $y-$m"
         [ -z "$bad" ] || fail "$y-$m: $bad"

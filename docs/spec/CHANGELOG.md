@@ -6,6 +6,12 @@ rule changes.
 
 ## Unreleased
 
+wspr.transmission_evidence checked independently (D15). **Patch:** the suite's sample-day check derives
+the decodes from RULE-1 and RULE-2 itself (wspr.transmission_evidence.sql) instead of running the
+build's own query, so a defect in that query no longer passes its own check. The build's monthly
+reconcile compares each receiver's ambiguity as well as its source. The tx_code check's placeholder
+list changes with station.site/build.sql's.
+
 The checks after the production rebuild (D15). **Patch:** the silver check suite checks tx_code as it
 checks rx_code: NULL exactly where station.site RULE-1 excludes the transmitter, a placeholder name or a
 spot paired with a hashed WsprDaemon transmitter (wspr.silver.sql). The freshness and settling DIFFs no
