@@ -1,10 +1,24 @@
 # ionis-core
 
-**Core ClickHouse schemas and environment setup for the IONIS propagation analysis system**
+**The IONIS Data Spec, the ClickHouse schemas, and the build and checks of IONIS's raw and cleaned data**
 
 [![License: GPL v3](https://img.shields.io/badge/License-GPLv3-blue.svg)](https://www.gnu.org/licenses/gpl-3.0)
 [![COPR](https://img.shields.io/badge/COPR-ki7mt%2Fionis--ai-blue)](https://copr.fedorainfracloud.org/coprs/ki7mt/ionis-ai/)
 [![Platform: EL9](https://img.shields.io/badge/Platform-EL9-green.svg)](https://rockylinux.org/)
+
+## Status (December 2026)
+
+- **Raw layer ("bronze"): accepted.** All 24 tables, about 31.9 billion rows, passed an independent audit on 19 December.
+- **Cleaned layer ("silver"): WSPR, WsprDaemon and solar are built.** 13.3 billion WSPR reports, linked to
+  WsprDaemon's, with a station registry and the evidence needed to say when a path was *not* heard. An independent
+  audit rejected it twice, then accepted it with fixes on 30 December.
+- **Not built yet:** the cleaned Reverse Beacon Network, PSK Reporter and contest tables. Their rules and test
+  cases are written.
+- **Next:** V28-Spectre, in [ionis-training](https://github.com/IONIS-AI/ionis-training), learns from silver. It has not been trained yet.
+
+How the layers work: **bronze** holds what each source sent, defects included. **Silver** rejects only the
+impossible, keeps every rejected row with its reason, and flags the doubtful. **Gold** tables are derived from
+those layers; today's published version 1 signatures predate silver.
 
 ## Package Contents
 
@@ -15,7 +29,7 @@ File                       Path                              Description
 ionis-db-init              /usr/bin/                         Database initialization script
 ionis-env                  /usr/bin/                         Environment variables setup
 ionis-core.conf            /etc/ionis-core/                  Site configuration (ClickHouse host and so on)
-*.sql (49 files)           /usr/share/ionis-core/ddl/        ClickHouse DDL schemas
+*.sql (63 files)           /usr/share/ionis-core/ddl/        ClickHouse DDL schemas
 populate_* (18 files)      /usr/share/ionis-core/scripts/    Population scripts
 verify_*.sh (9 files)      /usr/share/ionis-core/scripts/    Ingest and schema audits
 adif_tier.py, pg/*.sql     /usr/share/ionis-core/            PostgreSQL ADIF tier and its generator
@@ -76,9 +90,17 @@ DDL                               Creates
 52-wsprdaemon.sql                 wspr: wsprdaemon_raw, wsprdaemon_ingest_log, wsprdaemon_noise
 53-wsprdaemon_azimuth_float.sql   alters wspr.wsprdaemon_raw
 54-solar_asof_versions.sql        solar: kp_versions, sfi_versions, ssn_versions, kp_noaa_versions, hp30_bronze, hp30_versions
-55-source_daily.sql              data_mgmt: source_daily, source_daily_refresh
+55-source_daily.sql               data_mgmt: source_daily, source_daily_refresh
 56-geometry_functions.sql         (functions): ionis_geo_* — the silver path geometry and solar features (docs/spec/GEOMETRY.md)
 57-decoder_generation.sql         (functions): ionis_decoder_* — the silver decoder-generation mapping (wspr.silver RULE-21)
+60-silver_gap_register.sql        data_mgmt: gap_register and its inputs (loads, day status, kept files, recorded days)
+61-silver_balloon_list.sql        wspr: balloon_list, balloon_list_days
+62-silver_wsprdaemon.sql          wspr: wsprdaemon_silver, wsprdaemon_silver_rejects
+63-silver_wsprdaemon_noise.sql    wspr: wsprdaemon_noise_silver, wsprdaemon_noise_silver_rejects
+64-silver_wspr.sql                wspr: silver, silver_rejects, silver_reupload_uncertain
+65-silver_wsprdaemon_link.sql     wspr: wsprdaemon_link
+66-silver_station.sql             station: site, device, site_evidence, site_end_code
+67-silver_path_geometry.sql       wspr: path_geometry
 68-silver_solar.sql               solar: silver (generated from scripts/silver/solar.silver/ddl.sql)
 69-silver_transmission_evidence.sql wspr: transmission_evidence (generated from scripts/silver/wspr.transmission_evidence/ddl.sql)
 ```
@@ -94,7 +116,7 @@ any schema change. **Everything in `src/` is applied**: the `Makefile` and `ioni
 [docs/IONIS-DATA-SPEC-TABLES.md](docs/IONIS-DATA-SPEC-TABLES.md).** It is authoritative; if another
 document disagrees with it, that document is wrong.
 
-- One YAML file per table in [`docs/spec/`](docs/spec/), 65 tables from raw to model-facing.
+- One YAML file per table in [`docs/spec/`](docs/spec/): 80 tables from raw to model-facing, 8 of them retired.
 - For every column: type, meaning, allowed values, unit. For every table: its sources, whether it can
   be rebuilt, the one program that writes it, and what reads it.
 - Every known defect, classed **SOURCE** (it arrived that way; bronze keeps it) or **OURS** (damage the
@@ -126,6 +148,13 @@ scripts/bronze-checks/run.sh                                   # all five
 
 Each check prints `PASS`, `DIFF` (the table holds something the spec does not account for: a finding)
 or `REGISTER` (a figure the spec records without a single value to compare). They run from a checkout and are not packaged.
+
+## Building silver
+
+[`scripts/silver/`](scripts/silver/) holds the build SQL for each cleaned table, and `build_production.sh` runs the
+steps in order: data gaps, balloon list, the WSPR and WsprDaemon years, path geometry, station registry, station
+codes, solar and transmission evidence. Each step reconciles before it is published. Its header lists every step.
+"Not heard" is a query, not a table: [`scripts/silver/wspr.opportunity/`](scripts/silver/wspr.opportunity/).
 
 ## Silver checks
 
@@ -232,10 +261,10 @@ make test     # Check the build output (substitutions, permissions, syntax)
 ```
 
 The silver checks in `make test` (Test 11 on) run SQL in ClickHouse's local mode, with no server and
-no network: `clickhouse-local` where it is installed (the 9975's RPM), otherwise `clickhouse local`
+no network: `clickhouse-local` where it is installed (the ClickHouse RPM), otherwise `clickhouse local`
 (Homebrew's cask installs only `clickhouse`). Without either they fail, never skip, with "needs
 clickhouse-local or clickhouse": a FAIL there on a host without ClickHouse is not a regression.
-Versions differ between hosts (26.11 on the 9975, 26.12 on the M3); the 9975 is the reference when
+Versions differ between hosts; the production database host is the reference when
 results differ.
 
 ---
