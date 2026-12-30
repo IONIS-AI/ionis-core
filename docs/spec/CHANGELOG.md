@@ -12,6 +12,12 @@ build's own query, so a defect in that query no longer passes its own check. The
 reconcile compares each receiver's ambiguity as well as its source. The tx_code check's placeholder
 list changes with station.site/build.sql's.
 
+The codes reconciled against their keys (D15). **Patch:** a new suite file, station.sql, checks the
+registry from its specs: no site or device key or id twice; every id of the previous version kept under
+its key (station.site and station.device RULE-4); every device at a site of its version; every
+wspr.silver tx_code and rx_code naming the site of that row's callsign and square; and every accepted
+WsprDaemon receiver row in a device.
+
 The checks after the production rebuild (D15). **Patch:** the silver check suite checks tx_code as it
 checks rx_code: NULL exactly where station.site RULE-1 excludes the transmitter, a placeholder name or a
 spot paired with a hashed WsprDaemon transmitter (wspr.silver.sql). The freshness and settling DIFFs no

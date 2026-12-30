@@ -28,7 +28,7 @@ set -euo pipefail
 here=$(cd "$(dirname "$0")" && pwd)
 silver=$(cd "$here/../../silver" && pwd)
 all=(build_log wspr.silver wspr.wsprdaemon_silver wspr.path_geometry solar.silver wspr.transmission_evidence
-     wspr.opportunity wspr.receiver_health rejects)
+     wspr.opportunity wspr.receiver_health rejects station)
 tables=("$@")
 [ ${#tables[@]} -eq 0 ] && tables=("${all[@]}")
 day=${SAMPLE_DAY:-2025-06-01}
