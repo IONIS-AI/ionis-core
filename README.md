@@ -29,7 +29,7 @@ File                       Path                              Description
 ionis-db-init              /usr/bin/                         Database initialization script
 ionis-env                  /usr/bin/                         Environment variables setup
 ionis-core.conf            /etc/ionis-core/                  Site configuration (ClickHouse host and so on)
-*.sql (63 files)           /usr/share/ionis-core/ddl/        ClickHouse DDL schemas
+*.sql (62 files)           /usr/share/ionis-core/ddl/        ClickHouse DDL schemas
 populate_* (18 files)      /usr/share/ionis-core/scripts/    Population scripts
 verify_*.sh (9 files)      /usr/share/ionis-core/scripts/    Ingest and schema audits
 adif_tier.py, pg/*.sql     /usr/share/ionis-core/            PostgreSQL ADIF tier and its generator
