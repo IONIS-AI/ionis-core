@@ -15,6 +15,7 @@ FROM
 (
     SELECT toDate(arrayJoin(range(toUInt32(toDateTime({day_from:Date}, 'UTC')),
                                   toUInt32(toDateTime({day_to:Date}, 'UTC')) + 1, 86400))) AS day,
+           -- settling: the day ends less than 90 days before the cutoff; exactly 90 is settled (RULE-2)
            toDateTime(day + 1, 'UTC') > {cutoff:DateTime} - INTERVAL 90 DAY AS settling
 ) AS d
 ALL LEFT JOIN
